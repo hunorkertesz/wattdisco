@@ -1620,6 +1620,11 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
         """A finished ride's sensor comparison; `power` / `hr` pick the reference source."""
         return (await ride_compare(ride_id, power, hr)).snapshot()
 
+    @app.get("/api/rides/{ride_id}/sensors")
+    async def ride_sensors(ride_id: str, power: str | None = None, hr: str | None = None):
+        """The full sensor comparison of a finished ride; `power` / `hr` pick source A."""
+        return await asyncio.to_thread(ride.store.sensors, known_ride(ride_id), {"power": power, "hr": hr})
+
     @app.get("/api/rides/{ride_id}/compare.csv")
     async def finished_compare_csv(ride_id: str, power: str | None = None, hr: str | None = None):
         return compare_csv_response((await ride_compare(ride_id, power, hr)).to_csv(), ride_id)

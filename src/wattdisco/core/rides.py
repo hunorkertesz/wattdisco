@@ -13,6 +13,7 @@ from pathlib import Path
 
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.recorder import RIDE_ID, load_ride, ride_path
+from wattdisco.core.sensor_report import REPORT_VERSION, sensor_report
 from wattdisco.core.summary import SUMMARY_VERSION, build_summary
 from wattdisco.export.csv_export import ride_csv
 from wattdisco.export.fit import build_fit
@@ -26,7 +27,7 @@ def _source_row(sources: dict | None) -> dict | None:
     return {k: sources.get(k) for k in keys}
 
 
-SUFFIXES = (".jsonl", ".summary.json", ".fit", ".ride.fit", ".strava.json", ".notes.json")
+SUFFIXES = (".jsonl", ".summary.json", ".sensors.json", ".fit", ".ride.fit", ".strava.json", ".notes.json")
 TRASH_DAYS = 7  # a deleted ride can be brought back for a week
 NOTE_CHARS = 2000
 
@@ -149,9 +150,28 @@ class RideStore:
         """The ride's sensor comparison, rebuilt from every sensor's recorded samples."""
         return CompareBench.from_ride(load_ride(self.path(ride_id)), reference)
 
+    def sensors(self, ride_id: str, reference: dict[str, str | None] | None = None) -> dict:
+        """The full sensor comparison (core/sensor_report.py). With the main sensors as A it is cached
+        in <id>.sensors.json until the ride file changes; another choice of A is worked out each time."""
+        source = self.path(ride_id)
+        if reference and any(reference.values()):
+            return sensor_report(load_ride(source), reference)
+        cache = self.path(ride_id, ".sensors.json")
+        if cache.exists() and cache.stat().st_mtime >= source.stat().st_mtime:
+            try:
+                cached = json.loads(cache.read_text())
+                if cached.get("version") == REPORT_VERSION:
+                    return cached
+            except ValueError:
+                pass
+        report = sensor_report(load_ride(source))
+        cache.write_text(json.dumps(report))
+        return report
+
     def finish(self, ride_id: str) -> None:
-        """Called once after a ride stops: build the summary and the .fit right away."""
+        """Called once after a ride stops: build the summary, the sensor comparison and the .fit right away."""
         self.summary(ride_id)
+        self.sensors(ride_id)
         try:
             self.fit_path(ride_id)
         except ValueError:

@@ -146,3 +146,36 @@ def test_finished_ride_rebuilt_from_its_recording(tmp_path):
     assert len(s["hr"]["sources"]) == 1
     swapped = CompareBench.from_ride(ride, {"power": "pm"}).snapshot()
     assert swapped["power"]["sources"][0]["id"] == "pm"
+
+
+def test_live_health_recent_difference_verdict_and_alerts():
+    bus, clock = Bus(), ManualClock()
+    bench = CompareBench(bus, clock, name_of=NAMES.get)
+    bench.start(clock.now(), "r1", {"power": "kickr", "hr": "strap"})
+    for i in range(150):
+        t = clock.now()
+        watts = 200 + (40 if (i // 15) % 2 else 0)
+        bus.publish("power", PowerSample(t + 0.2, "kickr", watts, 90.0))
+        if not 120 <= i < 128:  # the pedals miss 8 s
+            # 3 % high, 8 % high in the last minute
+            bus.publish("power", PowerSample(t + 0.4, "pedals", round(watts * (1.08 if i >= 90 else 1.03)), 91.0,
+                                             balance=48.0))
+        strap = 130 + (i // 10) % 5 * 3
+        bus.publish("hr", HrSample(t + 0.1, "strap", strap))
+        # the arm band locks onto the cadence in the last 40 s
+        bus.publish("hr", HrSample(t + 0.3, "arm", 90 + i % 2 if i >= 110 else strap - 1))
+        clock.advance(1)
+    s = bench.snapshot()
+    pedals = s["power"]["sources"][1]
+    assert pedals["health"]["missing_60s"] == 8 and pedals["health"]["last_dropout_ago_s"] is not None
+    assert s["power"]["sources"][0]["health"]["rate_hz"] == pytest.approx(1, abs=0.05)
+    d = s["power"]["diffs"][0]
+    assert d["mean_diff_pct_60s"] == pytest.approx(-100 * 8 / 108, abs=0.3)  # A − B, as a share of B and d["mean_diff_pct"] > d["mean_diff_pct_60s"]
+    assert d["verdict"]["text"].startswith("PEDALS reads") and "higher" in d["verdict"]["text"]
+    assert s["hr"]["sources"][1]["cadence_lock"] and not s["hr"]["sources"][0]["cadence_lock"]
+    assert s["cadence"]["diffs"][0]["mean_diff"] == pytest.approx(-1)
+    assert s["balance"] == {"device": "PEDALS", "now": 48.0, "left_60s": 48.0, "left": 48.0}
+    kinds = {a["kind"] for a in s["alerts"]}
+    assert kinds == {"power_apart", "cadence_lock", "missing"}
+    bench.stop()
+    assert bench.snapshot()["alerts"] == []

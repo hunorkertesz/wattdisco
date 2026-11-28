@@ -492,6 +492,10 @@ def test_comparison_runs_with_the_ride(client):
     assert power["sources"][0]["mean"] > 0 and power["diffs"][0]["mean_diff_pct"] is not None
     assert snap["hr"]["sources"][1]["id"] == "sim-arm"
     assert snap["hr"]["diffs"][0]["lag_s"] is not None and snap["hr"]["diffs"][0]["correlation"] > 0.8
+    assert power["sources"][1]["health"]["rate_hz"] > 0.5 and power["diffs"][0]["mean_diff_60s"] is not None
+    assert [x["id"] for x in snap["cadence"]["sources"]][:2] == ["sim-trainer", "sim-pm"]
+    assert snap["balance"]["device"] == "SIM Power meter" and 40 < snap["balance"]["left"] < 60
+    assert isinstance(snap["alerts"], list) and snap["hr"]["sources"][1]["cadence_lock"] is False
 
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
@@ -522,6 +526,15 @@ def test_comparison_runs_with_the_ride(client):
     assert f'wattdisco-compare-{ride_id}.csv' in csv_r.headers["content-disposition"]
     assert csv_r.text.splitlines()[0].startswith("second,power A SIM TRAINER (W),power B SIM Power meter (W)")
     assert client.get("/api/rides/20000101-000000/compare").status_code == 404
+
+    # the full breakdown: worked out once with the main sensors as A, then read from its cache
+    report = client.get(f"/api/rides/{ride_id}/sensors").json()
+    assert report["id"] == ride_id and [x["id"] for x in report["power"]["sources"]] == ["sim-trainer", "sim-pm"]
+    assert report["power"]["pairs"][0]["fit"] and report["hr"]["pairs"][0]["lag_s"] is not None
+    assert client.get(f"/api/rides/{ride_id}/sensors").json() == report
+    other = client.get(f"/api/rides/{ride_id}/sensors", params={"power": "sim-pm", "hr": "sim-arm"}).json()
+    assert other["power"]["sources"][0]["id"] == "sim-pm" and other["hr"]["sources"][0]["id"] == "sim-arm"
+    assert client.get("/api/rides/20000101-000000/sensors").status_code == 404
 
 
 def test_pause_stops_the_comparison_clock_samples(client):
