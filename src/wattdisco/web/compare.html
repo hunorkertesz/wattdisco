@@ -15,7 +15,9 @@
   }
   .head .neon-title { font-size: clamp(28px, 3.4vw, 40px); }
   .head__right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .smooth { display: inline-flex; align-items: center; gap: 8px; }
+  .smooth, .align { display: inline-flex; align-items: center; gap: 8px; }
+  .align .mono { font-size: 11px; }
+  .align .chip { height: 30px; padding: 0 12px; font-size: 12px; }
   .smooth .mono { font-size: 11px; }
   .smooth .chip { height: 30px; padding: 0 12px; font-size: 12px; }
   .timer { display: flex; flex-direction: column; align-items: flex-end; margin-right: 8px; }
@@ -37,6 +39,28 @@
   .body[hidden] { display: none; }
   .card__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .card__top .mono:first-child { color: var(--white); font-size: 14px; }
+  /* the verdict in plain words, coloured by how far apart the sources are */
+  .verdict {
+    flex: 1 1 320px; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: clamp(13px, 1.9vh, 16px);
+    color: var(--white); overflow: hidden;
+  }
+  .verdict span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .verdict::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--vc, var(--muted)); box-shadow: 0 0 8px var(--vc, transparent); }
+  .verdict[data-level="agree"] { --vc: var(--teal); }
+  .verdict[data-level="noticeable"] { --vc: var(--yellow); }
+  .verdict[data-level="check"] { --vc: var(--pink); }
+  /* cadence and left/right balance: one slim row between the head and the cards */
+  .extras {
+    flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px;
+    margin: 0 var(--gutter) clamp(6px, 1.2vh, 10px); padding: 6px 14px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--row);
+  }
+  .extras .grp { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .extras .grp > .mono { font-size: 11px; letter-spacing: .06em; color: var(--muted); }
+  .extras .val { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .extras .val em { font-style: normal; font-family: var(--font-mono); font-size: 11px; color: var(--c, var(--muted)); }
+  .extras .val b { font-size: clamp(15px, 2.4vh, 20px); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--white); }
+  .extras .val small { font-size: 12px; color: var(--muted); }
   .tiles { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }
   .tiles--now { grid-area: now; }
   .tiles--mean { grid-area: mean; }
@@ -57,6 +81,11 @@
   .tiles[data-n="3"] .tile__v b { font-size: clamp(20px, min(2.8vw, 3.6vh), 40px); }
   .tiles[data-n="3"] .tile .state { display: none; }
   .tile .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .state.is-warn { color: var(--yellow); }
+  .tile .lock {
+    align-self: flex-start; margin-top: 2px; padding: 1px 8px; border-radius: 999px; font-size: 11px;
+    color: var(--bg); background: var(--pink); box-shadow: 0 0 8px var(--pink);
+  }
   .chart { grid-area: chart; width: 100%; height: 100%; min-height: 0; display: block; }
   .strip-chart { grid-area: strip; width: 100%; height: clamp(30px, 5vh, 50px); display: block; }
   /* the differences against A: a framed row per source, each number under its label in large, bright type, so
@@ -67,7 +96,7 @@
     padding: 6px 14px; border: 1px solid rgba(255, 246, 229, .14); border-radius: 10px; background: rgba(255, 246, 229, .04);
   }
   .dcell { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .diffs.is-finished .col-now { display: none; }
+  .diffs.is-finished .col-now, .diffs.is-finished .col-recent { display: none; }
   .dcell .mono { font-size: 11px; letter-spacing: .06em; white-space: nowrap; color: var(--muted); }
   .dcell b { font-size: clamp(17px, 3vh, 26px); line-height: 1.1; font-weight: 600; color: var(--white); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .diffs .pair { align-self: center; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 14px; letter-spacing: .08em; color: var(--c); white-space: nowrap; }
@@ -95,6 +124,7 @@
     .strip-chart { height: 24px; }
   }
   @media (max-height: 620px) and (min-width: 601px) { .card__top .hint { display: none; } }
+  @media (max-width: 1280px) { .card__top .hint { display: none; } }
   @media (max-width: 600px) {
     .page { height: auto; min-height: 100dvh; }
     .cards { grid-template-rows: none; }
@@ -117,10 +147,13 @@
     </div>
     <div class="head__right">
       <span class="smooth"><span class="mono">Chart</span><span id="smooth"></span></span>
+      <span class="align" title="Moves each source back by its lag, so the lines sit on each other and only real differences show"><span class="mono">Line up lag</span><span id="align"></span></span>
       <div class="timer" id="timer" hidden><span class="mono rec" id="rec">Recording</span><b id="elapsed">0:00</b></div>
       <a class="btn btn--primary" id="csv" href="/api/compare/export.csv" download hidden>Export CSV</a>
     </div>
   </div>
+
+  <div class="extras" id="extras" hidden></div>
 
   <main class="cards">
     <section class="card" id="power-card" aria-labelledby="power-title"></section>
@@ -131,6 +164,7 @@
 <template id="card-template">
   <div class="card__top">
     <span class="mono card-title"></span>
+    <span class="verdict" hidden><span></span></span>
     <span class="mono hint">Tap a source to compare the others against it</span>
   </div>
   <div class="body">
@@ -193,6 +227,23 @@ $("smooth").replaceWith(chipGroup([{ value: "raw", label: "Raw" }, { value: "3s"
     if (lastData) render(lastData);
   } }));
 
+// "Line up lag" moves each source back by its lag against A in the chart only, so the lines sit on each other.
+let align = false;
+try { align = localStorage.getItem("wd.compareAlign") === "on"; } catch {}
+$("align").replaceWith(chipGroup([{ value: "off", label: "Off" }, { value: "on", label: "On" }],
+  { value: align ? "on" : "off", label: "Line up lag", onChange: (v) => {
+    align = v === "on";
+    try { localStorage.setItem("wd.compareAlign", v); } catch {}
+    if (lastData) render(lastData);
+  } }));
+
+/** `values` moved `k` seconds earlier (a source that reports k s late); the end is left empty. */
+function shifted(values, k) {
+  if (!k) return values;
+  return k > 0 ? [...values.slice(k), ...new Array(Math.min(k, values.length)).fill(null)]
+    : [...new Array(Math.min(-k, values.length)).fill(null), ...values.slice(0, k)];
+}
+
 /** Trailing average over `n` seconds of one source's per-second values (gaps stay gaps). */
 function trailing(values, n) {
   if (n <= 1) return values;
@@ -210,7 +261,7 @@ function trailing(values, n) {
 
 // ---------- rendering ----------
 
-function tile(source, color, value, unit, state, clickable) {
+function tile(source, color, value, unit, state, clickable, warn = false) {
   const t = el(clickable ? "button" : "div", "tile");
   if (clickable) {
     t.type = "button";
@@ -222,8 +273,28 @@ function tile(source, color, value, unit, state, clickable) {
   if (!clickable) name.title = source.name; // the full name when it does not fit
   const v = el("div", "tile__v");
   v.append(el("b", "", value == null ? "--" : Math.round(value)), el("span", "", unit));
-  t.append(name, v, el("span", "mono state", state));
+  const st = el("span", `mono state${warn ? " is-warn" : ""}`, state);
+  st.title = state;
+  t.append(name, v, st);
+  if (source.cadence_lock) {
+    const lock = el("span", "mono lock", "Follows your cadence?");
+    lock.title = "This heart rate sits on your cadence while the other sensor reads something else: an optical sensor counting pedal strokes. Tighten it or move it.";
+    t.append(lock);
+  }
   return t;
+}
+
+/** The live health line: readings per second, and seconds missing in the last minute. */
+function healthText(s) {
+  const h = s.health;
+  if (!h) return { text: deviceState(s.id), warn: false };
+  const dev = devices.find((x) => x.id === s.id);
+  const sending = dev?.state === "connected" && !dev.no_data;
+  const parts = [sending ? (s.id.startsWith("sim-") ? "SIM" : "BLE") : deviceState(s.id)];
+  if (h.rate_hz != null) parts.push(`${h.rate_hz.toFixed(1)}/s`);
+  if (h.missing_60s) parts.push(`${h.missing_60s} s missing in the last min`);
+  else if (h.last_dropout_ago_s != null) parts.push(`gap ${fmtClock(h.last_dropout_ago_s)} ago`);
+  return { text: parts.filter(Boolean).join(" · "), warn: h.missing_60s > 0 };
 }
 
 function deviceState(id) {
@@ -243,16 +314,24 @@ function diffRow(table, d, color, unit) {
     c.append(el("span", "mono", label), el("b", "", value));
     return c;
   };
-  const lag = cell("Lag", d.lag_s == null ? "--" : `${Math.abs(d.lag_s).toFixed(1)} s`);
-  lag.title = d.lag_s == null ? "Needs about 30 s of data" : `${d.lag_s >= 0 ? d.label.slice(-1) : "A"} reports later`;
+  const corr = d.correlation == null ? "--" : d.correlation.toFixed(2);
+  const edge = d.lag_s != null && Math.abs(d.lag_s) >= 4.95; // at the edge of the search: no clear lag
+  const lag = cell("Lag · Corr.", `${d.lag_s == null || edge ? "--" : `${Math.abs(d.lag_s).toFixed(1)} s`} · ${corr}`);
+  lag.title = (d.lag_s == null ? "Needs about 30 s of data" : edge ? "No clear lag: the sources do not move together closely enough" : `${d.lag_s >= 0 ? d.label.slice(-1) : "A"} reports later`)
+    + " · correlation: 1 means both sources rise and fall together";
   const row = el("div", "drow");
   row.append(
     pair,
     cell("Now", d.diff_now == null ? "--" : `${signed(d.diff_now, 0)} ${unit}`, "col-now"),
-    cell("Mean Δ", d.mean_diff == null ? "--" : `${signed(d.mean_diff)} ${unit}`),
-    cell("Mean Δ %", d.mean_diff_pct == null ? "--" : `${signed(d.mean_diff_pct)} %`),
+    ...(unit === "W" ? [
+      cell("Last min Δ %", d.mean_diff_pct_60s == null ? "--" : `${signed(d.mean_diff_pct_60s)} %`, "col-recent"),
+      cell("Ride Δ", d.mean_diff == null ? "--" : `${signed(d.mean_diff)} ${unit}`),
+      cell("Ride Δ %", d.mean_diff_pct == null ? "--" : `${signed(d.mean_diff_pct)} %`),
+    ] : [ // heart rate: in beats, which say more than a share
+      cell("Last min Δ", d.mean_diff_60s == null ? "--" : `${signed(d.mean_diff_60s, 0)} ${unit}`, "col-recent"),
+      cell("Ride Δ", d.mean_diff == null ? "--" : `${signed(d.mean_diff)} ${unit}`),
+    ]),
     lag,
-    cell("Corr.", d.correlation == null ? "--" : d.correlation.toFixed(3)),
   );
   table.append(row);
 }
@@ -284,13 +363,25 @@ function renderCard(kind, data) {
   const mean = card.querySelector(".tiles--mean");
   now.dataset.n = mean.dataset.n = sources.length;
   now.replaceChildren(...sources.map((s, i) => {
-    const t = tile(s, k.colors[i], finished ? s.max : s.now, k.unit, finished ? "Max over the ride" : deviceState(s.id), true);
+    const health = finished ? { text: "Max over the ride", warn: false } : healthText(s);
+    const t = tile(finished ? { ...s, cadence_lock: false } : s, k.colors[i], finished ? s.max : s.now, k.unit, health.text, true, health.warn);
     t.classList.toggle("is-ref", i === 0);
     t.addEventListener("click", () => i > 0 && setReference(kind, s.id));
     return t;
   }));
   mean.replaceChildren(...sources.map((s, i) =>
-    tile(s, k.colors[i], s.mean, k.unit, finished ? "Mean over the ride" : "Mean so far", false)));
+    tile({ ...s, cadence_lock: false }, k.colors[i], s.mean, k.unit, finished ? "Mean over the ride" : "Mean so far", false)));
+
+  const verdicts = data.diffs.map((d) => d.verdict).filter(Boolean);
+  const vbox = card.querySelector(".verdict");
+  vbox.hidden = !verdicts.length;
+  if (verdicts.length) {
+    const order = ["agree", "noticeable", "check"];
+    vbox.dataset.level = verdicts.reduce((a, v) => (order.indexOf(v.level) > order.indexOf(a) ? v.level : a), "agree");
+    const text = verdicts.map((v) => v.text).join("  ·  ");
+    vbox.firstChild.textContent = text;
+    vbox.title = text;
+  }
 
   const table = card.querySelector(".diffs");
   table.classList.toggle("is-finished", finished);
@@ -299,9 +390,49 @@ function renderCard(kind, data) {
 
   const span = finished ? data.series.t.length : 120;
   const labels = finished ? ["0:00", fmtClock(data.series.t.length)] : ["−2:00", "NOW"];
-  const series = { ...data.series, values: data.series.values.map((v) => trailing(v, SMOOTH[smooth])) };
+  const lags = [0, ...data.diffs.map((d) => (align && d.lag_s != null ? Math.round(d.lag_s) : 0))];
+  const series = { ...data.series, values: data.series.values.map((v, i) => trailing(shifted(v, lags[i] ?? 0), SMOOTH[smooth])) };
   drawCompareChart(card.querySelector(".chart"), series, k.colors, span);
   drawDiffStrip(card.querySelector(".strip-chart"), series, k.colors, span, labels);
+}
+
+/** Cadence from every source and left/right balance, in one slim row. */
+function renderExtras(c) {
+  const box = $("extras");
+  const cad = c?.cadence;
+  const bal = c?.balance;
+  const finished = mode === "finished";
+  const groups = [];
+  const val = (label, value, unit, color) => {
+    const v = el("span", "val");
+    if (color) v.style.setProperty("--c", color);
+    v.append(el("em", "", label), el("b", "", value), el("small", "", unit));
+    return v;
+  };
+  if (cad?.sources.length) {
+    const g = el("div", "grp");
+    g.append(el("span", "mono", "CADENCE"));
+    cad.sources.forEach((s, i) => {
+      const v = val(`${s.label} · ${s.name}`, finished || s.now == null ? (s.mean == null ? "--" : Math.round(s.mean)) : Math.round(s.now),
+        finished ? "rpm avg" : "rpm", KINDS.power.colors[i]);
+      g.append(v);
+    });
+    for (const d of cad.diffs) {
+      const value = finished ? d.mean_diff : d.diff_now ?? d.mean_diff;
+      g.append(val(d.label, value == null ? "--" : signed(value, 1), finished ? "rpm avg" : "rpm"));
+    }
+    groups.push(g);
+  }
+  if (bal && (bal.left != null || bal.now != null)) {
+    const g = el("div", "grp");
+    g.append(el("span", "mono", `L / R · ${bal.device}`));
+    const lr = (x) => (x == null ? "--" : `${Math.round(x)}/${Math.round(100 - x)}`);
+    if (!finished) g.append(val("now", lr(bal.now), ""), val("last min", lr(bal.left_60s), ""));
+    g.append(val("ride", lr(bal.left), "%"));
+    groups.push(g);
+  }
+  box.hidden = !groups.length;
+  box.replaceChildren(...groups);
 }
 
 function render(c) {
@@ -322,6 +453,7 @@ function render(c) {
   Object.assign($("back"), mode === "finished"
     ? { href: `/summary.html?ride=${rideId}`, textContent: "‹ Ride summary" }
     : { href: "/train", textContent: "‹ Workout" });
+  renderExtras(c);
   renderCard("power", c?.power);
   renderCard("hr", c?.hr);
 }
@@ -350,9 +482,22 @@ async function showFinished(id) {
   mode = "finished";
   rideId = id;
   history.replaceState(null, "", `/compare.html?ride=${id}${refQuery().replace("?", "&")}`);
-  const r = await fetch(`/api/rides/${id}/compare${refQuery()}`);
+  const [r, rep] = await Promise.all([fetch(`/api/rides/${id}/compare${refQuery()}`), fetch(`/api/rides/${id}/sensors${refQuery()}`)]);
   if (!r.ok) { mode = "idle"; render(null); return; }
-  render(await r.json());
+  const c = await r.json();
+  // A finished ride takes its verdicts from the full report (core/sensor_report.py), which leaves out the
+  // minutes a heart rate sensor followed the cadence, and so does its heart rate lag.
+  const report = rep.ok ? await rep.json() : null;
+  for (const kind of ["power", "hr"]) {
+    for (const d of c[kind]?.diffs ?? []) {
+      const name = c[kind].sources.find((x) => x.id === d.id)?.name;
+      const pair = report?.[kind]?.pairs.find((x) => x.name === name);
+      if (!pair) continue;
+      d.verdict = pair.verdict;
+      if (kind === "hr") d.lag_s = pair.lag_s;
+    }
+  }
+  render(c);
 }
 
 function onLive(store) {

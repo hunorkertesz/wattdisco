@@ -18,6 +18,7 @@ ON_TARGET_BAND = 0.05
 WEIGHTED_WINDOW = 30
 MIN_DRIFT_HALF = 120  # seconds of data needed in each half for HR drift
 MIN_OVERLAP = 30  # seconds two power sources must overlap to be compared
+MAX_LAG_S = 5  # lags between two sources are looked for up to this far
 REST_KINDS = {"warmup", "cooldown", "recovery", "free"}
 
 
@@ -230,7 +231,7 @@ def detrend(xs: Sequence) -> list[float | None]:
     return [None if x is None else x - (mx + slope * (i - mi)) for i, x in enumerate(xs)]
 
 
-def source_difference(a: Sequence, b: Sequence, max_lag: int = 5) -> dict | None:
+def source_difference(a: Sequence, b: Sequence, max_lag: int = MAX_LAG_S) -> dict | None:
     """Compare two 1 Hz series of the same quantity (power or heart rate).
 
     lag_s > 0 means b reports later than a. It is found on detrended series and

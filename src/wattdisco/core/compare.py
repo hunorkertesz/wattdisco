@@ -286,7 +286,8 @@ class CompareBench:
         if kind == "power":
             pct = None if result.get("mean_diff_pct") is None else -result["mean_diff_pct"]
             return _power_verdict(a["name"], b["name"], pct, None)
-        return _hr_verdict(a["name"], b["name"], -result["mean_diff"], result.get("lag_s"), 0)
+        locked = a.get("cadence_lock") or b.get("cadence_lock")  # a sensor on the cadence has no lag worth telling
+        return _hr_verdict(a["name"], b["name"], -result["mean_diff"], None if locked else result.get("lag_s"), 0)
 
     def _cadence_block(self) -> dict | None:
         if not self.cadence:

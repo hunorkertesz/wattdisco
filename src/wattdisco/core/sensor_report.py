@@ -353,7 +353,7 @@ def _power_verdict(a: str, b: str, pct: float | None, fit: dict | None) -> dict:
         pattern = "both" if scaled and offset else "scale" if scaled else "offset" if offset else None
     way = "higher" if pct > 0 else "lower"
     if level == "agree":
-        text = f"{b} and {a} agree within {abs(pct):.1f} %: fine for training."
+        text = f"{b} and {a} agree within {max(0.1, abs(pct)):.1f} %: fine for training."
     else:
         text = f"{b} reads {abs(pct):.1f} % {way} than {a}."
     if pattern == "scale" and level != "agree":
@@ -501,14 +501,19 @@ def _rr(ride: RideData, device: str) -> dict | None:
     return {"beats": len(beats), "artefact_pct": _r(100 * bad / len(beats)) if beats else None}
 
 
+def clear_lag(lag: float | None) -> float | None:
+    """A lag at the edge of the search is no lag found: the sources did not move together closely enough."""
+    return None if lag is None or abs(lag) >= stats.MAX_LAG_S - 0.05 else lag
+
+
 def _hr_verdict(a: str, b: str, diff: float | None, lag: float | None, lock_s: int) -> dict:
     if diff is None:
         return {"level": None, "text": f"{b} and {a} have too little heart rate in common to compare."}
-    lag = lag or 0.0
+    lag = clear_lag(lag) or 0.0
     level = ("agree" if abs(diff) <= HR_AGREE_BPM and abs(lag) <= HR_AGREE_LAG_S
              else "noticeable" if abs(diff) <= HR_CHECK_BPM and abs(lag) <= HR_CHECK_LAG_S else "check")
     if level == "agree":
-        text = f"{b} and {a} agree within {abs(diff):.0f} bpm and {abs(lag):.0f} s."
+        text = f"{b} and {a} agree within {max(1, round(abs(diff)))} bpm and {max(1, round(abs(lag)))} s."
     else:
         parts = []
         if abs(diff) >= 1:
@@ -547,20 +552,27 @@ def hr_report(r: _Ride, reference: str | None, main_power: list | None) -> dict 
         })
     pairs = []
     for i in range(1, len(devices)):
-        d = stats.source_difference(series[0], series[i])
+        # the seconds a sensor followed the cadence are counted on their own, not in the difference or the lag
+        locked = set()
+        for src in (sources[0], sources[i]):
+            for st in src["cadence_lock"]["stretches"]:
+                locked.update(range(st["from_s"], st["to_s"]))
+        sa = [None if j in locked else v for j, v in enumerate(series[0])]
+        sb = [None if j in locked else v for j, v in enumerate(series[i])]
+        d = stats.source_difference(sa, sb)
         diff = None if d is None else -d["mean_diff"]  # B − A
         intervals = []
         for start, end, first in r.phases():
             if end - start < MIN_INTERVAL_S or (first.get("kind") or "free") in stats.REST_KINDS:
                 continue
-            sa, sb = series[0][start:end], series[i][start:end]
-            ma, mb = stats.mean(sa), stats.mean(sb)
+            ia, ib = sa[start:end], sb[start:end]
+            ma, mb = stats.mean(ia), stats.mean(ib)
             intervals.append({"index": first.get("index"), "kind": first.get("kind"), "seconds": end - start,
-                              "a_avg": _r(ma), "b_avg": _r(mb), "a_max": stats.maximum(sa), "b_max": stats.maximum(sb),
+                              "a_avg": _r(ma), "b_avg": _r(mb), "a_max": stats.maximum(ia), "b_max": stats.maximum(ib),
                               "diff": None if ma is None or mb is None else _r(mb - ma)})
         pairs.append({
             "label": LABELS[i], "name": sources[i]["name"],
-            "mean_diff": _r(diff), "lag_s": None if d is None else _r(d["lag_s"], 2),
+            "mean_diff": _r(diff), "lag_s": None if d is None else _r(clear_lag(d["lag_s"]), 2),
             "correlation": None if d is None else _r(d["correlation"], 3), "seconds": None if d is None else d["seconds"],
             "intervals": intervals,
             "verdict": _hr_verdict(sources[0]["name"], sources[i]["name"], diff, None if d is None else d["lag_s"],
