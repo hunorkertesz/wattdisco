@@ -206,13 +206,16 @@
           </dl>
         </section>
         <section class="panel dash__sources sources" id="sources">
-          <span class="mono panel__title">Power source difference</span>
+          <span class="mono panel__title" title="Power source difference, the sensor verdicts and left/right balance">Sensors</span>
           <span class="mono" id="sources-names"></span>
           <div class="sources__v"><b id="sources-diff">--</b><span>W</span><em id="sources-pct"></em></div>
           <div class="sources__more" id="sources-more">
             <div><span class="mono">Lag</span><b id="sources-lag">--</b></div>
             <div><span class="mono">Corr.</span><b id="sources-corr">--</b></div>
           </div>
+          <!-- the sensor comparison's verdicts in a line each, and the way to the full breakdown -->
+          <ul class="sources__verdicts" id="sources-verdicts" hidden></ul>
+          <a class="mono sources__link" id="sources-link" href="#" hidden>Breakdown ›</a>
           <!-- left/right balance from a dual-sided power meter -->
           <div class="lr" id="lr" hidden>
             <span class="mono" id="lr-title">L / R balance</span>
@@ -263,7 +266,7 @@
       <button class="btn" type="button" id="next-ride" hidden title="Done with this ride: TRAIN goes to the ready screen again">Done · next ride</button>
       <a class="btn" id="save-fit" href="#" download>Save .fit file</a>
       <a class="btn" id="save-csv" href="#" download title="Every second of the ride, every sensor in its own columns">Save CSV</a>
-      <a class="btn" id="compare" href="/compare.html">Compare sensors</a>
+      <a class="btn" id="compare" href="/breakdown.html" title="Every power source and heart rate sensor of this ride, side by side">Sensor breakdown</a>
       <a class="btn btn--primary" id="upload" href="/upload.html">Upload ride</a>
     </div>
   </main>
@@ -511,6 +514,26 @@ function renderNerd(s) {
     $("sources-lag").title = src.lag_s == null ? "" : `${src.lag_s >= 0 ? src.b_name : src.a_name} reports later`;
     $("sources-corr").textContent = num(src.correlation, 3);
   }
+}
+
+// The sensor comparison's verdicts (core/sensor_report.py), first sentence each, under the power source difference.
+// Loaded after the summary: the report is worked out once and then read from its cache.
+async function renderSensorVerdicts(id) {
+  let rep = null;
+  try { const r = await fetch(`/api/rides/${id}/sensors`); rep = r.ok ? await r.json() : null; } catch { /* offline page */ }
+  const rows = [];
+  for (const [kind, label] of [["power", "Power"], ["hr", "Heart rate"]]) {
+    for (const q of rep?.[kind]?.pairs ?? []) {
+      if (!q.verdict?.text) continue;
+      const first = q.verdict.text.split(/(?<=\.) /)[0];
+      rows.push(el("li", { "data-level": q.verdict.level ?? "", title: q.verdict.text }, el("b", { text: label }), ` ${first}`));
+    }
+  }
+  $("sources-verdicts").replaceChildren(...rows);
+  $("sources-verdicts").hidden = !rows.length;
+  Object.assign($("sources-link"), { href: `/breakdown.html?ride=${id}`, hidden: !rows.length });
+  $("sources").classList.toggle("has-verdicts", rows.length > 0);
+  if (rows.length) $("sources").hidden = false;
 }
 
 // One row per zone: name, a bar scaled to the ride, time and share.
@@ -1219,7 +1242,8 @@ if (summary) {
   document.title = `Watt Disco – ${summary.name}`;
   $("save-fit").href = `/api/rides/${summary.id}/export.fit`;
   $("save-csv").href = `/api/rides/${summary.id}/export.csv`;
-  $("compare").href = `/compare.html?ride=${summary.id}`;
+  $("compare").href = `/breakdown.html?ride=${summary.id}`;
+  renderSensorVerdicts(summary.id);
   $("upload").href = `/upload.html?ride=${summary.id}`;
   const upload = await (await fetch(`/api/rides/${summary.id}/upload`)).json();
   if (upload.state === "uploading") $("status").textContent = "Uploading to Strava…";

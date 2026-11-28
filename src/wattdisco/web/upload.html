@@ -169,7 +169,7 @@
       <div class="footer">
         <div class="footer__left">
           <a class="btn" id="save-fit" href="#" download>Save .fit file</a>
-          <a class="btn" id="compare" href="/compare.html">Compare sensors</a>
+          <a class="btn" id="compare" href="/breakdown.html">Sensor breakdown</a>
         </div>
         <div class="footer__right">
           <a class="btn" id="skip" href="/summary.html">Skip</a>
@@ -224,7 +224,7 @@ if (summary) {
   if (b.avg_hr != null) parts.push(`${Math.round(b.avg_hr)} bpm avg`);
   $("ride-line").textContent = parts.join(" · ").toUpperCase();
   $("save-fit").href = `/api/rides/${summary.id}/export.fit`;
-  $("compare").href = `/compare.html?ride=${summary.id}`;
+  $("compare").href = `/breakdown.html?ride=${summary.id}`;
   $("close").href = $("skip").href = $("back").href = `/summary.html?ride=${summary.id}`;
   $("sim-warn").hidden = !summary.sim;
   const d = await json(`/api/rides/${summary.id}/description`);

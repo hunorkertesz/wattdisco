@@ -192,6 +192,25 @@
 .lr__v b { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .lr__v small { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 .sources__more div { display: flex; flex-direction: column; }
+.sources__verdicts { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sources__verdicts li {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12.5px; line-height: 1.35; color: var(--white); padding-left: 14px; position: relative;
+}
+.sources__verdicts li::before {
+  content: ""; position: absolute; left: 0; top: 5px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--vc, var(--muted)); box-shadow: 0 0 6px var(--vc, transparent);
+}
+.sources__verdicts li[data-level="agree"] { --vc: var(--teal); }
+.sources__verdicts li[data-level="noticeable"] { --vc: var(--yellow); }
+.sources__verdicts li[data-level="check"] { --vc: var(--pink); }
+.sources__verdicts b { font-family: var(--font-mono); font-size: 10.5px; font-weight: 400; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.sources__link { position: absolute; top: 14px; right: 16px; color: var(--cyan-soft); font-size: 11px; letter-spacing: .1em; text-decoration: none; }
+/* with the verdicts shown, lag and correlation stay for the breakdown */
+.sources.has-verdicts .sources__more, .sources.has-verdicts #sources-names { display: none; }
+.sources.has-verdicts .sources__v b { font-size: clamp(24px, 4vh, 36px); }
+.sources.has-verdicts .lr { padding-top: 4px; }
+.sources__link:hover, .sources__link:focus-visible { text-shadow: 0 0 8px var(--cyan); }
 .sources__more b { font-size: 20px; font-weight: 500; }
 
 /* actions */
