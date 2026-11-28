@@ -78,6 +78,7 @@ class CompareBench:
         self.balance: dict[str, list[tuple[float, float, int]]] = {}  # device -> (t, left %, watts)
         self.live_seconds: set[int] = set()  # seconds any sensor sent something (not paused)
         self._whole: dict[tuple, tuple[int, dict]] = {}  # (kind, A, B) -> (second it was worked out, result)
+        self._alerts_at: tuple[int, list[dict]] | None = None  # (second, alerts): the ride state asks 4 times a second
         self.reference: dict[str, str | None] = {kind: None for kind in KINDS}
         if bus is not None:
             bus.subscribe("power", self._on_power)
@@ -91,7 +92,7 @@ class CompareBench:
         self.ride_id = ride_id
         self.running, self.paused = True, False
         self.channels = {kind: [] for kind in KINDS}
-        self.cadence, self.balance, self.live_seconds, self._whole = [], {}, set(), {}
+        self.cadence, self.balance, self.live_seconds, self._whole, self._alerts_at = [], {}, set(), {}, None
         self.reference = {kind: (reference or {}).get(kind) for kind in KINDS}
 
     def stop(self) -> None:
@@ -344,6 +345,38 @@ class CompareBench:
                     out.append({"kind": "cadence_lock", "text": f"{src['name']} may follow your cadence"})
                 if src["health"]["missing_60s"] >= ALERT_MISSING_S and src["now"] is not None:
                     out.append({"kind": "missing", "text": f"{src['name']}: readings missing"})
+        return out
+
+    def alerts(self) -> list[dict]:
+        """The ride screen's warnings, from the last minute only, so they cost little with every ride state."""
+        if not self.running:
+            return []
+        last = math.floor(self.elapsed)
+        if self._alerts_at and self._alerts_at[0] == last:
+            return self._alerts_at[1]
+        first = max(0, last - RECENT_S)
+        cadence = self._main_cadence(first, last)
+        kinds = {}
+        for kind in KINDS:
+            channels = self.ordered(kind)
+            if not channels:
+                continue
+            series = [c.series(first, last) for c in channels]
+            sources = [{
+                "name": self.name_of(c.device_id),
+                "now": self._now(c),
+                "health": self._health(c, last),
+                "cadence_lock": kind == "hr" and self._cadence_lock(s, series[1 if i == 0 else 0] if len(series) > 1 else None, cadence),
+            } for i, (c, s) in enumerate(zip(channels, series))]
+            diffs = []
+            for i in range(1, len(channels)):
+                recent = [(x, y) for x, y in zip(series[0], series[i]) if x is not None and y is not None]
+                b = stats.mean(y for _, y in recent) if recent else None
+                diff = stats.mean(x - y for x, y in recent) if recent else None
+                diffs.append({"mean_diff_pct_60s": None if diff is None or not b else 100 * diff / b})
+            kinds[kind] = {"sources": sources, "diffs": diffs}
+        out = self._alerts(kinds)
+        self._alerts_at = (last, out)
         return out
 
     def snapshot(self) -> dict:

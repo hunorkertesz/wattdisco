@@ -15,6 +15,7 @@
     <div class="hud__title">
       <h1 class="neon-title" id="title">Workout</h1>
       <span class="mono" id="progress"></span>
+      <a class="sensor-alert" id="sensor-alert" href="/compare.html" role="status" hidden></a>
     </div>
     <div class="hud__power">
       <div class="power-head">
@@ -167,7 +168,7 @@
 </div>
 
 <script type="module">
-import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, setZoneTops, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
+import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, setZoneTops, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
 import { Trace, drawClimbProfile, drawWorkoutChart } from "/charts.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
 import { connectLive } from "/live.js";
@@ -831,6 +832,7 @@ function render(store) {
 
   soundCues(store);
   holdScreen(s.ride?.active);
+  renderSensorAlert($("sensor-alert"), s.sensor_alerts);
   const alert = !w.done && w.next && w.seconds_left <= ALERT_SECONDS;
   $("app").classList.toggle("is-alert", !!alert);
   // A warning in words (ERG released, trainer not answering, a silent sensor) also makes the number it is about

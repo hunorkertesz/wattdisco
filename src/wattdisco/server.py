@@ -809,6 +809,8 @@ class Ride:
             "ride": {"active": self.active, "paused": self.paused, "auto_paused": self.auto_paused, "id": self.ride_id,
                      "interrupted": self.interrupted, "last_id": self.last_ride_id,
                      "review_id": self.review_id},
+            # sensors far apart, a heart rate sensor on the cadence, a source missing readings (core/compare.py)
+            "sensor_alerts": self.bench.alerts() if self.active else [],
         }
 
     def hello(self) -> dict:

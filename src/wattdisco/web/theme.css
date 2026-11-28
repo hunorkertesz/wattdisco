@@ -267,6 +267,17 @@ body.clean { background: var(--clean-bg); }
 /* Colours that say what a button does, so the important ones stand out:
    filled pink = the main action (start, upload), filled red = ends the ride, red outline = throws something away,
    yellow outline = pauses. Cyan outline stays for everything else. */
+/* A sensor warning on the ride screens (sources far apart, cadence lock, readings missing): a calm yellow chip
+   that opens the sensor comparison. Yellow like the other warnings in words, never a zone colour. */
+.sensor-alert {
+  display: inline-block; max-width: 100%; padding: 4px 12px; border-radius: 999px;
+  border: 1px solid var(--warn); background: rgba(7, 11, 10, .82); color: var(--warn);
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em; text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sensor-alert:hover, .sensor-alert:focus-visible { background: color-mix(in srgb, var(--warn) 16%, rgba(7, 11, 10, .9)); outline: none; }
+.sensor-alert[hidden] { display: none; }
+
 .btn--danger {
   border-color: #FF2D55; background: #FF2D55; color: #FFF6E5; font-weight: 700; text-shadow: none;
   box-shadow: 0 0 12px #FF2D55, 0 0 26px rgba(255, 45, 85, .45);

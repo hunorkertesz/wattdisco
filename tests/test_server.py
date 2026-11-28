@@ -496,6 +496,7 @@ def test_comparison_runs_with_the_ride(client):
     assert [x["id"] for x in snap["cadence"]["sources"]][:2] == ["sim-trainer", "sim-pm"]
     assert snap["balance"]["device"] == "SIM Power meter" and 40 < snap["balance"]["left"] < 60
     assert isinstance(snap["alerts"], list) and snap["hr"]["sources"][1]["cadence_lock"] is False
+    assert isinstance(client.get("/api/state").json()["sensor_alerts"], list)  # the ride screens' warning chip
 
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()

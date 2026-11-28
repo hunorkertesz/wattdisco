@@ -517,6 +517,8 @@
 }
 
 /* sound cues are waiting for a first tap (browsers start audio only after one) */
+.hud__title .sensor-alert { align-self: flex-start; margin-top: 6px; }
+
 .sound-hint {
   position: absolute; top: 8px; right: 10px; z-index: 4; padding: 4px 12px; border-radius: 999px;
   border: 1px solid var(--clean-line); background: rgba(7, 11, 10, .8); color: var(--clean-muted);

@@ -60,6 +60,7 @@
       <div class="phase-row">
         <span class="phase-badge" id="badge">--</span>
         <span class="mono" id="progress"></span>
+        <a class="sensor-alert" id="sensor-alert" href="/compare.html" role="status" hidden></a>
       </div>
     </div>
     <div class="big-head__right">
@@ -125,7 +126,7 @@
 </div>
 
 <script type="module">
-import { PHASE_LABEL, fmtClock, fmtNum, renderDeviceChips, renderStrip, setZoneTops, zoneColor, holdScreen } from "/components.js";
+import { PHASE_LABEL, fmtClock, fmtNum, renderDeviceChips, renderSensorAlert, renderStrip, setZoneTops, zoneColor, holdScreen } from "/components.js";
 import { drawProgressStrip, drawTargetBar } from "/charts.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
 import { connectLive } from "/live.js";
@@ -175,6 +176,7 @@ function render(store) {
   const w = s.workout;
   soundCues(store);
   holdScreen(s.ride?.active);
+  renderSensorAlert($("sensor-alert"), s.sensor_alerts);
   const ftp = store.settings?.ftp ?? store.workout.ftp;
   setZoneTops(store.settings?.zone_tops);
   renderDeviceChips(strip.devices, s.devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));

@@ -179,3 +179,17 @@ def test_live_health_recent_difference_verdict_and_alerts():
     assert kinds == {"power_apart", "cadence_lock", "missing"}
     bench.stop()
     assert bench.snapshot()["alerts"] == []
+
+
+def test_ride_state_alerts_match_the_comparison_and_are_worked_out_once_a_second():
+    bench, bus, clock = bench_with_ride(seconds=90)
+    assert bench.alerts() == bench.snapshot()["alerts"] == []
+    for i in range(70):  # the power meter now reads 10 % high
+        t = clock.now()
+        bus.publish("power", PowerSample(t + 0.2, "kickr", 200, 90.0))
+        bus.publish("power", PowerSample(t + 0.4, "pm", 220, 90.0))
+        clock.advance(1)
+    alerts = bench.alerts()
+    assert alerts == [{"kind": "power_apart", "text": "Power sources differ by 10 %"}]
+    assert bench.alerts() is alerts  # same second: not worked out again
+    assert [a["kind"] for a in bench.snapshot()["alerts"]] == ["power_apart"]
