@@ -25,6 +25,7 @@
 
 <p align="center">
   <a href="#nerd-mode">Nerd mode</a> ·
+  <a href="#do-your-sensors-agree">Sensor comparison</a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#while-riding">Keys</a> ·
@@ -54,7 +55,7 @@ you have in the middle of an interval.
 **After the ride**
 
 <p align="center">
-  <img src="docs/images/summary-nerd.jpg" alt="The nerd view of a ride summary after a VO2 max workout: eight number tiles with their change and trend, the ride chart with a power minus target strip, time in power and heart rate zones, every interval against its target, the deviation from target, and the difference between two power sources with left/right balance">
+  <img src="docs/images/summary-nerd.jpg" alt="The nerd view of a ride summary after a VO2 max workout: eight number tiles with their change and trend, the ride chart with a power minus target strip, time in power and heart rate zones, every interval against its target, the deviation from target, and a Sensors panel with the power source difference, one verdict line each for power and heart rate, and left/right balance">
 </p>
 <p align="center"><sub>The nerd view of a ride summary: one screen, no scrolling</sub></p>
 
@@ -63,11 +64,51 @@ you have in the middle of an interval.
 - **Power minus target** under the ride chart, so you see where you drifted off.
 - **Every interval:** target, average, difference, time on target and left/right balance.
 - **Deviation from target:** share under, within and over ±5 %, mean, spread, and the longest stretch off target.
-- **Two power sources:** their mean difference, lag and correlation over the ride.
+- **Sensors:** the difference between your power sources, a one-line verdict for power and heart rate, and the way to
+  the full sensor breakdown.
 - **Aerobic threshold (DFA α1):** estimated from the beat-to-beat intervals of your strap, when the ride allows it, with a
   plot that explains it. A training estimate, not a medical reading.
 
 Not sure what a number means? **?** explains them all.
+
+## Do your sensors agree?
+
+Two power sources rarely read the same, and an optical heart rate sensor doesn't always follow your heart. Watt Disco
+records every sensor you connect, compares them while you ride, and tells you in plain words what it found after the ride.
+
+<p align="center">
+  <img src="docs/images/sensors-power.jpg" alt="The sensor breakdown, Power tab, after a VO2 max workout: the verdict that the power meter reads 3.9 % higher than the trainer and that the gap grows with power; both sources over the ride; each second of one against the other with the line B = 1.030 × A + 2.1 W; what the difference does to average, weighted power, best efforts and FTP; the difference in each power zone; the difference per 10 minutes with no drift; and each source's readings, missing seconds, dropouts, spikes, noise, cadence and left/right balance">
+</p>
+<p align="center"><sub>The power breakdown after a ride: the power meter reads 3.9 % high, and it's the scale, not the zero</sub></p>
+
+**While you ride** (press **C**)
+- Every power source and heart rate sensor side by side (up to three of each), with a verdict per card: teal agrees
+  within 2 %, yellow is noticeable, pink is worth a check.
+- Each sensor's health: readings per second and seconds missing in the last minute.
+- The last minute next to the whole ride, cadence from every source, left/right balance, and **Line up lag** to lay
+  the lines on top of each other.
+- A small warning on the ride screen when power sources drift more than 5 % apart, a sensor misses readings, or an
+  optical heart rate sensor starts counting your pedal strokes instead of your heartbeats.
+
+**After the ride: the breakdown**
+
+| Power | Heart rate |
+|---|---|
+| **Offset or scale:** every second plotted, with the line that fits them. A gap that grows with power is the meter's scale; the same watts at any power is a zero offset, which a zero offset before the ride fixes. | **Following your efforts:** how many seconds each sensor takes to show the rise at the start of a hard interval. Optical sensors are often a few seconds late. |
+| **Where they differ:** per power zone and per steady interval, with a ±2 % band. | **Interval by interval:** average and max from each sensor. |
+| **Through the ride:** the difference every 10 minutes, so a meter that drifts as it warms up shows. | **Cadence lock:** the minutes a sensor followed your cadence, marked on the chart and left out of the numbers. |
+| **What it changes for you:** best efforts and the FTP each source would give. | **What it changes for you:** average, max, drift, watts per beat and time in zones per sensor. |
+| **Health:** readings per second, missing seconds, dropouts, spikes, stuck values and noise per source. | **RR intervals:** which sensor sends beat-to-beat intervals, which the aerobic threshold (DFA α1) needs. |
+
+<p align="center">
+  <img src="docs/images/sensors-hr.jpg" alt="The sensor breakdown, Heart rate tab: the verdict that the arm band reads 3 s later than the chest strap and followed the cadence for 6 minutes; both sensors over the ride with the cadence-lock minutes shaded; seconds each sensor takes to show half of the rise at each hard start; what the difference does to average, max, drift and watts per beat; interval by interval; cadence lock and RR; and each sensor's health, difference, lag and correlation">
+</p>
+<p align="center"><sub>The heart rate breakdown: the arm band runs 3 s behind the strap, and for 6 minutes it counted pedal strokes</sub></p>
+
+- **Add .fit:** compare with a bike computer or watch that recorded the same ride. Only its power, heart rate and
+  cadence are read, never positions, and it is lined up to the second on its own.
+- **Share picture** of either tab, for a forum or a maker's support, and a CSV with every second and the numbers.
+- **Every panel enlarges** (⤢) with more detail and what each number means.
 
 ## A closer look
 
@@ -91,12 +132,8 @@ Not sure what a number means? **?** explains them all.
   continued where it stopped.
 - **Every sensor, recorded.** Trainer and power meter, two heart rate straps, left/right balance, RR intervals and
   battery levels, even the ones that aren't the main source.
-- **Do your sensors agree?** The sensor comparison says it in plain words: "Pedals read 3.2 % higher than the trainer;
-  the gap grows with power, so it is the scale". During the ride a small chip warns when sources drift apart, a sensor
-  misses readings or an optical heart rate sensor counts your pedal strokes. After the ride a full breakdown of power
-  and heart rate: offset or scale, the difference per zone, interval and 10 minutes, the FTP each source would give,
-  how fast each heart rate sensor follows an effort, and each sensor's health (dropouts, spikes, noise). Add a bike
-  computer's .fit of the same ride to compare with it too, and share the result as a picture.
+- **Do your sensors agree?** A verdict in plain words while you ride and a full breakdown after it, for power and
+  heart rate ([more](#do-your-sensors-agree)).
 - **Just ride.** No workout and no target: the trainer rides like a flat road, you shift gears, and the ride is
   recorded until you end it.
 - **Trainer calibration.** A spin-down over Bluetooth, step by step, for trainers that offer it.
