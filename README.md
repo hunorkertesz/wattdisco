@@ -91,6 +91,12 @@ Not sure what a number means? **?** explains them all.
   continued where it stopped.
 - **Every sensor, recorded.** Trainer and power meter, two heart rate straps, left/right balance, RR intervals and
   battery levels, even the ones that aren't the main source.
+- **Do your sensors agree?** The sensor comparison says it in plain words: "Pedals read 3.2 % higher than the trainer;
+  the gap grows with power, so it is the scale". During the ride a small chip warns when sources drift apart, a sensor
+  misses readings or an optical heart rate sensor counts your pedal strokes. After the ride a full breakdown of power
+  and heart rate: offset or scale, the difference per zone, interval and 10 minutes, the FTP each source would give,
+  how fast each heart rate sensor follows an effort, and each sensor's health (dropouts, spikes, noise). Add a bike
+  computer's .fit of the same ride to compare with it too, and share the result as a picture.
 - **Just ride.** No workout and no target: the trainer rides like a flat road, you shift gears, and the ride is
   recorded until you end it.
 - **Trainer calibration.** A spin-down over Bluetooth, step by step, for trainers that offer it.
@@ -274,6 +280,7 @@ into the app's `licenses/` folder.
 - [ ] Power meter zero offset (unclipped, cranks still): the meter answers with an offset
 - [ ] Battery levels show for the power meter and the strap; left/right balance shows after a ride
 - [ ] Sensor comparison with trainer, power meter and two straps: sensible difference, lag under 2 s, CSV opens
+- [ ] Sensor breakdown after that ride: the verdict matches what you know of your meters; Add .fit with a bike computer's file of the same ride lines it up
 - [ ] Restart the app: the last devices reconnect on their own, missing ones are named
 </details>
 
