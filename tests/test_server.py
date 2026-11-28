@@ -538,6 +538,11 @@ def test_comparison_runs_with_the_ride(client):
     assert other["power"]["sources"][0]["id"] == "sim-pm" and other["hr"]["sources"][0]["id"] == "sim-arm"
     assert client.get("/api/rides/20000101-000000/sensors").status_code == 404
 
+    # a .fit from a bike computer: a file that isn't one says why; removing an import always works
+    bad = client.post(f"/api/rides/{ride_id}/import-fit", content=b"junk", headers={"X-Filename": "x.fit"})
+    assert bad.status_code == 400 and "fit" in bad.json()["detail"]
+    assert client.delete(f"/api/rides/{ride_id}/import-fit").json() == {"ok": True}
+
 
 def test_pause_stops_the_comparison_clock_samples(client):
     wait_for(client, 5)

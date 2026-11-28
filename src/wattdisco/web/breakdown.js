@@ -1,6 +1,6 @@
 // Sensor breakdown of a finished ride: /api/rides/<id>/sensors (core/sensor_report.py) for the numbers and
 // /api/rides/<id>/compare for each source's seconds (the ride charts). Power and Heart rate tabs, one screen each.
-import { PHASE_LABEL, chipGroup, el, fmtClock, renderStrip, zoomButton } from "/components.js";
+import { PHASE_LABEL, chipGroup, el, fmtClock, renderStrip, toast, zoomButton } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "compare" });
@@ -654,6 +654,39 @@ async function sharePicture() {
 }
 $("share").addEventListener("click", () => sharePicture());
 
+// ---------- compare with a .fit from a bike computer (core/fit_import.py) ----------
+
+const IMPORTED = "imported-fit";
+const hasImport = () => ["power", "hr"].some((k) => report?.[k]?.sources.some((s) => s.id === IMPORTED));
+function showImportButton() {
+  const on = hasImport();
+  $("add-fit").textContent = on ? "Remove .fit" : "Add .fit";
+  $("add-fit").title = on ? "Take the imported file out of the comparison" : $("add-fit").dataset.title;
+}
+$("add-fit").dataset.title = $("add-fit").title;
+$("add-fit").addEventListener("click", async () => {
+  if (!hasImport()) { $("fit-file").click(); return; }
+  await fetch(`/api/rides/${rideId}/import-fit`, { method: "DELETE" });
+  for (const k of ["power", "hr"]) if (refs[k] === IMPORTED) refs[k] = null;
+  toast("Imported file removed");
+  load();
+});
+$("fit-file").addEventListener("change", async () => {
+  const file = $("fit-file").files[0];
+  $("fit-file").value = "";
+  if (!file) return;
+  toast(`Lining up ${file.name}…`, { ms: 20000 });
+  const r = await fetch(`/api/rides/${rideId}/import-fit`, {
+    method: "POST", body: await file.arrayBuffer(),
+    headers: { "Content-Type": "application/octet-stream", "X-Filename": file.name.replace(/[^\w .()-]/g, "") },
+  });
+  const info = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(info.detail ?? "That file could not be added", { warn: true, ms: 6000 }); return; }
+  const off = info.shift_s ? `${Math.abs(info.shift_s)} s ${info.shift_s > 0 ? "behind" : "ahead"}` : "on time";
+  toast(`${info.name} added · its clock was ${off} · lined up by ${info.by === "power" ? "power" : "heart rate"} (r ${info.correlation.toFixed(2)})`, { ms: 6000 });
+  load();
+});
+
 // ---------- page ----------
 
 function renderVerdict() {
@@ -681,6 +714,7 @@ function render() {
   const label = report.started ? new Date(report.started).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : rideId;
   $("sub").textContent = `${report.name} · ${label}${report.sim ? " · simulated" : ""}`;
   $("csv").href = `/api/rides/${rideId}/compare.csv${refQuery()}`;
+  showImportButton();
   for (const kind of ["power", "hr"]) {
     const grid = $(`grid-${kind}`);
     if (report[kind]) (kind === "power" ? renderPower : renderHr)(grid, report[kind]);

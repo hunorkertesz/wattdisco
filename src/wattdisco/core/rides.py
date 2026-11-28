@@ -11,6 +11,7 @@ import os
 import time
 from pathlib import Path
 
+from wattdisco.core import fit_import
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.recorder import RIDE_ID, load_ride, ride_path
 from wattdisco.core.sensor_report import REPORT_VERSION, report_csv, sensor_report
@@ -27,7 +28,7 @@ def _source_row(sources: dict | None) -> dict | None:
     return {k: sources.get(k) for k in keys}
 
 
-SUFFIXES = (".jsonl", ".summary.json", ".sensors.json", ".fit", ".ride.fit", ".strava.json", ".notes.json")
+SUFFIXES = (".jsonl", ".import.jsonl", ".summary.json", ".sensors.json", ".fit", ".ride.fit", ".strava.json", ".notes.json")
 TRASH_DAYS = 7  # a deleted ride can be brought back for a week
 NOTE_CHARS = 2000
 
@@ -146,25 +147,42 @@ class RideStore:
         """The whole ride, one row per second, every sensor in its own columns."""
         return ride_csv(load_ride(self.path(ride_id)), self.summary(ride_id))
 
+    def _with_import(self, ride_id: str):
+        """The ride with a .fit file imported for the sensor comparison (if any) as one more source."""
+        return fit_import.merge(load_ride(self.path(ride_id)), self.path(ride_id, ".import.jsonl"))
+
     def compare(self, ride_id: str, reference: dict[str, str | None] | None = None) -> CompareBench:
         """The ride's sensor comparison, rebuilt from every sensor's recorded samples."""
-        return CompareBench.from_ride(load_ride(self.path(ride_id)), reference)
+        return CompareBench.from_ride(self._with_import(ride_id), reference)
+
+    def import_fit(self, ride_id: str, data: bytes, filename: str) -> dict:
+        """Compare with a .fit from a bike computer: only its power, heart rate and cadence are kept (core/fit_import.py)."""
+        lines, info = fit_import.import_records(load_ride(self.path(ride_id)), data, filename)
+        fit_import.write(self.path(ride_id, ".import.jsonl"), lines)
+        self.path(ride_id, ".sensors.json").unlink(missing_ok=True)
+        return info
+
+    def remove_import(self, ride_id: str) -> None:
+        for suffix in (".import.jsonl", ".sensors.json"):
+            self.path(ride_id, suffix).unlink(missing_ok=True)
 
     def sensors(self, ride_id: str, reference: dict[str, str | None] | None = None) -> dict:
         """The full sensor comparison (core/sensor_report.py). With the main sensors as A it is cached
         in <id>.sensors.json until the ride file changes; another choice of A is worked out each time."""
         source = self.path(ride_id)
         if reference and any(reference.values()):
-            return sensor_report(load_ride(source), reference)
+            return sensor_report(self._with_import(ride_id), reference)
         cache = self.path(ride_id, ".sensors.json")
-        if cache.exists() and cache.stat().st_mtime >= source.stat().st_mtime:
+        imported = self.path(ride_id, ".import.jsonl")
+        newest = max(source.stat().st_mtime, imported.stat().st_mtime if imported.exists() else 0)
+        if cache.exists() and cache.stat().st_mtime >= newest:
             try:
                 cached = json.loads(cache.read_text())
                 if cached.get("version") == REPORT_VERSION:
                     return cached
             except ValueError:
                 pass
-        report = sensor_report(load_ride(source))
+        report = sensor_report(self._with_import(ride_id))
         cache.write_text(json.dumps(report))
         return report
 

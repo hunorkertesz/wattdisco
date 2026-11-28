@@ -36,7 +36,7 @@ from wattdisco.config import (
 )
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import Clock
-from wattdisco.core import diagnostics
+from wattdisco.core import diagnostics, fit_import
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.climb import DIFFICULTIES, ClimbPlayer, Profile
 from wattdisco.core.climb_import import ClimbFileError, import_climb
@@ -1626,6 +1626,21 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
     async def ride_sensors(ride_id: str, power: str | None = None, hr: str | None = None):
         """The full sensor comparison of a finished ride; `power` / `hr` pick source A."""
         return await asyncio.to_thread(ride.store.sensors, known_ride(ride_id), {"power": power, "hr": hr})
+
+    @app.post("/api/rides/{ride_id}/import-fit")
+    async def ride_import_fit(ride_id: str, request: Request):
+        """A .fit from a bike computer that recorded the same ride, as one more source in the sensor comparison.
+        The file comes as the request body (no form library needed), its name in X-Filename."""
+        data = await request.body()
+        try:
+            return await asyncio.to_thread(ride.store.import_fit, known_ride(ride_id), data, request.headers.get("x-filename", ""))
+        except fit_import.FitImportError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    @app.delete("/api/rides/{ride_id}/import-fit")
+    async def ride_remove_import(ride_id: str):
+        await asyncio.to_thread(ride.store.remove_import, known_ride(ride_id))
+        return {"ok": True}
 
     @app.get("/api/rides/{ride_id}/compare.csv")
     async def finished_compare_csv(ride_id: str, power: str | None = None, hr: str | None = None):
