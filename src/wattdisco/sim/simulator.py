@@ -2,6 +2,11 @@
 
 The two power sources and the two HR sensors disagree a little on purpose
 (offset, lag, noise), so the test bench and main-sensor choice have something to show.
+The second sensors also have the faults real ones have, so the sensor comparison has
+something to find: the power meter reads high by a share that grows as it warms up,
+plus a small zero offset, and sends a spike now and then; the arm band counts pedal
+strokes instead of heartbeats for a few minutes (cadence lock). Both miss a few seconds
+now and then, too short to pause the ride or raise the dropout warning.
 """
 
 import asyncio
@@ -25,6 +30,13 @@ SIM_SCAN_SECONDS = 3.0
 SIM_ZERO_SECONDS = 1.5
 SIM_SPIN_DOWN_STEP = 0.25  # s between speed updates in a simulated spin-down (about 6 s in all)
 SIM_MAX_LAG = 2.0  # ride seconds the sensors may fall behind the clock before they skip ahead
+
+# Faults of the second sensors (ride seconds). The main sensors (trainer, strap) stay clean.
+PM_SCALE, PM_WARM_SCALE, PM_WARM_TAU, PM_OFFSET_W = 1.01, 0.012, 900.0, 2.0  # with the trainer 1 % low: 2 % apart, 3 % once warm, +2 W
+PM_SPIKE_EVERY, PM_SPIKE_AT = 1200, 777  # one spike every 20 min
+PM_GAP_EVERY, PM_GAP = 1500, range(1000, 1003)  # 3 s without readings every 25 min
+ARM_GAP_EVERY, ARM_GAP = 900, range(450, 454)  # 4 s every 15 min
+ARM_LOCK_EVERY, ARM_LOCK = 1800, range(600, 780)  # 3 min on the cadence every 30 min
 
 REST_HR = 62
 MAX_HR = 188
@@ -101,15 +113,26 @@ class SimRider:
         heat_strain = min(10.0, max(0.0, heat_strain))
 
         trainer_watts = round(true_power * 0.99 + rng.gauss(0, 3))
-        pm_watts = round(self._true_power[0] * 1.02 + rng.gauss(0, 4))  # reads high, ~1 s late
+        scale = PM_SCALE + PM_WARM_SCALE * (1 - math.exp(-t / PM_WARM_TAU))  # reads high, more once warm
+        pm_true = self._true_power[0]  # ~1 s late
+        pm_watts = round(pm_true * scale + (PM_OFFSET_W if pm_true > 0 else 0) + rng.gauss(0, 4))
+        second = int(t)
+        if second % PM_SPIKE_EVERY == PM_SPIKE_AT and pm_watts > 0:
+            pm_watts = round(pm_watts * 2.5 + 400)
+        arm_bpm = self._hr_history[0] + rng.gauss(0, 1.5)  # optical, ~3 s late
+        if second % ARM_LOCK_EVERY in ARM_LOCK and cadence > 0:
+            arm_bpm = cadence + rng.gauss(0, 0.8)  # counts pedal strokes instead of heartbeats
         # dual-sided: the left leg gives a little less, and a little less again as the ride goes on and in hard efforts
         balance = 49.0 - 0.6 * t / 3600 - 0.8 * max(0.0, effort - 0.9) + rng.gauss(0, 0.8)
+        pm_gap = second % PM_GAP_EVERY in PM_GAP
+        arm_gap = second % ARM_GAP_EVERY in ARM_GAP
         return [
             PowerSample(t=t, device_id=TRAINER.id, watts=max(0, trainer_watts), cadence=round(cadence, 1)),
-            PowerSample(t=t, device_id=POWER_METER.id, watts=max(0, pm_watts), cadence=round(cadence + rng.gauss(0, 0.5), 1),
-                        balance=round(balance * 2) / 2 if pm_watts > 0 else None),
+            *([] if pm_gap else [PowerSample(t=t, device_id=POWER_METER.id, watts=max(0, pm_watts),
+                                             cadence=round(cadence + rng.gauss(0, 0.5), 1),
+                                             balance=round(balance * 2) / 2 if pm_watts > 0 else None)]),
             HrSample(t=t, device_id=CHEST_STRAP.id, bpm=round(self.hr + rng.gauss(0, 0.7))),
-            HrSample(t=t, device_id=ARM_BAND.id, bpm=round(self._hr_history[0] + rng.gauss(0, 1.5))),  # optical, ~3 s late
+            *([] if arm_gap else [HrSample(t=t, device_id=ARM_BAND.id, bpm=round(arm_bpm))]),
             MetricSample(t=t, device_id=CORE.id, metric="core_temp", value=round(self.core_temp + rng.gauss(0, 0.01), 2)),
             MetricSample(t=t, device_id=CORE.id, metric="skin_temp", value=round(self.skin_temp + rng.gauss(0, 0.05), 1)),
             MetricSample(t=t, device_id=CORE.id, metric="heat_strain", value=round(heat_strain, 1)),
