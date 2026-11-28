@@ -120,8 +120,11 @@ def test_not_enough_data_yet():
 def test_csv_export():
     bench, _, _ = bench_with_ride(30, third=True)
     rows = list(csv.reader(io.StringIO(bench.to_csv())))
-    assert rows[0] == ["second", "power A POWER METER (W)", "power B KICKR (W)", "power C PEDALS (W)",
-                       "power A-B (W)", "power A-C (W)", "hr A STRAP (bpm)", "hr B ARM (bpm)", "hr A-B (bpm)"]
+    assert rows[0][:9] == ["second", "power A POWER METER (W)", "power B KICKR (W)", "power C PEDALS (W)",
+                           "power A-B (W)", "power A-C (W)", "hr A STRAP (bpm)", "hr B ARM (bpm)", "hr A-B (bpm)"]
+    # then the differences with the lag lined up, and cadence from every power source
+    assert rows[0][9].startswith("power A-B lag lined up") and rows[0][11].startswith("hr A-B lag lined up +2 s")  # the arm band is 2 s late
+    assert "cadence A POWER METER (rpm)" in rows[0] and "cadence A-B (rpm)" in rows[0]
     assert len(rows) == 31
     assert rows[1][0] == "0" and float(rows[1][1]) == 204 and float(rows[1][4]) == 4
 

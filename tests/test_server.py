@@ -526,6 +526,7 @@ def test_comparison_runs_with_the_ride(client):
     csv_r = client.get(f"/api/rides/{ride_id}/compare.csv")
     assert f'wattdisco-compare-{ride_id}.csv' in csv_r.headers["content-disposition"]
     assert csv_r.text.splitlines()[0].startswith("second,power A SIM TRAINER (W),power B SIM Power meter (W)")
+    assert "summary,source,value,unit" in csv_r.text and "power verdict" in csv_r.text  # the report's numbers under the seconds
     assert client.get("/api/rides/20000101-000000/compare").status_code == 404
 
     # the full breakdown: worked out once with the main sensors as A, then read from its cache

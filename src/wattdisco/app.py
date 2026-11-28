@@ -5,6 +5,7 @@ a native window (WebKit on macOS). Closing the window stops the server, which sa
 a running ride and disconnects the sensors. All Bluetooth stays in Python.
 """
 
+import base64
 import json
 import re
 import socket
@@ -92,7 +93,7 @@ def save_geometry(window, path=DATA_DIR / WINDOW_FILE) -> None:
 
 
 class Files:
-    """Saves the app's own downloads (.fit, comparison CSV) through a native Save dialog.
+    """Saves the app's own downloads (.fit, comparison CSV, the share picture) through a native Save dialog.
 
     In the window a download link would open the file in place, with no way back, so
     the page hands the link to Python instead: Python fetches it from the local server
@@ -126,6 +127,31 @@ class Files:
         except OSError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "path": str(target)}
+
+    def save_image(self, name: str, data_b64: str) -> dict:
+        """A picture the page drew itself (the sensor comparison's share picture): a .png, saved where the rider chose."""
+        if not SHARE_NAME.match(name or ""):
+            return {"ok": False, "error": "not a Watt Disco picture"}
+        if len(data_b64 or "") > MAX_IMAGE_B64:
+            return {"ok": False, "error": "picture too large"}
+        try:
+            data = base64.b64decode(data_b64, validate=True)
+        except (ValueError, TypeError):
+            return {"ok": False, "error": "not a picture"}
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            return {"ok": False, "error": "not a picture"}
+        target = self._ask_path(name)
+        if not target:
+            return {"ok": False, "cancelled": True}
+        try:
+            Path(target).write_bytes(data)
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True, "path": str(target)}
+
+
+SHARE_NAME = re.compile(r"^wattdisco-[A-Za-z0-9-]{1,60}\.png$")
+MAX_IMAGE_B64 = 20_000_000  # about 15 MB of PNG
 
 
 def ask_save_path(window, name: str) -> str | None:

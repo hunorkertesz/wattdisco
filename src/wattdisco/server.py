@@ -1629,7 +1629,8 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
 
     @app.get("/api/rides/{ride_id}/compare.csv")
     async def finished_compare_csv(ride_id: str, power: str | None = None, hr: str | None = None):
-        return compare_csv_response((await ride_compare(ride_id, power, hr)).to_csv(), ride_id)
+        text = await asyncio.to_thread(ride.store.compare_csv, known_ride(ride_id), {"power": power, "hr": hr})
+        return compare_csv_response(text, ride_id)
 
     @app.get("/api/rides/{ride_id}/export.csv")
     async def ride_csv(ride_id: str):

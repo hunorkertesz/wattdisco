@@ -65,4 +65,20 @@ def test_files_cancel_and_foreign_paths(tmp_path):
     files = Files("http://x", lambda name: None, fetch=lambda url: (b"x", ""))
     assert files.save_file("/api/rides/1/export.fit") == {"ok": False, "cancelled": True}
     assert files.save_file("https://evil.example/x")["ok"] is False
-    assert not [a for a in dir(files) if not a.startswith("_") and a != "save_file"]  # all the page can call
+    assert not [a for a in dir(files) if not a.startswith("_") and a not in ("save_file", "save_image")]  # all the page can call
+
+
+def test_files_saves_a_picture_the_page_drew_and_nothing_else(tmp_path):
+    import base64
+
+    from wattdisco.app import Files
+
+    target = tmp_path / "pic.png"
+    asked = []
+    files = Files("http://x", lambda name: asked.append(name) or target)
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"rest").decode()
+    assert files.save_image("wattdisco-sensors-20261128-153618.png", png) == {"ok": True, "path": str(target)}
+    assert asked == ["wattdisco-sensors-20261128-153618.png"] and target.read_bytes().startswith(b"\x89PNG")
+    assert files.save_image("../../etc/x.png", png)["ok"] is False  # only a plain Watt Disco file name
+    assert files.save_image("wattdisco-x.png", base64.b64encode(b"#!/bin/sh").decode())["ok"] is False  # only a PNG
+    assert files.save_image("wattdisco-x.png", "%%%")["ok"] is False

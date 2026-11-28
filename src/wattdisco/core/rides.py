@@ -13,7 +13,7 @@ from pathlib import Path
 
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.recorder import RIDE_ID, load_ride, ride_path
-from wattdisco.core.sensor_report import REPORT_VERSION, sensor_report
+from wattdisco.core.sensor_report import REPORT_VERSION, report_csv, sensor_report
 from wattdisco.core.summary import SUMMARY_VERSION, build_summary
 from wattdisco.export.csv_export import ride_csv
 from wattdisco.export.fit import build_fit
@@ -167,6 +167,11 @@ class RideStore:
         report = sensor_report(load_ride(source))
         cache.write_text(json.dumps(report))
         return report
+
+    def compare_csv(self, ride_id: str, reference: dict[str, str | None] | None = None) -> str:
+        """The sensor comparison second by second, then the report's numbers under it (core/sensor_report.py)."""
+        text = self.compare(ride_id, reference).to_csv()
+        return text + "\n" + report_csv(self.sensors(ride_id, reference))
 
     def finish(self, ride_id: str) -> None:
         """Called once after a ride stops: build the summary, the sensor comparison and the .fit right away."""

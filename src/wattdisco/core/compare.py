@@ -26,7 +26,7 @@ from wattdisco.core.bus import Bus
 from wattdisco.core.clock import Clock
 from wattdisco.core.recorder import RideData
 from wattdisco.core.sensor_report import (DROPOUT_S, LOCK_APART_BPM, LOCK_MATCH_BPM, LOCK_SHARE, LOCK_WINDOW_S,
-                                          POWER_CHECK_PCT, _hr_verdict, _power_verdict)
+                                          POWER_CHECK_PCT, _hr_verdict, _power_verdict, clear_lag)
 from wattdisco.models import HrSample, PowerSample
 
 KINDS = ("power", "hr")
@@ -395,10 +395,12 @@ class CompareBench:
         }
 
     def to_csv(self) -> str:
-        """One row per second of the ride: every source and its difference to A."""
+        """One row per second of the ride: every source and its difference to A, the difference with the
+        lag lined up, cadence from every power source and left/right balance."""
         last = math.floor(self.elapsed)
         columns: list[tuple[str, list]] = []
         units = {"power": "W", "hr": "bpm"}
+        lined: list[tuple[str, list]] = []
         for kind in KINDS:
             channels = self.ordered(kind)
             series = [c.series(0, last) for c in channels]
@@ -408,6 +410,22 @@ class CompareBench:
             for i in range(1, len(channels)):
                 columns.append((f"{kind} A-{LABELS[i]} ({unit})",
                                 [None if x is None or y is None else x - y for x, y in zip(series[0], series[i])]))
+                lag = clear_lag((stats.source_difference(series[0], series[i]) or {}).get("lag_s"))
+                k = 0 if lag is None else round(lag)
+                b = series[i][k:] + [None] * k if k > 0 else [None] * -k + series[i][:len(series[i]) + k] if k < 0 else series[i]
+                lined.append((f"{kind} A-{LABELS[i]} lag lined up {k:+d} s ({unit})",
+                              [None if x is None or y is None else x - y for x, y in zip(series[0], b)]))
+        columns += lined
+        ref = self.reference["power"]
+        cad = sorted(self.cadence, key=lambda c: c.device_id != ref)
+        cad_series = [c.series(0, last) for c in cad]
+        for i, (c, s) in enumerate(zip(cad, cad_series)):
+            columns.append((f"cadence {LABELS[i]} {self.name_of(c.device_id)} (rpm)", s))
+        for i in range(1, len(cad)):
+            columns.append((f"cadence A-{LABELS[i]} (rpm)",
+                            [None if x is None or y is None else x - y for x, y in zip(cad_series[0], cad_series[i])]))
+        for device, samples in self.balance.items():
+            columns.append((f"balance left {self.name_of(device)} (%)", stats.per_second([(t, b) for t, b, _ in samples], last)))
         out = io.StringIO()
         writer = csv.writer(out)
         writer.writerow(["second", *(name for name, _ in columns)])

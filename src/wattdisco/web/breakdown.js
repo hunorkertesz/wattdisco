@@ -511,6 +511,149 @@ function renderHr(grid, hr) {
       + "<b>Spikes</b>: a jump of 25 bpm or more for a single second.", "zoom-only explain"));
 }
 
+// ---------- share picture ----------
+
+/** Lines of `text` that fit `width` in the context's current font. */
+function wrap(ctx, text, width) {
+  const lines = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width > width && line) { lines.push(line); line = word; } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function frame(ctx, x, y, w, h, color = "#2A1A44") {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 14);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A 1600 × 900 picture of the open tab: the verdict, the ride chart, the line (power) and the main numbers. */
+async function sharePicture() {
+  await document.fonts.ready;
+  const kind = tab;
+  const data = report[kind];
+  if (!data) return;
+  const W = 1600;
+  const H = 900;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  const mono = (size) => `${size}px "Martian Mono", monospace`;
+  const head = (size, weight = 700) => `${weight} ${size}px "Chakra Petch", sans-serif`;
+  ctx.fillStyle = "#070B0A";
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.font = head(46);
+  ctx.fillStyle = "#FFD6E6";
+  ctx.shadowColor = "#FF3D81";
+  ctx.shadowBlur = 18;
+  ctx.fillText(`SENSOR COMPARISON · ${kind === "power" ? "POWER" : "HEART RATE"}`, 48, 82);
+  ctx.restore();
+  ctx.font = mono(17);
+  ctx.fillStyle = "#B6A9D4";
+  ctx.fillText($("sub").textContent.toUpperCase(), 48, 116);
+
+  // the verdict
+  const level = $("verdict").dataset.level;
+  const vc = { agree: "#36E3C4", noticeable: "#FFC93C", check: "#FF3D81" }[level] ?? "#3A2660";
+  ctx.font = head(25, 500);
+  const vlines = wrap(ctx, $("verdict-text").textContent, W - 140).slice(0, 3);
+  const vh = 30 + vlines.length * 34;
+  frame(ctx, 40, 140, W - 80, vh, vc);
+  ctx.fillStyle = vc;
+  ctx.beginPath(); ctx.arc(66, 140 + 34, 8, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = "#FFF6E5";
+  vlines.forEach((l, i) => ctx.fillText(l, 88, 140 + 43 + i * 34));
+
+  // the ride chart, and the line of B against A (power)
+  const top = 140 + vh + 24;
+  const grid = $(`grid-${kind}`);
+  const chart = grid.querySelector('[data-panel="chart"] canvas');
+  const right = kind === "power" ? grid.querySelector('[data-panel="scatter"] canvas') : null;
+  const chartW = right ? 1000 : W - 80;
+  const chartH = 380;
+  frame(ctx, 40, top, chartW, chartH + 50);
+  ctx.font = mono(15);
+  ctx.fillStyle = "#B6A9D4";
+  ctx.fillText(`${kind === "power" ? "POWER" : "HEART RATE"} OVER THE RIDE`, 60, top + 32);
+  let lx = 40 + chartW - 20;
+  for (let i = data.sources.length - 1; i >= 0; i--) { // the legend, from the right
+    const label = `${data.sources[i].label} · ${short(data.sources[i].name)}`;
+    lx -= ctx.measureText(label).width;
+    ctx.fillStyle = COLORS[kind][i];
+    ctx.fillText(label, lx, top + 32);
+    ctx.fillRect(lx - 26, top + 24, 18, 4);
+    lx -= 50;
+  }
+  const fresh = (w, h) => Object.assign(document.createElement("canvas"), { _fixed: { w, h } });
+  if (chart?._args) {
+    const off = fresh(chartW - 32, chartH - 6);
+    drawRide(off, chart._args);
+    ctx.drawImage(off, 56, top + 44);
+  }
+  if (right?._args) {
+    const x = 40 + chartW + 20;
+    const w = W - 40 - x;
+    frame(ctx, x, top, w, chartH + 50);
+    ctx.fillStyle = "#B6A9D4";
+    ctx.fillText("B AGAINST A, EACH SECOND", x + 20, top + 32);
+    const off = fresh(w - 40, chartH - 6);
+    drawScatter(off, ...right._args);
+    ctx.drawImage(off, x + 20, top + 44);
+  }
+
+  // the main numbers
+  const ny = top + chartH + 80;
+  const rows = kind === "power"
+    ? [["Average", (s) => `${f(s.avg)} W`], ["Weighted", (s) => `${f(s.wp)} W`], ["Best 20 min", (s) => s.bests["1200"] == null ? "--" : `${f(s.bests["1200"])} W`],
+      ["FTP from it", (s) => `${f(s.ftp)} W`], ["Dropouts · spikes", (s) => `${s.health.dropouts} · ${s.health.spikes}`]]
+    : [["Average", (s) => `${f(s.avg)} bpm`], ["Max", (s) => `${f(s.max)} bpm`], ["Watts per beat", (s) => f(s.watts_per_beat, 2)],
+      ["Cadence lock", (s) => minutes(s.cadence_lock.seconds)], ["Dropouts · spikes", (s) => `${s.health.dropouts} · ${s.health.spikes}`]];
+  const colW = (W - 80) / (rows.length + 1);
+  ctx.font = mono(14);
+  rows.forEach(([label], k) => { ctx.fillStyle = "#B6A9D4"; ctx.fillText(label.toUpperCase(), 40 + colW * (k + 1), ny); });
+  data.sources.forEach((s, i) => {
+    const y = ny + 40 + i * 38;
+    ctx.font = mono(15);
+    ctx.fillStyle = COLORS[kind][i];
+    ctx.fillText(`${s.label} · ${short(s.name)}`, 40, y);
+    ctx.font = head(26, 600);
+    ctx.fillStyle = "#FFF6E5";
+    rows.forEach(([, get], k) => ctx.fillText(get(s), 40 + colW * (k + 1), y));
+  });
+  const pair = data.pairs[0];
+  if (pair) {
+    const facts = kind === "power"
+      ? [`${pair.label} − A ${signed(pair.mean_diff_pct)} %`, pair.fit ? `${pair.label} = ${pair.fit.slope.toFixed(3)} × A ${pair.fit.offset >= 0 ? "+" : "−"} ${Math.abs(pair.fit.offset).toFixed(1)} W` : null,
+        pair.lag_s == null ? null : `lag ${Math.abs(pair.lag_s).toFixed(1)} s`, `r ${f(pair.correlation, 3)}`]
+      : [`${pair.label} − A ${signed(pair.mean_diff, 1, " bpm")}`, pair.lag_s == null ? null : `lag ${Math.abs(pair.lag_s).toFixed(1)} s`,
+        data.response_avg?.every((v) => v != null) ? `half the rise in ${data.response_avg.map((v) => `${f(v)} s`).join(" / ")}` : null, `r ${f(pair.correlation, 3)}`];
+    ctx.font = mono(16);
+    ctx.fillStyle = "#FFF6E5";
+    ctx.fillText(facts.filter(Boolean).join("   ·   "), 40, H - 70);
+  }
+  ctx.font = mono(14);
+  ctx.fillStyle = "#B6A9D4";
+  ctx.fillText("WATT DISCO · INDOOR CYCLING · FREE, SOURCE AVAILABLE", 40, H - 30);
+
+  const blob = await new Promise((done) => c.toBlob(done, "image/png"));
+  const url = URL.createObjectURL(blob);
+  const a = el("a", { href: url, download: `wattdisco-sensors-${rideId}-${kind}.png` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+$("share").addEventListener("click", () => sharePicture());
+
 // ---------- page ----------
 
 function renderVerdict() {

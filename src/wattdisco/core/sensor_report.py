@@ -18,6 +18,8 @@ makes of the ride (zones, drift, watts per beat), and each sensor's health.
 Everything is on moving seconds (seconds with a tick), so pauses never count as a dropout.
 """
 
+import csv
+import io
 import math
 from collections import Counter
 from collections.abc import Sequence
@@ -624,3 +626,42 @@ def sensor_report(ride: RideData, reference: dict[str, str | None] | None = None
         "hr": hr_report(r, reference.get("hr"), main_power if any(main_power) else None),
     }
 
+
+def report_csv(report: dict) -> str:
+    """The report's main numbers as CSV rows (section, source, value, unit), for under the seconds of the comparison CSV."""
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["summary", "source", "value", "unit"])
+    units = {"power": "W", "hr": "bpm"}
+    for kind in ("power", "hr"):
+        data = report.get(kind)
+        if not data:
+            continue
+        unit = units[kind]
+        for s in data["sources"]:
+            name = f"{s['label']} {s['name']}"
+            w.writerow([f"{kind} average", name, s["avg"], unit])
+            w.writerow([f"{kind} max", name, s["max"], unit])
+            if kind == "power":
+                w.writerow(["power weighted", name, s["wp"], unit])
+                w.writerow(["power FTP from this ride", name, s["ftp"], unit])
+                for sec, watts in s["bests"].items():
+                    w.writerow([f"power best {sec} s", name, watts, unit])
+            else:
+                w.writerow(["hr cadence lock", name, s["cadence_lock"]["seconds"], "s"])
+            h = s["health"]
+            for key, label, u in (("rate_hz", "readings per second", "/s"), ("missing_s", "missing", "s"),
+                                  ("dropouts", "dropouts", ""), ("spikes", "spikes", ""), ("stuck_s", "stuck", "s")):
+                w.writerow([f"{kind} {label}", name, h.get(key), u])
+        for q in data["pairs"]:
+            name = f"{q['label']} {q['name']}"
+            w.writerow([f"{kind} verdict", name, q["verdict"]["text"], ""])
+            w.writerow([f"{kind} mean difference {q['label']}-A", name, q["mean_diff"], unit])
+            if kind == "power":
+                w.writerow([f"power mean difference {q['label']}-A", name, q["mean_diff_pct"], "%"])
+                if q["fit"]:
+                    w.writerow(["power line slope", name, q["fit"]["slope"], ""])
+                    w.writerow(["power line offset", name, q["fit"]["offset"], unit])
+            w.writerow([f"{kind} lag", name, q["lag_s"], "s"])
+            w.writerow([f"{kind} correlation", name, q["correlation"], ""])
+    return out.getvalue()

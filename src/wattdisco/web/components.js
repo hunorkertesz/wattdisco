@@ -485,6 +485,14 @@ document.addEventListener("click", async (e) => {
   const api = window.pywebview?.api;
   if (!link || !api?.save_file) return;
   e.preventDefault();
+  if (link.href.startsWith("blob:")) { // a picture the page drew (the sensor comparison's share picture)
+    const blob = await (await fetch(link.href)).blob();
+    const b64 = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
+    const result = await api.save_image?.(link.download, b64);
+    if (result?.ok) toast(`Saved · ${result.path}`);
+    else if (!result?.cancelled) toast(`Could not save · ${result?.error ?? "unknown error"}`, { warn: true });
+    return;
+  }
   const url = new URL(link.href, location.href);
   const result = await api.save_file(url.pathname + url.search);
   if (result?.ok) toast(`Saved · ${result.path}`);
