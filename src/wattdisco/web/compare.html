@@ -478,26 +478,10 @@ async function setReference(kind, id) {
 
 // ---------- modes ----------
 
+// A finished ride opens its full breakdown (breakdown.html): the verdict, the charts and every number.
 async function showFinished(id) {
   mode = "finished";
-  rideId = id;
-  history.replaceState(null, "", `/compare.html?ride=${id}${refQuery().replace("?", "&")}`);
-  const [r, rep] = await Promise.all([fetch(`/api/rides/${id}/compare${refQuery()}`), fetch(`/api/rides/${id}/sensors${refQuery()}`)]);
-  if (!r.ok) { mode = "idle"; render(null); return; }
-  const c = await r.json();
-  // A finished ride takes its verdicts from the full report (core/sensor_report.py), which leaves out the
-  // minutes a heart rate sensor followed the cadence, and so does its heart rate lag.
-  const report = rep.ok ? await rep.json() : null;
-  for (const kind of ["power", "hr"]) {
-    for (const d of c[kind]?.diffs ?? []) {
-      const name = c[kind].sources.find((x) => x.id === d.id)?.name;
-      const pair = report?.[kind]?.pairs.find((x) => x.name === name);
-      if (!pair) continue;
-      d.verdict = pair.verdict;
-      if (kind === "hr") d.lag_s = pair.lag_s;
-    }
-  }
-  render(c);
+  location.replace(`/breakdown.html?ride=${id}${refQuery().replace("?", "&")}`);
 }
 
 function onLive(store) {

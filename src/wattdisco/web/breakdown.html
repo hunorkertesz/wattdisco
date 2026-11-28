@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watt Disco – Sensor breakdown</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/breakdown.css">
+</head>
+<body>
+<div class="page">
+  <header class="strip" id="strip"></header>
+  <main class="sb">
+    <div class="sb__head">
+      <div>
+        <a class="back-link mono" id="back" href="/history.html">‹ Ride summary</a>
+        <h1 class="neon-title">Sensor comparison</h1>
+        <span class="mono" id="sub"></span>
+      </div>
+      <div class="sb__right">
+        <span id="tabs"></span>
+        <a class="btn" id="csv" href="#" download title="Every second of the ride, every source and its difference to A">Export CSV</a>
+      </div>
+    </div>
+
+    <section class="verdict-bar" id="verdict" aria-live="polite">
+      <p id="verdict-text"></p>
+      <div class="src-chips" id="chips" role="group" aria-label="Source A, the one the others are compared with"></div>
+    </section>
+
+    <div class="grid" id="grid-power" data-kind="power">
+      <section class="panel p-chart" data-panel="chart"></section>
+      <section class="panel p-scatter" data-panel="scatter"></section>
+      <section class="panel" data-panel="changes"></section>
+      <section class="panel" data-panel="zones"></section>
+      <section class="panel" data-panel="drift"></section>
+      <section class="panel p-health" data-panel="health"></section>
+    </div>
+    <div class="grid" id="grid-hr" data-kind="hr" hidden>
+      <section class="panel p-chart" data-panel="chart"></section>
+      <section class="panel" data-panel="response"></section>
+      <section class="panel" data-panel="changes"></section>
+      <section class="panel" data-panel="intervals"></section>
+      <section class="panel" data-panel="lock"></section>
+      <section class="panel p-health" data-panel="health"></section>
+    </div>
+    <div class="sb-empty" id="empty" hidden>
+      <span id="empty-text">No ride to show</span>
+      <a class="btn" href="/history.html">History</a>
+    </div>
+  </main>
+</div>
+
+<script type="module" src="/breakdown.js"></script>
+</body>
+</html>

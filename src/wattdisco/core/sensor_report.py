@@ -10,8 +10,8 @@ watts, or a share of the power?), the difference per power zone, per steady inte
 zones), cadence per source, left/right balance, and each source's health (readings per second,
 missing seconds, dropouts, spikes, stuck values, noise).
 
-Heart rate: a verdict, the difference and lag, how many seconds each sensor takes to follow the
-start of a hard interval, per interval average and max, cadence lock (an optical sensor that
+Heart rate: a verdict, the difference and lag, how many seconds each sensor takes to show half the rise
+at the start of a hard interval, per interval average and max, cadence lock (an optical sensor that
 counts pedal strokes instead of heartbeats), RR intervals and their artefacts, what each sensor
 makes of the ride (zones, drift, watts per beat), and each sensor's health.
 
@@ -27,7 +27,7 @@ from wattdisco.core import hrv, stats
 from wattdisco.core.recorder import RideData
 from wattdisco.core.summary import _hr_zones, _left_share
 
-REPORT_VERSION = 1
+REPORT_VERSION = 4  # 2: ftp and started, for the breakdown page; 3: heart rate response to half the rise; 4: without cadence lock
 LABELS = "ABC"
 MAX_SOURCES = len(LABELS)
 
@@ -443,8 +443,20 @@ def power_report(r: _Ride, reference: str | None) -> dict | None:
 
 # ---------- heart rate ----------
 
+def _centred(values: list, n: int = 5) -> list:
+    """A centred n-second average (gaps stay gaps), so one noisy reading does not decide a crossing."""
+    half = n // 2
+    out = []
+    for i, v in enumerate(values):
+        part = [x for x in values[max(0, i - half):i + half + 1] if x is not None]
+        out.append(None if v is None or not part else sum(part) / len(part))
+    return out
+
+
 def _hr_response(r: _Ride, series: list[list]) -> list[dict]:
-    """For each hard start, the seconds each sensor takes to cover 90 % of its rise."""
+    """For each hard start, the seconds each sensor takes to show half of its rise.
+
+    Half, where heart rate climbs steeply: near the top it flattens out, and noise would decide the moment."""
     out = []
     phases = r.phases()
     for (s0, e0, f0), (s1, e1, f1) in zip(phases, phases[1:]):
@@ -452,13 +464,13 @@ def _hr_response(r: _Ride, series: list[list]) -> list[dict]:
         if not before or not now or now - before < RISE_MIN_PCT_FTP * r.ftp or e1 - s1 < 60:
             continue
         times = []
-        for s in series:
+        for s in (_centred(x) for x in series):
             base = stats.mean(s[max(s0, s1 - 10):s1])
             level = stats.mean(s[max(s1, e1 - 30):e1])
             if base is None or level is None or level - base < RISE_MIN_BPM:
                 times.append(None)
                 continue
-            goal = base + 0.9 * (level - base)
+            goal = base + 0.5 * (level - base)
             times.append(next((i - s1 for i in range(s1, e1) if s[i] is not None and s[i] >= goal), None))
         if any(t is not None for t in times):
             out.append({"index": f1.get("index"), "kind": f1.get("kind"), "from_w": round(before), "to_w": round(now),
@@ -578,7 +590,12 @@ def hr_report(r: _Ride, reference: str | None, main_power: list | None) -> dict 
             "verdict": _hr_verdict(sources[0]["name"], sources[i]["name"], diff, None if d is None else d["lag_s"],
                                    sources[i]["cadence_lock"]["seconds"]),
         })
-    response = _hr_response(r, series)
+    # each sensor's own minutes on the cadence say nothing about how fast it follows the heart
+    unlocked = []
+    for src, s in zip(sources, series):
+        locked = {j for st in src["cadence_lock"]["stretches"] for j in range(st["from_s"], st["to_s"])}
+        unlocked.append([None if j in locked else v for j, v in enumerate(s)])
+    response = _hr_response(r, unlocked)
     return {
         "sources": sources,
         "pairs": pairs,
@@ -599,7 +616,11 @@ def sensor_report(ride: RideData, reference: dict[str, str | None] | None = None
         "version": REPORT_VERSION,
         "id": ride.id,
         "name": ride.meta["workout"]["name"],
+        "started": ride.meta.get("started"),
+        "ftp": r.ftp,
+        "sim": ride.meta.get("sim", False),
         "seconds": len(r.ticks),
         "power": power,
         "hr": hr_report(r, reference.get("hr"), main_power if any(main_power) else None),
     }
+
