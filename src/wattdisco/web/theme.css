@@ -295,6 +295,13 @@ body.clean { background: var(--clean-bg); }
 }
 .btn--warn:hover:not(:disabled) { box-shadow: 0 0 14px var(--yellow), inset 0 0 12px rgba(255, 201, 60, .5); }
 
+/* the sensor comparison's button (ride screens): teal, the colour of the comparison, apart from the cyan view buttons */
+.btn--teal {
+  border-color: var(--teal); color: #B8F7EC; text-shadow: 0 0 6px var(--teal);
+  box-shadow: 0 0 8px var(--teal), inset 0 0 8px rgba(54, 227, 196, .35);
+}
+.btn--teal:hover:not(:disabled) { box-shadow: 0 0 14px var(--teal), inset 0 0 12px rgba(54, 227, 196, .5); }
+
 .btn--sm { height: 36px; padding: 0 14px; font-size: 13px; }
 .btn--icon { width: 36px; padding: 0; font-size: 18px; }
 
