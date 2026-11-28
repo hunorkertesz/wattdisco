@@ -137,7 +137,7 @@ function drawRide(canvas, { t, values, colors, avg, shade = [], unit }) {
   ctx.beginPath(); ctx.moveTo(padL, Math.round(mid) + 0.5); ctx.lineTo(w - padR, Math.round(mid) + 0.5); ctx.stroke();
   ctx.restore();
   diffs.forEach((d, k) => line(ctx, d.map((v, i) => (v == null ? null : [x(i), yd(v)])), colors[k + 1], 1.2));
-  text(ctx, `${diffs.length > 1 ? "− A" : "B − A"}`, padL - 6, mid + 4, "right");
+  text(ctx, diffs.length > 1 ? "−A" : "B−A", padL - 4, mid + 4, "right", css("--muted"), 10);
   text(ctx, fmtClock(t[0]), padL, h - 3, "left");
   text(ctx, fmtClock(t[Math.floor(N / 2)]), x(Math.floor(N / 2)), h - 3, "center");
   text(ctx, fmtClock(t[N - 1]), w - padR, h - 3, "right");

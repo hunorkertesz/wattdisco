@@ -105,7 +105,7 @@
 
 /* following the efforts: grouped bars per hard start */
 .rbars { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
-.rbar { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: center; }
+.rbar { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: center; }
 .rbar__label { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); line-height: 1.3; }
 .rbar__set { display: flex; flex-direction: column; gap: 2px; }
 .rbar__row { display: flex; align-items: center; gap: 6px; font-size: 12px; }
