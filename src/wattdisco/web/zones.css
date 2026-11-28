@@ -75,8 +75,8 @@
   .zone__bar { grid-row: 1 / span 2; }
 }
 
-/* Laptop screens: tighter so both zone lists and the buttons fit without scrolling. */
-@media (max-height: 820px) and (min-width: 821px) {
+/* Laptop screens (a Mac window is often 820–940 px high): tighter so both zone lists and the buttons fit without scrolling. */
+@media (max-height: 960px) and (min-width: 821px) {
   .page main { padding-top: 10px; padding-bottom: 10px; }
   .card { padding: 16px 22px; gap: 9px; }
   .section { gap: 8px; }
@@ -91,7 +91,7 @@
   .actions { margin-top: 0; }
   .actions .btn { height: 38px; }
 }
-@media (max-height: 680px) and (min-width: 821px) {
+@media (max-height: 740px) and (min-width: 821px) {
   .card { gap: 6px; padding: 12px 20px; }
   .zone { padding: 3px 12px; }
   .zone__bar { height: 20px; }
