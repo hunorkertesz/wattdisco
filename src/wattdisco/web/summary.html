@@ -285,7 +285,7 @@
     <div class="feel__scale" id="feel-pop-scale" role="radiogroup" aria-labelledby="feel-pop-title"></div>
     <div class="feel-pop__actions">
       <button class="btn btn--sm" type="button" id="feel-pop-never">Don't ask again</button>
-      <button class="btn btn--sm" type="button" id="feel-pop-skip">Skip</button>
+      <button class="btn btn--sm" type="button" id="feel-pop-skip" title="No more asking today">Skip today</button>
     </div>
   </div>
 </div>
@@ -798,6 +798,10 @@ $("help").onclick = () => nerdHelp.open();
 const feel = { rated: false, set: () => {} };
 const FEEL_ASK = "wd.feelPrompt"; // "off": no pop-up after a ride (per browser); the panel can switch it on again
 const askAfterRide = () => { try { return localStorage.getItem(FEEL_ASK) !== "off"; } catch { return true; } };
+// Skip holds for the rest of the day: no pop-up after another ride today (per browser, local date)
+const FEEL_SKIP = "wd.feelSkipped";
+const today = () => new Date().toLocaleDateString("sv"); // YYYY-MM-DD in local time
+const skippedToday = () => { try { return localStorage.getItem(FEEL_SKIP) === today(); } catch { return false; } };
 function showFeelAsk() {
   $("feel-ask").hidden = false;
   $("feel-ask").textContent = askAfterRide() ? "Ask me after each ride: on" : "Ask me after each ride: off";
@@ -805,7 +809,8 @@ function showFeelAsk() {
 }
 $("feel-ask").onclick = () => { try { localStorage.setItem(FEEL_ASK, askAfterRide() ? "off" : "on"); } catch {} showFeelAsk(); };
 function closeFeelPop() { $("feel-pop").hidden = true; removeEventListener("keydown", feelKeys, true); }
-function feelKeys(e) { if (e.key === "Escape") { e.preventDefault(); closeFeelPop(); } }
+function skipFeelPop() { try { localStorage.setItem(FEEL_SKIP, today()); } catch {} closeFeelPop(); }
+function feelKeys(e) { if (e.key === "Escape") { e.preventDefault(); skipFeelPop(); } }
 function openFeelPop() {
   $("feel-pop-scale").replaceChildren(...Array.from({ length: 10 }, (_, i) => el("button", {
     class: "feel__n", type: "button", role: "radio", style: `--c:${rpeColor(i + 1)}`, text: String(i + 1),
@@ -815,7 +820,7 @@ function openFeelPop() {
   addEventListener("keydown", feelKeys, true);
   $("feel-pop-scale").firstChild.focus();
 }
-$("feel-pop-skip").onclick = closeFeelPop;
+$("feel-pop-skip").onclick = skipFeelPop;
 $("feel-pop-never").onclick = () => { try { localStorage.setItem(FEEL_ASK, "off"); } catch {} closeFeelPop(); showFeelAsk(); };
 const FEEL_WORDS = { 1: "very easy", 3: "easy", 5: "steady", 7: "hard", 9: "very hard", 10: "all out" };
 async function renderFeel(s) {
@@ -1302,7 +1307,7 @@ if (summary) {
     $("next-ride").hidden = st.ride?.review_id !== summary.id;
     // straight after the ride (it waits for review) and not rated yet: ask once how it felt
     Promise.resolve(feel.ready).then(() => {
-      if (st.ride?.review_id === summary.id && !feel.rated && askAfterRide()) setTimeout(openFeelPop, 500);
+      if (st.ride?.review_id === summary.id && !feel.rated && askAfterRide() && !skippedToday()) setTimeout(openFeelPop, 500);
     });
     showFeelAsk();
   }).catch(() => {});
