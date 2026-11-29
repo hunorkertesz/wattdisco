@@ -39,6 +39,14 @@ tests/
 - The app's licence is PolyForm Noncommercial 1.0.0: "free, source available", never "open source". New dependencies, fonts and images must be free and allow this (no GPL code in the app).
 - Small commits, one feature per commit. Run `pytest` before committing.
 
+## The Apple app (../wattdisco-apple)
+The same app for the Mac App Store, iPhone and iPad, in Swift (`../wattdisco-apple`, its own `CLAUDE.md` and `PLAN.md`). This Python app is the reference, and **every change lands in both apps in the same session**, unless it is marked platform-only (ANT+, the desktop window and packaging: Python only; share sheet, background Bluetooth, the Bluetooth banner: Apple only). Follow `../wattdisco-apple/.claude/skills/feature/SKILL.md` (`/feature`):
+- Python first, with its tests (`uv run pytest`).
+- New or changed numbers: add shared cases to `../wattdisco-apple/scripts/make_spec_cases.py` and run `scripts/make_spec_cases.sh` there; the Swift tests read them.
+- Port the change to `../wattdisco-apple/Packages/WattDiscoCore` with its Swift tests (`swift test`). Pages are edited only here in `web/`, then `scripts/sync-web.sh` copies them over.
+- Check both: `scripts/compare_apps.sh` (the same simulated ride in both apps, summary, sensor report, .fit and CSVs identical) and the changed screen in each app.
+- Commit only when the user says so: one commit per repository, the same message in both.
+
 ## Screens and flow
 The app starts in its own window on the launch screen, scans and reconnects devices in the background, then moves on to the connect screen (on the very first start, `setup.html` first asks units, FTP (or lines up the ramp test), weight and max heart rate; settings saved before it existed count as set up). After a ride, TRAIN goes back to that ride's summary until the rider discards it, uploads it, presses "Done · next ride" or starts another ride (`review.json` in the data folder, so a restart keeps it). UI stays HTML/CSS/JS, never a Python GUI toolkit. All Bluetooth goes through Python, never Web Bluetooth.
 
