@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from wattdisco import __version__
 from wattdisco.awake import KeepAwake, NoKeepAwake
 from wattdisco.config import (
     DATA_DIR,
@@ -208,8 +209,13 @@ class Ride:
         strava: Strava | None = None,
         known: KnownDevices | None = None,
         awake: KeepAwake | None = None,
+        real_source: Callable[[], SensorSource] | None = None,
     ) -> None:
         self.source = source
+        # Demo mode: simulated sensors from the Connect screen, for trying the app (and App Review) without a trainer.
+        # `real_source` makes the Bluetooth source again when demo mode ends; None when the app started with --sim.
+        self._real_source = real_source
+        self._source_task: asyncio.Task | None = None
         self.awake = awake or NoKeepAwake()  # the screen stays on while a ride runs
         self.auto_paused: str | None = None  # "stopped" (no pedalling) or "waiting" (start when you pedal)
         self._still = 0
@@ -341,7 +347,7 @@ class Ride:
         if power_source is not None:
             self.session.set_main_power(power_source)
         connected = [d for d in self.session.devices.values() if d.state == "connected"]
-        if connected:
+        if connected and not self.demo_from_app:  # demo devices never replace the rider's own
             self.known.remember(connected, save=False)  # reconnect these at the next launch
             self._save_soon(self.known.save)
         started = datetime.now(timezone.utc).replace(microsecond=0)
@@ -683,10 +689,47 @@ class Ride:
 
     # ---------- devices ----------
 
+    # ---------- demo mode ----------
+
+    @property
+    def demo(self) -> bool:
+        """Simulated sensors instead of Bluetooth (demo mode, or the app started with --sim)."""
+        return type(self.source).__name__.startswith("Sim")
+
+    @property
+    def demo_from_app(self) -> bool:
+        """Demo mode switched on from the Connect screen (not the app started with --sim, which keeps its devices)."""
+        return self.demo and self._real_source is not None
+
+    def _start_source(self) -> None:
+        self._source_task = asyncio.create_task(self.source.run(self.bus, self.clock))
+
+    async def set_demo(self, on: bool) -> None:
+        """Switch between simulated sensors and the rider's own. Not during a ride."""
+        if on == self.demo:
+            return
+        if not on and self._real_source is None:
+            raise ValueError("This app was started with simulated sensors")
+        if self.active:
+            raise ValueError("End the ride first")
+        if self._source_task is not None:
+            self._source_task.cancel()
+            await asyncio.gather(self._source_task, return_exceptions=True)
+        if on:
+            from wattdisco.sim.simulator import SimSource
+
+            self.source = SimSource(self.workout)
+        else:
+            self.source = self._real_source()
+        self.session.forget_devices()
+        log.info("demo mode %s", "on" if on else "off")
+        if self._source_task is not None:  # running: start the new source now (otherwise run() does)
+            self._start_source()
+
     def device_list(self) -> dict:
         """Everything the connect screen needs about devices."""
         snap = self.session.snapshot()
-        known = self.known.devices
+        known = {} if self.demo_from_app else self.known.devices  # in demo mode the rider's own devices are not looked for
         found = {d.id for d in snap.devices}
         return {
             "scanning": bool(getattr(self.source, "scanning", False)),
@@ -706,6 +749,7 @@ class Ride:
             ],
             "main_power_id": snap.main_power_id,
             "main_hr_id": snap.main_hr_id,
+            "demo": {"on": self.demo, "can_leave": self._real_source is not None},
         }
 
     def set_roles(self, device_id: str, roles: set[str]) -> None:
@@ -988,8 +1032,8 @@ class Ride:
                 await asyncio.gather(*(self._send(ws, text) for ws in watching))
 
     async def run(self) -> None:
+        self._start_source()  # kept apart from the others: demo mode swaps it
         tasks = [
-            asyncio.create_task(self.source.run(self.bus, self.clock)),
             asyncio.create_task(self._play()),
             asyncio.create_task(self._record_ticks()),
             asyncio.create_task(self._push()),
@@ -999,9 +1043,9 @@ class Ride:
         try:
             await asyncio.gather(*tasks)
         finally:
-            for task in tasks:
+            for task in [*tasks, self._source_task]:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.gather(*tasks, self._source_task, return_exceptions=True)
             if self.active:  # app closing mid-ride: keep what was ridden
                 with contextlib.suppress(Exception):
                     await self.stop_ride()
@@ -1071,6 +1115,10 @@ class RideStartIn(BaseModel):
 
 class RolesIn(BaseModel):
     roles: list[str]
+
+
+class DemoIn(BaseModel):
+    on: bool
 
 
 class AutoConnectIn(BaseModel):
@@ -1312,6 +1360,20 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
     async def auto_connect(body: AutoConnectIn):
         ride.known.auto_connect = body.enabled
         await asyncio.to_thread(ride.known.save)
+        return ride.device_list()
+
+    @app.get("/api/about")
+    async def about():
+        """The About screen: which app this is and its version."""
+        return {"version": __version__, "app": "desktop"}
+
+    @app.put("/api/demo")
+    async def demo(body: DemoIn):
+        """Demo mode: simulated sensors instead of Bluetooth, to try the app without a trainer."""
+        try:
+            await ride.set_demo(body.on)
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
         return ride.device_list()
 
     # ---------- sensor comparison ----------

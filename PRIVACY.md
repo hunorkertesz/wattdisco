@@ -25,7 +25,7 @@ Everything is in your own app folder (macOS `~/Library/Application Support/Watt 
 | Climbs you import from a GPX file: their name, distance and gradients only. The GPS positions in the file are not kept | Riding that climb |
 | A .fit file you add to a ride's sensor comparison (from a bike computer or watch that recorded the same ride): each second's power, heart rate and cadence with its time, and the file's name, in `<ride>.import.jsonl` next to the ride. Positions, speed, distance and everything else in the file are never read or kept; **Remove .fit** deletes it | Comparing your sensors with that device (it shows in the comparison, its CSV and its share picture). It never goes into the ride's summary, its .fit, its ride CSV or a Strava upload |
 | Your devices: their names and Bluetooth or ANT+ ids, roles, last zero offset, when the trainer was last calibrated | Reconnecting them next time |
-| The Strava sign-in (`strava_tokens.json`, readable only by your user account) | Uploading rides |
+| The Strava sign-in (`strava_tokens.json`, readable only by your user account; in the iPhone, iPad and Mac App Store app it is in the Keychain instead) | Uploading rides |
 | Deleted rides, in `deleted/`, for 7 days | So a delete can be undone; after that they are removed for good |
 | A log of what the app did (`logs/`, at most about 4 MB): app start, devices found, connected or lost, trainer problems, rides started and ended, failed uploads. No sensor values, sign-ins or anything you type | Finding a problem. **Copy diagnostics** on the Devices screen shows it with the app and system versions and your device names; it is only copied for you to paste into a bug report, never sent by the app |
 

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watt Disco – About</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  .page { min-height: 100dvh; display: flex; flex-direction: column; }
+  .page main { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: clamp(16px, 4vh, 40px) var(--gutter); }
+  .card { width: min(880px, 100%); gap: 14px; }
+  .about-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .about-head .tag { color: var(--muted); }
+  .facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .fact { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--row); }
+  .fact h2 { margin: 0 0 6px; font-family: var(--font-mono); font-size: 12px; font-weight: 400; letter-spacing: .12em; color: var(--cyan-soft); text-transform: uppercase; }
+  .fact p { margin: 0; line-height: 1.55; color: var(--white); }
+  .fact p + p { margin-top: 6px; }
+  .fact a { color: var(--cyan-soft); }
+  .fact--wide { grid-column: 1 / -1; }
+  .fonts { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .fonts td { padding: 4px 8px 4px 0; border-top: 1px solid rgba(255, 246, 229, .07); vertical-align: top; }
+  .fonts td:first-child { color: var(--white); white-space: nowrap; }
+  .fonts td { color: var(--muted); }
+  @media (max-width: 720px) { .facts { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="strip" id="strip"></header>
+  <main>
+    <section class="card">
+      <a class="back-link mono" href="/zones.html">‹ Zones</a>
+      <div class="about-head">
+        <span id="logo"></span>
+        <div>
+          <h1 class="neon-title">About</h1>
+          <span class="mono tag" id="version">Watt Disco</span>
+        </div>
+      </div>
+
+      <div class="facts">
+        <div class="fact">
+          <h2>Free, source available</h2>
+          <p>Watt Disco is free for noncommercial use, under the
+            <a href="https://github.com/hunorkertesz/wattdisco/blob/main/LICENSE" target="_blank" rel="noopener">PolyForm Noncommercial License 1.0.0</a>.
+            Its source is on <a href="https://github.com/hunorkertesz/wattdisco" target="_blank" rel="noopener">GitHub</a>.</p>
+          <p>Built with AI, by cyclists for cyclists. No account, no ads, no subscription.</p>
+        </div>
+        <div class="fact">
+          <h2>Not a medical device</h2>
+          <p>Watt Disco is a training tool. Heart rate, heart rate variability (DFA α1) and every number worked out
+            from them are training estimates, not medical readings. Ride at your own risk, and stop when something
+            feels wrong.</p>
+        </div>
+        <div class="fact">
+          <h2>Your data</h2>
+          <p>Your rides, heart rate and settings stay on this device. Only a ride you upload to Strava leaves it.</p>
+          <p><a href="https://github.com/hunorkertesz/wattdisco/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy notice</a></p>
+        </div>
+        <div class="fact">
+          <h2>Strava</h2>
+          <p>Watt Disco is not affiliated with or endorsed by Strava. The "Connect with Strava" button is Strava's own,
+            shown unchanged as its brand guidelines ask.</p>
+        </div>
+        <div class="fact fact--wide">
+          <h2>Fonts and other people's work</h2>
+          <table class="fonts">
+            <tr><td>Chakra Petch</td><td>© 2018 The Chakra Petch Project Authors · SIL Open Font License 1.1 · <a href="/fonts/OFL-ChakraPetch.txt" target="_blank" rel="noopener">licence</a></td></tr>
+            <tr><td>Martian Mono</td><td>© 2021 The Martian Mono Project Authors · SIL Open Font License 1.1 · <a href="/fonts/OFL-MartianMono.txt" target="_blank" rel="noopener">licence</a></td></tr>
+            <tr><td>Yellowtail</td><td>© 2011 Brian J. Bonislawsky DBA Astigmatic (AOETI) · Apache License 2.0 · <a href="/fonts/LICENSE-Yellowtail.txt" target="_blank" rel="noopener">licence</a></td></tr>
+          </table>
+          <p id="libraries" style="margin-top: 8px"></p>
+        </div>
+        <div class="fact fact--wide">
+          <h2>Questions and bug reports</h2>
+          <p><a href="https://github.com/hunorkertesz/wattdisco/issues" target="_blank" rel="noopener">GitHub Issues</a> ·
+            <a href="mailto:wattdisco@pm.me">wattdisco@pm.me</a> · Copy diagnostics on the Devices screen puts the app's
+            version and your devices in a bug report.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script type="module">
+import { logoSvg, renderStrip } from "/components.js";
+renderStrip(document.getElementById("strip"), { active: "zones" });
+document.getElementById("logo").append(logoSvg(56));
+try {
+  const about = await (await fetch("/api/about")).json();
+  const where = about.app === "apple" ? "for iPhone, iPad and Mac" : "for Mac and Windows";
+  document.getElementById("version").textContent = `Watt Disco ${about.version} · ${where}`;
+  document.getElementById("libraries").innerHTML = about.app === "apple"
+    ? "No other code: everything else is Watt Disco's own."
+    : 'The Mac and Windows app also includes Python and open-source Python libraries, each under its own licence: <a href="https://github.com/hunorkertesz/wattdisco/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">the full list</a>. Their licence texts are inside the app.';
+} catch { /* the page still reads without its version */ }
+</script>
+</body>
+</html>

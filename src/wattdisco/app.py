@@ -40,6 +40,7 @@ def build_ride(sim: bool, speed: float = 1.0, scan_seconds: float = 10.0, smooth
     workout = default_workout(settings.ftp)
     known = KnownDevices(DATA_DIR)
     reconnect = known.ids if known.auto_connect else []  # last used devices, connected at launch
+    real_source = None  # how demo mode gets back to Bluetooth; none when the app started with --sim
     if sim:
         from wattdisco.sim.simulator import SimSource
 
@@ -50,12 +51,16 @@ def build_ride(sim: bool, speed: float = 1.0, scan_seconds: float = 10.0, smooth
 
         source = BleManager(wanted=reconnect, scan_seconds=scan_seconds)
         clock = Clock()
+
+        def real_source():
+            return BleManager(wanted=known.ids if known.auto_connect else [], scan_seconds=scan_seconds)
     strava = Strava(load_keys(ENV_FILE), DATA_DIR)
     if not strava.configured:
         print("Strava upload off: no shared Strava app in this version; add your own keys to .env (see README)")
     return Ride(
         source, workout, clock, smoothing=smoothing, settings=settings,
         workout_factory=default_workout, strava=strava, known=known, autostart=False, awake=KeepAwake(),
+        real_source=real_source,
     )
 
 

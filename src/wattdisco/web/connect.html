@@ -28,6 +28,9 @@
   .info .calib { align-self: flex-start; margin-top: 3px; }
   .row .btn { flex: none; }
   .row--later { opacity: .6; }
+  /* demo mode: try the app with simulated sensors (also what App Review uses) */
+  .row--demo.is-on { border: 1.5px solid var(--teal); box-shadow: 0 0 8px rgba(54, 227, 196, .45); }
+  .row--demo.is-on .lead { color: var(--teal); }
   .footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
   .footer__left { margin-right: auto; }
   .live { font-size: 18px; font-weight: 500; min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -83,6 +86,14 @@
       </div>
 
       <div class="list" id="devices" aria-live="polite"></div>
+
+      <div class="row row--demo" id="demo">
+        <div class="info">
+          <b class="lead" id="demo-title">No trainer at hand?</b>
+          <span class="mono sub" id="demo-sub">Try Watt Disco with simulated sensors: a trainer, a power meter and two heart rate sensors</span>
+        </div>
+        <button class="btn" type="button" id="demo-btn">Try with simulated sensors</button>
+      </div>
 
       <div class="row row--later" id="core-later" hidden>
         <div class="info">
@@ -241,7 +252,17 @@ function render() {
   }
 
   const n = data.devices.length;
-  $("scan-state").textContent = data.scanning ? "Bluetooth · scanning…" : `Bluetooth · ${n} device${n === 1 ? "" : "s"} found`;
+  const demo = data.demo ?? { on: false, can_leave: true };
+  $("scan-state").textContent = demo.on ? `Demo · ${n} simulated device${n === 1 ? "" : "s"}`
+    : data.scanning ? "Bluetooth · scanning…" : `Bluetooth · ${n} device${n === 1 ? "" : "s"} found`;
+  $("demo").classList.toggle("is-on", demo.on);
+  $("demo-title").textContent = demo.on ? "Demo mode · simulated sensors" : "No trainer at hand?";
+  $("demo-sub").textContent = demo.on
+    ? "Rides here stay out of your history and progress"
+    : "Try Watt Disco with simulated sensors: a trainer, a power meter and two heart rate sensors";
+  $("demo-btn").textContent = demo.on ? "Use my own devices" : "Try with simulated sensors";
+  $("demo-btn").hidden = demo.on && !demo.can_leave;
+  $("reconnect").hidden = demo.on;
   $("rescan").disabled = data.scanning;
 
   // reconnect summary
@@ -273,6 +294,14 @@ function render() {
 
   renderDeviceChips(strip.devices, data.devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));
 }
+
+async function setDemo(on) {
+  $("demo-btn").disabled = true;
+  try { data = await api("/api/demo", { method: "PUT", body: JSON.stringify({ on }) }); setStatus(""); render(); }
+  catch (e) { setStatus(e.message, "error"); }
+  $("demo-btn").disabled = false;
+}
+$("demo-btn").addEventListener("click", () => setDemo(!(data?.demo?.on)));
 
 async function refresh() {
   try { data = await api("/api/devices"); render(); } catch {}

@@ -65,7 +65,7 @@ def test_pages_served_design_hidden(client):
     assert client.get("/workout.html").status_code == 200
     assert client.get("/theme.css").status_code == 200
     assert client.get("/design/Main.dc.html").status_code == 404
-    for page in ("launch", "connect", "sensors", "ready", "editor", "workout", "summary", "upload", "zones", "compare", "breakdown", "history",
+    for page in ("launch", "connect", "sensors", "ready", "editor", "workout", "summary", "upload", "zones", "compare", "breakdown", "about", "history",
                  "plan", "progress", "library"):
         assert client.get(f"/{page}.html").status_code == 200, page
 
@@ -1120,3 +1120,69 @@ def test_upload_screen_gets_the_watt_disco_title(client):
     ride_id = client.post("/api/ride/stop").json()["id"]
     d = client.get(f"/api/rides/{ride_id}/description").json()
     assert d["name"].startswith("Watt Disco: ") and d["description"].endswith("Indoor ride with Watt Disco")
+
+
+class StandInBluetooth:
+    """A real (non-simulated) source for demo mode tests: one strap, always connected."""
+
+    def __init__(self):
+        self.devices, self.scanning = [], False
+
+    async def run(self, bus, clock):
+        import asyncio
+
+        from wattdisco.models import Device
+
+        bus.publish("device", Device(id="real-hrm", name="MY STRAP", roles={"heart_rate"}, state="connected"))
+        await asyncio.Event().wait()
+
+    def scan(self):
+        pass
+
+
+def wait_devices(c, want, timeout=10):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while True:
+        ids = {d["id"] for d in c.get("/api/devices").json()["devices"]}
+        if want(ids):
+            return ids
+        assert time.monotonic() < deadline, ids
+        time.sleep(0.1)
+
+
+def test_demo_mode_from_the_connect_screen_and_back(tmp_path):
+    ride = Ride(StandInBluetooth(), WORKOUT, Clock(speed=20), data_dir=tmp_path, autostart=False,
+                real_source=StandInBluetooth)
+    with TestClient(create_app(ride)) as c:
+        wait_devices(c, lambda ids: ids == {"real-hrm"})
+        d = c.get("/api/devices").json()
+        assert d["demo"] == {"on": False, "can_leave": True}
+        on = c.put("/api/demo", json={"on": True}).json()
+        assert on["demo"]["on"] is True
+        ids = wait_devices(c, lambda ids: "sim-trainer" in ids)
+        assert "real-hrm" not in ids  # the rider's own devices are let go
+        # a demo ride is a simulated ride: never in the history, and its devices never replace the rider's own
+        assert c.post("/api/ride/start", json={}).status_code == 200
+        assert c.put("/api/demo", json={"on": False}).status_code == 409  # not during a ride
+        c.post("/api/ride/stop")
+        assert not ride.known.ids
+        assert all(r.get("sim") for r in c.get("/api/rides?include_sim=true").json())
+        assert c.get("/api/rides").json() == []
+        off = c.put("/api/demo", json={"on": False}).json()
+        assert off["demo"]["on"] is False
+        wait_devices(c, lambda ids: ids == {"real-hrm"})
+
+
+def test_about_says_which_app_and_version(client):
+    from wattdisco import __version__
+
+    assert client.get("/api/about").json() == {"version": __version__, "app": "desktop"}
+
+
+def test_demo_mode_stays_when_the_app_started_simulated(client):
+    assert client.get("/api/devices").json()["demo"] == {"on": True, "can_leave": False}
+    assert client.put("/api/demo", json={"on": True}).status_code == 200
+    r = client.put("/api/demo", json={"on": False})
+    assert r.status_code == 409 and "simulated" in r.json()["detail"]

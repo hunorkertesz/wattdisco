@@ -65,6 +65,14 @@ class Session:
         bus.subscribe("hr", self._on_hr)
         bus.subscribe("metric", self._on_metric)
 
+    def forget_devices(self) -> None:
+        """Another sensor source takes over (demo mode on or off): start again with no devices."""
+        self.devices.clear()
+        self.main_power_id = self.main_hr_id = self.main_cadence_id = None
+        for kept in (self._power, self._hr, self._metrics, self._smoothers, self._last_data, self._connected_at):
+            kept.clear()
+        self.trainer_status = None
+
     def set_smoothing(self, smoothing: str) -> None:
         if smoothing not in SMOOTHING_WINDOWS:
             raise ValueError(f"smoothing must be one of {list(SMOOTHING_WINDOWS)}")
