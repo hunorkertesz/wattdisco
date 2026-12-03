@@ -28,6 +28,7 @@ from wattdisco.config import (
     HR_METHODS,
     KnownDevices,
     Settings,
+    load_settings,
     hr_zone_of,
     hr_zones,
     WEB_DIR,
@@ -37,7 +38,7 @@ from wattdisco.config import (
 )
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import Clock
-from wattdisco.core import diagnostics, fit_import
+from wattdisco.core import backup, diagnostics, fit_import, workout_text
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.climb import DIFFICULTIES, ClimbPlayer, Profile
 from wattdisco.core.climb_import import ClimbFileError, import_climb
@@ -1146,6 +1147,11 @@ class WorkoutIn(BaseModel):
     mode: str | None = None  # suggested mode
 
 
+class WorkoutTextIn(BaseModel):
+    text: str = ""  # a workout typed as text (core/workout_text.py)
+    phases: list[dict] | None = None  # or phases to write out as text
+
+
 class WorkoutFileIn(BaseModel):
     filename: str
     text: str  # the file's contents; workout files are small text or XML
@@ -1375,6 +1381,34 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
         """The About screen: which app this is and its version."""
         return {"version": __version__, "app": "desktop"}
 
+    # ---------- backup and restore (core/backup.py) ----------
+
+    @app.get("/api/data-folder")
+    async def data_folder():
+        """Where the rides, workouts and settings live, for the About screen."""
+        return {"path": str(ride.data_dir)}
+
+    @app.get("/api/backup")
+    async def get_backup():
+        """Rides, workouts, settings, FTP history and plan as one .zip (no Strava sign-in, no device ids)."""
+        data = await asyncio.to_thread(backup.make_backup, ride.data_dir, __version__)
+        name = f"wattdisco-backup-{date.today().isoformat()}.zip"
+        return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.post("/api/restore")
+    async def post_restore(request: Request):
+        """A backup .zip as the request body; the data as it was is kept in backups/ first."""
+        if ride.active:
+            raise HTTPException(status_code=409, detail="End the ride first")
+        data = await request.body()
+        try:
+            result = await asyncio.to_thread(backup.restore_backup, ride.data_dir, data, __version__)
+        except backup.BackupError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        ride.settings = await asyncio.to_thread(load_settings, ride.data_dir)  # the restored settings and plan apply now
+        ride.plan = await asyncio.to_thread(ride.plans.load)
+        return result
+
     @app.put("/api/demo")
     async def demo(body: DemoIn):
         """Demo mode: simulated sensors instead of Bluetooth, to try the app without a trainer."""
@@ -1449,6 +1483,23 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         return workout_info(await asyncio.to_thread(ride.workouts.get, workout_id))
+
+    @app.post("/api/workouts/from-text")
+    async def workout_from_text(body: WorkoutTextIn):
+        """The editor's "As text" box: phases in % FTP from what was typed, and notes on what was limited."""
+        try:
+            phases, notes = workout_text.from_text(body.text[:20_000], ride.settings.ftp)
+        except workout_text.WorkoutTextError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"phases": phases, "notes": notes}
+
+    @app.post("/api/workouts/to-text")
+    async def workout_to_text(body: WorkoutTextIn):
+        """The workout in the editor, written as text (repeats folded), to edit in the "As text" box."""
+        try:
+            return {"text": workout_text.to_text(body.phases or [])}
+        except (KeyError, TypeError, ValueError) as e:
+            raise HTTPException(status_code=400, detail="those phases can't be written as text") from e
 
     @app.post("/api/workouts/import")
     async def import_workout_file(body: WorkoutFileIn):

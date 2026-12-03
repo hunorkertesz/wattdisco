@@ -65,7 +65,22 @@ def test_files_cancel_and_foreign_paths(tmp_path):
     files = Files("http://x", lambda name: None, fetch=lambda url: (b"x", ""))
     assert files.save_file("/api/rides/1/export.fit") == {"ok": False, "cancelled": True}
     assert files.save_file("https://evil.example/x")["ok"] is False
-    assert not [a for a in dir(files) if not a.startswith("_") and a not in ("save_file", "save_image")]  # all the page can call
+    assert not [a for a in dir(files) if not a.startswith("_") and a not in ("save_file", "save_image", "open_data_folder")]  # all the page can call
+
+
+def test_files_open_only_the_data_folder_and_save_summary_pictures(tmp_path):
+    import base64
+
+    from wattdisco.app import Files
+
+    opened = []
+    target = tmp_path / "out.png"
+    files = Files("http://x", lambda name: str(target), data_dir=tmp_path / "data", opener=opened.append)
+    assert files.open_data_folder() == {"ok": True, "path": str(tmp_path / "data")} and opened == [tmp_path / "data"]
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 10).decode()
+    for name in ("wattdisco-20261127-180000-card.png", "wattdisco-20261127-180000-compare-1920x1080.png",
+                 "wattdisco-20261127-180000-this-ride-vs-last-time-20.png"):  # the summary's and enlarged panels' names
+        assert files.save_image(name, png)["ok"] is True, name
 
 
 def test_files_saves_a_picture_the_page_drew_and_nothing_else(tmp_path):

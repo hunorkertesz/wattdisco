@@ -1,0 +1,87 @@
+import io
+import json
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from wattdisco.core.backup import BackupError, make_backup, restore_backup
+
+
+def data_folder(root):
+    (root / "rides").mkdir(parents=True)
+    (root / "workouts").mkdir()
+    (root / "rides" / "20261120-180000.jsonl").write_text('{"type": "meta"}\n')
+    (root / "rides" / "20261120-180000.summary.json").write_text("{}")
+    (root / "workouts" / "my-intervals.json").write_text('{"name": "Mine"}')
+    (root / "settings.json").write_text('{"ftp": 250, "weight_kg": 72}')
+    (root / "plan.json").write_text("{}")
+    (root / "strava_tokens.json").write_text('{"secret": "x"}')  # private: never in a backup
+    (root / "devices.json").write_text("{}")  # this computer's Bluetooth ids
+    (root / "sim-ride").mkdir()
+    (root / "sim-ride" / "x.jsonl").write_text("")
+    return root
+
+
+def names(data):
+    return sorted(zipfile.ZipFile(io.BytesIO(data)).namelist())
+
+
+def test_backup_holds_the_riders_data_and_nothing_private(tmp_path):
+    data = make_backup(data_folder(tmp_path / "a"), "1.5.0")
+    assert names(data) == ["plan.json", "rides/20261120-180000.jsonl", "rides/20261120-180000.summary.json",
+                           "settings.json", "watt-disco-backup.json", "workouts/my-intervals.json"]
+    manifest = json.loads(zipfile.ZipFile(io.BytesIO(data)).read("watt-disco-backup.json"))
+    assert manifest["rides"] == 1 and manifest["workouts"] == 1 and manifest["version"] == "1.5.0"
+
+
+def test_restore_onto_another_computer_keeps_a_copy_first(tmp_path):
+    data = make_backup(data_folder(tmp_path / "a"))
+    other = tmp_path / "b"
+    (other / "rides").mkdir(parents=True)
+    (other / "rides" / "20250101-090000.jsonl").write_text("old ride")
+    (other / "settings.json").write_text('{"ftp": 200, "weight_kg": 72}')
+    result = restore_backup(other, data)
+    assert result["rides"] == 1 and result["workouts"] == 1
+    assert json.loads((other / "settings.json").read_text())["ftp"] == 250  # the backup's settings
+    assert (other / "rides" / "20250101-090000.jsonl").read_text() == "old ride"  # its own rides stay
+    assert (other / "rides" / "20261120-180000.jsonl").exists() and not (other / "strava_tokens.json").exists()
+    before = other / "backups" / result["before"]
+    assert "settings.json" in names(before.read_bytes())  # the data as it was, kept
+
+
+def test_restore_refuses_what_isnt_a_backup(tmp_path):
+    with pytest.raises(BackupError, match="not a .zip"):
+        restore_backup(tmp_path, b"hello")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("settings.json", "{}")
+    with pytest.raises(BackupError, match="no backup manifest"):
+        restore_backup(tmp_path, buf.getvalue())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("watt-disco-backup.json", json.dumps({"format": 1}))
+        z.writestr("../outside.txt", "x")
+    with pytest.raises(BackupError, match="doesn't use"):
+        restore_backup(tmp_path / "d", buf.getvalue())
+    assert not (tmp_path / "outside.txt").exists()
+
+
+def test_backup_and_restore_over_the_api(tmp_path):
+    from wattdisco.core.clock import Clock
+    from wattdisco.core.workouts import default_workout
+    from wattdisco.server import Ride, create_app
+    from wattdisco.sim.simulator import SimSource
+
+    folder = data_folder(tmp_path / "data")
+    workout = default_workout()
+    ride = Ride(SimSource(workout), workout, Clock(speed=40), data_dir=folder, autostart=False)
+    with TestClient(create_app(ride)) as c:
+        r = c.get("/api/backup")
+        assert r.status_code == 200 and 'filename="wattdisco-backup-' in r.headers["content-disposition"]
+        (folder / "settings.json").write_text('{"ftp": 180, "weight_kg": 72}')
+        restored = c.post("/api/restore", content=r.content, headers={"Content-Type": "application/zip"})
+        assert restored.status_code == 200 and restored.json()["rides"] == 1
+        assert c.get("/api/settings").json()["ftp"] == 250  # applies at once
+        assert c.post("/api/restore", content=b"nope").status_code == 400
+        assert c.get("/api/data-folder").json()["path"] == str(folder)

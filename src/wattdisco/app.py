@@ -7,8 +7,11 @@ a running ride and disconnects the sensors. All Bluetooth stays in Python.
 
 import base64
 import json
+import os
 import re
 import socket
+import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -105,8 +108,10 @@ class Files:
     and writes it where the rider chose. Exposed to the page as window.pywebview.api.
     """
 
-    def __init__(self, base_url: str, ask_path, fetch=None) -> None:
+    def __init__(self, base_url: str, ask_path, fetch=None, data_dir: Path = DATA_DIR, opener=None) -> None:
         # Private names: pywebview exposes every public attribute to the page.
+        self._data_dir = data_dir
+        self._open = opener or _show_folder
         self._base_url = base_url
         self._ask_path = ask_path  # (suggested filename) -> chosen path or None
         self._get = fetch or self._fetch
@@ -153,6 +158,25 @@ class Files:
         except OSError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "path": str(target)}
+
+
+    def open_data_folder(self) -> dict:
+        """Show the data folder (rides, workouts, settings) in Finder or Explorer. Only that folder, nothing else."""
+        try:
+            self._data_dir.mkdir(parents=True, exist_ok=True)
+            self._open(self._data_dir)
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True, "path": str(self._data_dir)}
+
+
+def _show_folder(path: Path) -> None:
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    elif sys.platform == "win32":
+        os.startfile(str(path))  # noqa: S606 (a folder of the app's own)
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
 
 
 SHARE_NAME = re.compile(r"^wattdisco-[A-Za-z0-9-]{1,60}\.png$")
