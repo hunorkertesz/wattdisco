@@ -18,6 +18,9 @@
   .fact p + p { margin-top: 6px; }
   .fact a { color: var(--cyan-soft); }
   .fact--wide { grid-column: 1 / -1; }
+  .data-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .data-status { margin: 6px 0 0; color: var(--muted); text-transform: none; word-break: break-all; }
+  .data-status:empty { display: none; }
   .fonts { width: 100%; border-collapse: collapse; font-size: 14px; }
   .fonts td { padding: 4px 8px 4px 0; border-top: 1px solid rgba(255, 246, 229, .07); vertical-align: top; }
   .fonts td:first-child { color: var(--white); white-space: nowrap; }
@@ -53,10 +56,19 @@
             from them are training estimates, not medical readings. Ride at your own risk, and stop when something
             feels wrong.</p>
         </div>
-        <div class="fact">
+        <div class="fact" id="data">
           <h2>Your data</h2>
-          <p>Your rides, heart rate and settings stay on this device. Only a ride you upload to Strava leaves it.</p>
-          <p><a href="https://github.com/hunorkertesz/wattdisco/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy notice</a></p>
+          <p>Your rides, heart rate and settings stay on this device. Only a ride you upload to Strava leaves it.
+            <a href="https://github.com/hunorkertesz/wattdisco/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy notice</a></p>
+          <p>A backup is one .zip with your rides, workouts, settings, FTP history and plan, to keep or to move to
+            another computer. The Strava sign-in and your Bluetooth devices stay out: sign in and connect again there.</p>
+          <div class="data-actions">
+            <a class="btn btn--sm" href="/api/backup" download>Back up…</a>
+            <button class="btn btn--sm" type="button" id="restore-btn">Restore…</button>
+            <button class="btn btn--sm" type="button" id="folder-btn">Open data folder</button>
+            <input type="file" id="restore-file" accept=".zip,application/zip" hidden>
+          </div>
+          <p class="mono data-status" id="data-status" role="status"></p>
         </div>
         <div class="fact">
           <h2>Strava</h2>
@@ -85,7 +97,7 @@
   </main>
 </div>
 <script type="module">
-import { logoSvg, renderStrip } from "/components.js";
+import { logoSvg, renderStrip, toast } from "/components.js";
 renderStrip(document.getElementById("strip"), { active: "zones" });
 document.getElementById("logo").append(logoSvg(56));
 try {
@@ -96,6 +108,40 @@ try {
     ? "No other code: everything else is Watt Disco's own."
     : 'The Mac and Windows app also includes Python and open-source Python libraries, each under its own licence: <a href="https://github.com/hunorkertesz/wattdisco/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">the full list</a>. Their licence texts are inside the app.';
 } catch { /* the page still reads without its version */ }
+
+// ---------- your data: back up, restore, the folder ----------
+const status = (text) => { document.getElementById("data-status").textContent = text; };
+document.getElementById("folder-btn").onclick = async () => {
+  const api = window.pywebview?.api;
+  if (api?.open_data_folder) {
+    const r = await api.open_data_folder();
+    if (!r?.ok) status(`Could not open it · ${r?.error ?? ""}`);
+    return;
+  }
+  // in a browser (wattdisco serve) the folder can't be opened from the page: show where it is
+  const { path } = await (await fetch("/api/data-folder")).json();
+  status(`Your data folder: ${path}`);
+};
+const input = document.getElementById("restore-file");
+document.getElementById("restore-btn").onclick = () => input.click();
+input.onchange = async () => {
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  const ok = confirm(`Restore ${file.name}?\n\nIts settings, workouts, FTP history and plan replace yours; its rides are added `
+    + "(a ride you already have is replaced by its copy). Your data as it is now is saved first, in the data folder's backups.");
+  if (!ok) return;
+  status("Restoring…");
+  try {
+    const r = await fetch("/api/restore", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.detail ?? "could not restore");
+    status(`Restored ${body.rides} rides and ${body.workouts} workout files · your data before is in backups/${body.before}`);
+    toast("Backup restored");
+  } catch (e) {
+    status(`Not restored · ${e.message ?? e}`);
+  }
+};
 </script>
 </body>
 </html>
