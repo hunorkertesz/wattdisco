@@ -39,6 +39,7 @@ RECENT_S = 60  # the "last minute" numbers and the health line
 MIN_VERDICT_S = 60  # seconds in common before a verdict is given
 WHOLE_RIDE_EVERY_S = 10  # the whole-ride difference, lag and correlation are worked out this often while riding
 DROPOUT_LOOKBACK_S = 600  # the last dropout is looked for in the last 10 minutes
+ALERT_PAIRS_S = 30  # seconds with both sources reading before the ride screen hears they disagree (not at the start)
 ALERT_MISSING_S = 5  # seconds missing in the last minute before the ride screen hears about it
 
 
@@ -258,6 +259,7 @@ class CompareBench:
                 "diff_pct_now": None if diff is None or not nows[i] else 100 * diff / nows[i],
                 "mean_diff_60s": recent_diff,
                 "mean_diff_pct_60s": None if recent_diff is None or not recent_b else 100 * recent_diff / recent_b,
+                "pairs_60s": len(recent),  # seconds both read in the last minute: under ALERT_PAIRS_S, no warning yet
                 **{k: result.get(k) for k in ("mean_diff", "mean_diff_pct", "lag_s", "correlation", "seconds")},
                 "verdict": self._verdict(kind, sources[0], sources[i], result),
             })
@@ -337,6 +339,8 @@ class CompareBench:
         if power:
             for d in power["diffs"]:
                 pct = d.get("mean_diff_pct_60s")
+                if d.get("pairs_60s", ALERT_PAIRS_S) < ALERT_PAIRS_S:
+                    continue  # a few readings at the start are no verdict
                 if pct is not None and abs(pct) > POWER_CHECK_PCT:
                     out.append({"kind": "power_apart", "text": f"Power sources differ by {abs(pct):.0f} %"})
         for kind, data in kinds.items():
@@ -371,6 +375,8 @@ class CompareBench:
             diffs = []
             for i in range(1, len(channels)):
                 recent = [(x, y) for x, y in zip(series[0], series[i]) if x is not None and y is not None]
+                if len(recent) < ALERT_PAIRS_S:  # a few readings at the start (a meter waking up) are no verdict
+                    recent = []
                 b = stats.mean(y for _, y in recent) if recent else None
                 diff = stats.mean(x - y for x, y in recent) if recent else None
                 diffs.append({"mean_diff_pct_60s": None if diff is None or not b else 100 * diff / b})

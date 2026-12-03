@@ -237,6 +237,7 @@ class Ride:
         self.active = False
         self.ride_id: str | None = None
         self.last_ride_id: str | None = None
+        self.finishing = False  # a ride just ended and its file, summary and .fit are being made
         # The finished ride whose summary TRAIN shows until the rider discards it, uploads it or starts
         # the next ride (kept on disk, so a restart does not lose it).
         self._review_path = data_dir / "review.json"
@@ -554,6 +555,13 @@ class Ride:
         if not self.active or self.recorder is None:
             raise ValueError("no ride is running")
         self.active = False
+        self.finishing = True  # the screens say the results are being worked out, not "ready when you are"
+        try:
+            return await self._finish_ride()
+        finally:
+            self.finishing = False
+
+    async def _finish_ride(self) -> str:
         self.paused = False
         self.awake.release()
         self.bench.stop()
@@ -851,7 +859,7 @@ class Ride:
             "nerd": self.nerd(workout) if self.active else None,
             "point": self.history[-1] if self.history else None,
             "ride": {"active": self.active, "paused": self.paused, "auto_paused": self.auto_paused, "id": self.ride_id,
-                     "interrupted": self.interrupted, "last_id": self.last_ride_id,
+                     "interrupted": self.interrupted, "last_id": self.last_ride_id, "finishing": self.finishing,
                      "review_id": self.review_id},
             # sensors far apart, a heart rate sensor on the cadence, a source missing readings (core/compare.py)
             "sensor_alerts": self.bench.alerts() if self.active else [],
@@ -1520,6 +1528,7 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
                 "climbs": progress.best_climbs(rows),
                 "weight_kg": ride.settings.weight_kg,
                 "ftp_now": ride.settings.ftp,
+                "rides": len(rows),  # real rides: none yet, and the screen explains what will show
             }
 
         return await asyncio.to_thread(build)

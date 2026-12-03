@@ -196,3 +196,19 @@ def test_ride_state_alerts_match_the_comparison_and_are_worked_out_once_a_second
     assert alerts == [{"kind": "power_apart", "text": "Power sources differ by 10 %"}]
     assert bench.alerts() is alerts  # same second: not worked out again
     assert [a["kind"] for a in bench.snapshot()["alerts"]] == ["power_apart"]
+
+
+def test_no_power_warning_from_the_first_few_seconds():
+    """A meter waking up reads far apart for a few seconds: the ride screen hears only after 30 s of both reading."""
+    bus, clock = Bus(), ManualClock()
+    bench = CompareBench(bus, clock, name_of=NAMES.get)
+    bench.start(clock.now(), "r1", {"power": "kickr"})
+    for i in range(40):
+        t = clock.now()
+        bus.publish("power", PowerSample(t + 0.2, "kickr", 200, 90.0))
+        bus.publish("power", PowerSample(t + 0.4, "pedals", 20 if i < 5 else 210, 90.0))  # 90 % apart at first
+        clock.advance(1)
+        if i == 10:
+            assert bench.alerts() == [] and bench.snapshot()["alerts"] == []
+    assert [a["kind"] for a in bench.alerts()] == ["power_apart"]  # then a real difference shows
+    bench.stop()

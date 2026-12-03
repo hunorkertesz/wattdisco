@@ -230,7 +230,7 @@ def test_ride_stop_summary_fit_delete_and_restart(client, tmp_path):
     assert ride_id == running
     assert client.post("/api/ride/stop").status_code == 409
     assert client.get("/api/state").json()["ride"] == {"active": False, "paused": False, "auto_paused": None, "id": None, "interrupted": None, "last_id": ride_id,
-                                                       "review_id": ride_id}
+                                                       "finishing": False, "review_id": ride_id}  # finished: no longer working out results
 
     summary = client.get(f"/api/rides/{ride_id}/summary").json()
     assert summary["duration"] >= 10
@@ -1186,3 +1186,30 @@ def test_demo_mode_stays_when_the_app_started_simulated(client):
     assert client.put("/api/demo", json={"on": True}).status_code == 200
     r = client.put("/api/demo", json={"on": False})
     assert r.status_code == 409 and "simulated" in r.json()["detail"]
+
+
+def test_screens_hear_that_a_ride_is_finishing(tmp_path):
+    """Between End ride and its summary the state says "finishing", so the screen never says "ready when you are"."""
+    import threading
+
+    workout = default_workout()
+    ride = Ride(SimSource(workout), workout, Clock(speed=40), data_dir=tmp_path, autostart=False)
+    seen = []
+    finish = ride.store.finish
+
+    def slow_finish(ride_id):  # while the ride's file is finished, look at what the screens get
+        seen.append({"finishing": ride.finishing, "active": ride.active})
+        return finish(ride_id)
+
+    ride.store.finish = slow_finish
+    with TestClient(create_app(ride)) as c:
+        c.post("/api/ride/start", json={"workout_id": "sweet-spot-3x4"})
+        threading.Event().wait(0.3)
+        c.post("/api/ride/stop")
+        assert seen == [{"finishing": True, "active": False}]
+        assert c.get("/api/state").json()["ride"]["finishing"] is False
+
+
+def test_progress_says_how_many_real_rides(client):
+    """No real ride yet: Progress explains what will show there (simulated rides never count)."""
+    assert client.get("/api/progress").json()["rides"] == 0
