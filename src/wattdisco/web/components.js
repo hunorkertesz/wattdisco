@@ -628,7 +628,8 @@ export function zoomButton(panel, { label = "this panel", onChange, picture = nu
   const name = () => (typeof label === "function" ? label() : label) || "this panel";
   const pic = el("button", { class: "btn btn--sm pic-btn no-picture", type: "button", text: "Picture", hidden: true,
     title: "Save this panel as a picture (PNG) to share",
-    onclick: () => savePicture(panel, `${picture ?? "watt-disco"}-${name().replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`) });
+    // the app window saves only names like wattdisco-<letters, digits, dashes>.png (app.py SHARE_NAME)
+    onclick: () => savePicture(panel, `${picture ?? "wattdisco"}-${name().replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-|-$/g, "").slice(0, 30)}.png`) });
   const show = () => {
     const on = zoomed === panel;
     if (on && !pic.isConnected) panel.append(pic);
@@ -760,7 +761,7 @@ async function fitTo(blob, [w, h], bg) {
 }
 
 /** size: null (as on screen, twice its size) or [width, height] in pixels (the picture is fitted into it). */
-export async function savePicture(node, filename = "watt-disco.png", { size = null } = {}) {
+export async function savePicture(node, filename = "wattdisco-picture.png", { size = null } = {}) {
   toast("Making the picture…");
   try {
     const lib = await loadPictureLib();
@@ -806,7 +807,8 @@ const SHORTCUTS = {
   "/progress.html": [["Esc", "back from an enlarged panel"], ["Wheel / drag", "zoom and move a chart"],
     ["Double-click", "reset a chart"]],
   "/breakdown.html": [["1", "power"], ["2", "heart rate"]],
-  "/editor.html": [["← / →", "the previous or next phase (chart selected)"]],
+  "/editor.html": [["← / →", "the previous or next phase (chart selected)"], ["Ctrl/⌘ Z", "undo"],
+    ["Shift Ctrl/⌘ Z", "redo (also Ctrl Y)"], ["Drag", "move a phase along the chart"]],
 };
 
 let keysCard = null;

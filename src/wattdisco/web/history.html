@@ -134,7 +134,7 @@ function row(r) {
   const d = new Date(r.started);
   const avg = el("span", { class: "num ride__w", text: num(r.avg_power) });
   if (r.avg_power && r.ftp) avg.style.setProperty("--zone", effortColor(r.avg_power, r.ftp));
-  return el("li", { class: "ride" },
+  return el("li", { class: `ride${pickA?.id === r.id ? " is-picked" : ""}` },
     el("span", { class: "ride__date" }, el("b", { text: dateText(d) }), el("span", { class: "mono", text: timeText(d) })),
     el("span", { class: "ride__name" },
       el("a", { class: "ride__link", href: `/summary.html?ride=${r.id}`, text: r.name || "Ride" }),
@@ -151,8 +151,27 @@ function row(r) {
     el("span", { class: "num ride__hr", text: num(r.avg_hr) }),
     el("span", { class: "num col-dist", text: num(distance(r.distance_km), 1) }),
     el("span", { class: "col-strava" }, stravaCell(r)),
-    el("span", { class: "col-del" }, deleteButton(r)),
+    el("span", { class: "col-del" }, compareButton(r), deleteButton(r)),
   );
+}
+
+// Compare any two rides: ⇄ on one, then on another; the newer one's summary opens in Compare against the older.
+let pickA = null;
+function compareButton(r) {
+  const picked = pickA?.id === r.id;
+  return el("button", { class: `cmp-btn${picked ? " is-on" : ""}`, type: "button", text: "⇄",
+    "aria-label": picked ? "Cancel comparing" : `Compare ${r.name || "this ride"} with another ride`,
+    title: picked ? "Picked · press another ride's ⇄, or this one to cancel" : "Compare with another ride",
+    onclick: () => {
+      if (!pickA || picked) {
+        pickA = picked ? null : r;
+        render();
+        if (pickA) toast(`Comparing ${r.name || "this ride"} · press ⇄ on the second ride`, { ms: 6000 });
+        return;
+      }
+      const [newer, older] = [pickA, r].sort((a, b) => new Date(b.started) - new Date(a.started));
+      location.href = `/summary.html?ride=${encodeURIComponent(newer.id)}&with=${encodeURIComponent(older.id)}#compare`;
+    } });
 }
 
 // Delete at once; the ride waits in deleted/ for a week, and the toast offers Undo.

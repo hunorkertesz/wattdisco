@@ -147,6 +147,12 @@ records every sensor you connect, compares them while you ride, and tells you in
   you ride and how long a session can be. The plan suggests the next session; ride it, skip it, or mark it done outdoors.
 - **FTP tests.** Ramp test and 20 min test set your FTP; any ride with a better 20 minutes suggests a new one.
 
+**Workouts and your data**
+- **Write a workout as text**: `10m warmup, 5x(4m @105%, 3m @55%), 10m cooldown` in the editor's As text box, with undo,
+  redo and phases you drag along the chart.
+- **Back up and restore** your rides, workouts and settings as one file (About › Your data), to keep them or move them
+  to another computer.
+
 **Climb**
 - **Climbs.** The road's gradient sets the trainer's resistance, as on a real climb (FTMS simulation); your power and
   weight move you up it. Four famous climbs built in (Sa Calobra, Alpe d'Huez, Col du Galibier, Mont Ventoux), or

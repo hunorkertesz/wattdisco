@@ -63,6 +63,16 @@
   .climb-row[hidden] { display: none; }
   .title .neon-title { font-size: clamp(28px, min(4.4vw, 6vh), 52px); }
   .preview { width: 100%; flex: 1; min-height: 110px; max-height: 300px; display: block; }
+  .sensor-check { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; text-decoration: none; color: inherit; }
+  .sensor-check > .mono { color: var(--muted); }
+  .sensor-pills { display: flex; gap: 6px 8px; flex-wrap: wrap; }
+  .sensor-pill { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line);
+    font-size: 13px; color: var(--white); white-space: nowrap; }
+  .sensor-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 6px var(--teal); align-self: center; }
+  .sensor-pill b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sensor-pill.is-quiet { border-color: var(--yellow); color: var(--yellow-soft); }
+  .sensor-pill.is-quiet i { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+  .sensor-check:hover .sensor-pill { border-color: var(--cyan); }
   .stats { display: flex; flex-wrap: wrap; gap: 16px clamp(20px, 2.6vw, 48px); }
   .stats div { display: flex; flex-direction: column; gap: 2px; }
   .stats b { font-size: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -173,6 +183,9 @@
         <span class="mono" id="desc"></span>
       </div>
       <canvas class="preview" id="preview" role="img" aria-label="Workout preview"></canvas>
+      <!-- sensor check: what each connected sensor reads right now, so a dead strap shows before the start -->
+      <a class="sensor-check" id="sensor-check" href="/connect.html" title="Every connected sensor and what it reads now · Devices to change">
+        <span class="mono">Sensors</span><span id="sensor-pills" class="sensor-pills"></span></a>
       <div class="stats">
         <div><span class="mono">Duration</span><b id="duration">--</b></div>
         <div><span class="mono" id="avg-label">Avg power</span><b id="avg">--</b></div>
@@ -718,6 +731,22 @@ smoothing.addEventListener("click", () => { smoothingTouched = true; });
 // demo mode from Connect (not an app started with --sim): a short guide on top of the options
 fetch("/api/devices").then((r) => r.json()).then((d) => { $("demo-note").hidden = !(d.demo?.on && d.demo.can_leave); }).catch(() => {});
 
+// Each connected sensor with what it reads now; a quiet one says what to do (the same words as Connect).
+function renderSensorCheck(devices) {
+  const shown = devices.filter((d) => d.state === "connected" || d.state === "lost");
+  $("sensor-check").hidden = !shown.length;
+  $("sensor-pills").replaceChildren(...shown.map((d) => {
+    const quiet = d.no_data || d.state === "lost";
+    const parts = [d.watts != null ? `${d.watts} W` : null, d.cadence != null && d.roles.includes("cadence") ? `${Math.round(d.cadence)} rpm` : null,
+      d.bpm != null ? `${d.bpm} bpm` : null].filter(Boolean);
+    const hint = d.state === "lost" ? "lost · reconnecting"
+      : d.capabilities.includes("heart_rate") && !d.capabilities.includes("power") ? "no data · wet the strap"
+      : "no data · pedal to wake it";
+    return el("span", { class: `sensor-pill${quiet ? " is-quiet" : ""}` }, el("i"), d.name,
+      el("b", { text: quiet ? hint : parts.join(" · ") || "connected" }));
+  }));
+}
+
 function render(store) {
   const s = store.state;
   if (!s) return;
@@ -726,6 +755,7 @@ function render(store) {
   renderPower(s);
   if (!smoothingTouched) smoothing.set(s.smoothing);
   const connected = s.devices.filter((d) => d.state === "connected");
+  renderSensorCheck(s.devices);
   const trainer = connected.some((d) => d.roles.includes("control"));
   $("no-trainer").hidden = trainer || (mode !== "erg" && mode !== "climb");
   $("no-trainer").textContent = mode === "climb"

@@ -896,6 +896,8 @@ function renderStravaChip(upload) {
   chip.hidden = false;
 }
 const summaryId = () => new URLSearchParams(location.search).get("ride") ?? "";
+// History's ⇄ opens summary.html?ride=…&with=…: read once, before the view switch rewrites the address
+const WITH_ID = new URLSearchParams(location.search).get("with");
 
 // What this ride did for the training plan: the session it ticked off, or why it did not count.
 async function renderPlan(s) {
@@ -1113,9 +1115,17 @@ async function setupCompare(s) {
   cmp.mine = metricsOfSummary(s);
   try { cmp.rows = await (await fetch("/api/rides")).json(); } catch { cmp.rows = []; }
   cmp.choices = comparisonChoices(s, cmp.rows);
+  // opened from History's ⇄ (summary.html?ride=…&with=…): that ride, even when it is not among the usual choices
+  const withId = WITH_ID;
+  const withRow = withId && cmp.rows.find((r) => r.id === withId);
+  if (withRow && !cmp.choices.some((c) => c.row?.id === withId)) {
+    const when = new Date(withRow.started).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    cmp.choices.push({ value: `ride:${withId}`, label: `${when} · ${withRow.name}`, row: withRow });
+  }
   let pref = "auto";
   try { pref = localStorage.getItem("wd.summary.compare") ?? "auto"; } catch { /* private window */ }
-  const start = pref === "none" ? "none" : pref === "avg28" && cmp.choices.some((c) => c.value === "avg28") ? "avg28" : cmp.choices[0]?.value ?? "none";
+  const start = withRow ? `ride:${withId}`
+    : pref === "none" ? "none" : pref === "avg28" && cmp.choices.some((c) => c.value === "avg28") ? "avg28" : cmp.choices[0]?.value ?? "none";
   const picker = neonSelect({ label: "Compare with", compact: true,
     options: [{ value: "none", label: "Nothing" }, ...cmp.choices.map((c) => ({ value: c.value, label: c.label }))],
     value: start, onChange: (v) => chooseComparison(v, s) });
@@ -1324,7 +1334,7 @@ if (summary) {
     options: [{ value: "screen", label: "This view, as on screen" }, { value: "square", label: "This view · square 1080 × 1080" },
       { value: "wide", label: "This view · wide 1920 × 1080" }, { value: "card", label: "Share card · 1080 × 1080" }],
     onChange: (v) => {
-      const name = `watt-disco-${summary.id}`;
+      const name = `wattdisco-${summary.id}`;
       if (v === "card") return saveShareCard(summary, `${name}-card.png`);
       const size = v === "square" ? [1080, 1080] : v === "wide" ? [1920, 1080] : null;
       savePicture($("main"), `${name}-${location.hash.slice(1) || "basic"}${size ? `-${size.join("x")}` : ""}.png`, { size });
@@ -1339,7 +1349,7 @@ if (summary) {
     const title = panel.querySelector(".panel__title");
     const label = () => (title ? title.childNodes[0]?.textContent.trim().toLowerCase() : "the ride chart"); // titles change with the ride compared
     panel.classList.add("can-zoom");
-    panel.append(zoomButton(panel, { label, onChange: () => drawCharts(summary), picture: `watt-disco-${summary.id}` }));
+    panel.append(zoomButton(panel, { label, onChange: () => drawCharts(summary), picture: `wattdisco-${summary.id}` }));
   }
 
   // TRAIN comes back here after a ride until it is discarded, uploaded, or the rider moves on.

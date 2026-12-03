@@ -181,3 +181,11 @@
 .search:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
 .type-pick .nsel__button { border-color: var(--yellow); color: var(--yellow-soft); box-shadow: 0 0 8px var(--yellow), inset 0 0 8px rgba(255, 201, 60, .3); text-shadow: 0 0 6px var(--yellow); }
 .type-pick[hidden] { display: none; }
+
+/* ⇄: compare two rides (the first one picked stays marked) */
+.col-del { gap: 6px; align-items: center; }
+.cmp-btn { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent;
+  color: var(--cyan-soft); font-size: 14px; cursor: pointer; }
+.cmp-btn:hover, .cmp-btn.is-on { border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.cmp-btn.is-on { background: var(--cyan); color: var(--bg); }
+.ride.is-picked { outline: 1px solid var(--cyan); outline-offset: -1px; border-radius: 10px; }
