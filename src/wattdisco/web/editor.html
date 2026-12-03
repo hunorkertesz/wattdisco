@@ -31,6 +31,16 @@
   .add i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
   .chart { width: 100%; flex: 1; min-height: 140px; display: block; cursor: pointer; border-radius: 8px; }
   .chart:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
+  .chart { touch-action: none; } /* a phase can be dragged on a touch screen too */
+  .chart.is-dragging { cursor: grabbing; }
+  .text-box { width: min(720px, 100%); gap: 12px; }
+  .text-box__help { margin: 0; color: var(--muted); text-transform: none; line-height: 1.5; }
+  .text-box__area { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px;
+    background: var(--row, rgba(255,255,255,.03)); color: var(--white); font: 15px/1.5 var(--font-mono); resize: vertical; }
+  .text-box__area:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .text-box__msg { margin: 0; min-height: 1.2em; color: var(--muted); text-transform: none; }
+  .text-box__msg.is-error { color: var(--pink-soft); }
+  .text-box__actions { display: flex; justify-content: flex-end; }
   .totals { display: flex; gap: 12px 32px; flex-wrap: wrap; }
   .card { width: auto; gap: clamp(8px, 1.5vh, 14px); padding: clamp(12px, 2vh, 20px) 20px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .field { display: flex; flex-direction: column; gap: 6px; }
@@ -85,12 +95,15 @@
           <button class="btn btn--sm" type="button" id="new">+ New</button>
           <button class="btn btn--sm" type="button" id="import" title="Workout files from Zwift (.zwo), TrainerRoad or others (.erg, .mrc)">Import</button>
           <input type="file" id="import-file" accept=".zwo,.erg,.mrc" multiple hidden>
+          <button class="btn btn--sm" type="button" id="as-text" title="See and type the workout as text, like 10m warmup, 5x(4m @105%, 3m @55%), 10m cooldown">As text</button>
           <label class="mono" for="category">Category</label>
           <span id="category"></span>
           <span class="mono" id="builtin-note" hidden>Built-in · saving makes your own copy</span>
         </div>
       </div>
       <div class="top__actions">
+        <button class="btn btn--sm" type="button" id="undo" title="Undo (Ctrl/⌘+Z)" disabled>↶ Undo</button>
+        <button class="btn btn--sm" type="button" id="redo" title="Redo (Shift+Ctrl/⌘+Z)" disabled>↷ Redo</button>
         <a class="btn" href="/ready.html" id="cancel">Cancel</a>
         <button class="btn btn--primary" type="button" id="save">Save workout</button>
       </div>
@@ -203,7 +216,55 @@ const fmtDuration = (s) => (s >= 3600 ? fmtClock(s) : `${Math.floor(s / 60)}:${S
 function markDirty() {
   dirty = true;
   setStatus("");
+  remember();
 }
+
+// ---------- undo and redo ----------
+// A snapshot after every change; changes within 0.7 s (typing a number) make one step. Ctrl/⌘+Z and Shift+Ctrl/⌘+Z
+// (or Ctrl+Y) outside the text boxes, or the buttons. Loading another workout starts a new list.
+let steps = [];
+let at = -1;
+let lastStep = 0;
+const snapshot = () => JSON.stringify({ name: current.name, category: current.category, phases: current.phases, sel, scaled });
+function remember(fresh = false) {
+  if (!current) return;
+  const now = performance.now();
+  const shot = snapshot();
+  if (fresh) { steps = [shot]; at = 0; }
+  else if (shot !== steps[at]) {
+    steps = steps.slice(0, at + 1);
+    if (now - lastStep < 700 && at > 0) steps[at] = shot; else { steps.push(shot); at += 1; }
+    if (steps.length > 200) { steps.shift(); at -= 1; }
+  }
+  lastStep = now;
+  showSteps();
+}
+function showSteps() {
+  $("undo").disabled = at <= 0;
+  $("redo").disabled = at >= steps.length - 1;
+}
+function goTo(i) {
+  if (i < 0 || i >= steps.length) return;
+  at = i;
+  const s = JSON.parse(steps[at]);
+  Object.assign(current, { name: s.name, category: s.category, phases: s.phases });
+  sel = Math.min(s.sel, current.phases.length - 1);
+  scaled = s.scaled;
+  $("name").value = current.name;
+  category.set(current.category);
+  dirty = true;
+  lastStep = 0;
+  render();
+  showSteps();
+}
+$("undo").addEventListener("click", () => goTo(at - 1));
+$("redo").addEventListener("click", () => goTo(at + 1));
+addEventListener("keydown", (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.target.closest?.("input, textarea")) return; // a text box keeps its own undo
+  const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); goTo(at - 1); }
+  else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); goTo(at + 1); }
+});
 addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
 
 function setStatus(text, kind = "", link = null) {
@@ -249,6 +310,7 @@ function load(spec) {
   history.replaceState(null, "", current.id ? `?id=${current.id}` : location.pathname);
   renderChooser();
   render();
+  remember(true);
 }
 
 
@@ -310,10 +372,40 @@ function inWatts() {
 }
 function drawChart() { hits = drawWorkoutPreview($("chart"), inWatts(), FTP, { selected: sel }); }
 $("chart").addEventListener("click", (e) => {
+  if (dragged) { dragged = false; return; } // the end of a drag, not a click
   const x = e.clientX - $("chart").getBoundingClientRect().left;
   const hit = hits.find((h) => x >= h.x0 && x < h.x1);
   if (hit) { sel = hit.i; render(); }
 });
+// Drag a phase along the chart to move it; it swaps with a neighbour as the pointer passes that one's middle.
+let drag = null;
+let dragged = false;
+const chartX = (e) => e.clientX - $("chart").getBoundingClientRect().left;
+$("chart").addEventListener("pointerdown", (e) => {
+  const hit = hits.find((h) => chartX(e) >= h.x0 && chartX(e) < h.x1);
+  if (hit) drag = { i: hit.i, x: chartX(e), moved: false };
+});
+$("chart").addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const x = chartX(e);
+  if (!drag.moved && Math.abs(x - drag.x) < 6) return;
+  if (!drag.moved) { drag.moved = true; $("chart").setPointerCapture(e.pointerId); $("chart").classList.add("is-dragging"); }
+  const next = hits[drag.i + 1], prev = hits[drag.i - 1];
+  let to = drag.i;
+  if (next && x > (next.x0 + next.x1) / 2) to = drag.i + 1;
+  else if (prev && x < (prev.x0 + prev.x1) / 2) to = drag.i - 1;
+  if (to !== drag.i) {
+    const [p] = current.phases.splice(drag.i, 1);
+    current.phases.splice(to, 0, p);
+    drag.i = to;
+    sel = to;
+    markDirty();
+    render();
+  }
+});
+const endDrag = () => { if (drag?.moved) { dragged = true; $("chart").classList.remove("is-dragging"); } drag = null; };
+$("chart").addEventListener("pointerup", endDrag);
+$("chart").addEventListener("pointercancel", endDrag);
 $("chart").addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft" && sel > 0) { sel -= 1; render(); e.preventDefault(); }
   if (e.key === "ArrowRight" && sel < current.phases.length - 1) { sel += 1; render(); e.preventDefault(); }
@@ -481,6 +573,44 @@ $("duplicate").addEventListener("click", () => {
 $("delete").addEventListener("click", () => {
   current.phases.splice(sel, 1);
   sel = Math.max(0, sel - 1); markDirty(); render();
+});
+
+// ---------- the workout as text (core/workout_text.py) ----------
+// Opens with the workout written out; Apply puts what was typed in its place (one step: Undo takes it back).
+$("as-text").addEventListener("click", async () => {
+  const r = await fetch("/api/workouts/to-text", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phases: current.phases }) }).then((x) => x.json()).catch(() => ({ text: "" }));
+  const area = el("textarea", { class: "text-box__area", rows: 8, spellcheck: "false", "aria-label": "The workout as text" });
+  area.value = r.text ?? "";
+  const msg = el("p", { class: "mono text-box__msg", role: "status" });
+  const close = () => { box.remove(); removeEventListener("keydown", onKey, true); $("as-text").focus(); };
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+  const apply = async () => {
+    const res = await fetch("/api/workouts/from-text", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: area.value }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { msg.textContent = body.detail ?? "Can't read that"; msg.classList.add("is-error"); return; }
+    current.phases = body.phases;
+    sel = 0;
+    scaled = 0;
+    markDirty();
+    render();
+    close();
+    setStatus(body.notes.length ? `From text · ${body.notes.join(" · ")}` : "From text · Undo puts it back", "ok");
+  };
+  const box = el("div", { class: "keys-overlay", role: "dialog", "aria-label": "The workout as text",
+    onclick: (e) => { if (e.target === box) close(); } },
+    el("div", { class: "card text-box" },
+      el("div", { class: "keys-card__head" }, el("h2", { class: "neon-title", text: "As text" }),
+        el("button", { class: "btn btn--sm", type: "button", text: "Cancel", onclick: close })),
+      el("p", { class: "mono text-box__help", text: "Each part: its length, then any of a power, a type and a cadence. "
+        + "10m warmup · 4m @105% · 30s @400W · 10m @50-75% · 8m sweet spot · 95rpm · 5x(4m @105%, 3m @55%) · commas or new lines between parts." }),
+      area, msg,
+      el("div", { class: "text-box__actions" },
+        el("button", { class: "btn btn--primary", type: "button", text: "Apply", onclick: apply }))));
+  document.body.append(box);
+  addEventListener("keydown", onKey, true);
+  area.focus();
 });
 
 // ---------- save / delete ----------
