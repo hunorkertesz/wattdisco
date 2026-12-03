@@ -481,9 +481,6 @@ body.clean { background: var(--clean-bg); }
   border-bottom: 1px solid var(--line);
 }
 .clean .strip { background: var(--clean-strip); }
-/* The strip lines up with the page's centred column (--page-max), as the content under it does; the ride screens
-   (workout and big numbers: .clean, the sensor comparison: data-wide) use the whole screen, and so does their strip. */
-body:not(.clean):not([data-wide]) .strip { padding-inline: max(var(--gutter), calc((100% - var(--page-max)) / 2)); }
 
 .strip__tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: clamp(12px, 2.2vw, 28px); overflow-x: auto; scrollbar-width: none; }
 .strip__tabs::-webkit-scrollbar { display: none; }
