@@ -351,16 +351,19 @@ MAX_CLIMB_SEGMENTS = 5000
 MAX_CLIMB_M = 200_000
 
 
-def climb_spec(name: str, segments: list) -> dict:
-    """A climb as the library keeps it: segments of [metres, gradient %] and one estimated "climb" phase."""
-    return {"name": name, "category": "climb", "mode": "climb", "climb": {"segments": segments},
+def climb_spec(name: str, segments: list, road: dict | None = None) -> dict:
+    """A climb as the library keeps it: segments of [metres, gradient %] and one estimated "climb" phase.
+    A built-in famous climb also has its road (bends, hairpins, places, where it starts, credits) for the road
+    view; the rider's own climbs never do (a GPX import keeps no shape of the road)."""
+    return {"name": name, "category": "climb", "mode": "climb", "climb": {"segments": segments, **(road or {})},
             "phases": [{"kind": "climb", "seconds": 0, "pct": climb.PACE, "pct_end": None, "cadence": None}]}
 
 
 # Climbs: a road whose gradient sets the trainer's resistance (core/climb.py). One "climb" phase whose
 # length is only an estimate at 75 % FTP; the ride ends at the top. Built in, so read-only.
-for _id, (_name, _segments) in climb.BUILTIN_CLIMBS.items():
-    BUILTIN[_id] = climb_spec(_name, _segments)
+for _id, _data in climb.BUILTIN_CLIMBS.items():
+    BUILTIN[_id] = climb_spec(_data["name"], _data["segments"], {
+        "road": _data["road"], "from": _data["from"], "region": _data["region"], "credits": _data["credits"]})
 
 
 # "Just ride": no workout, no target, no end (core/workout.OpenRidePlayer). Its one long phase at an easy

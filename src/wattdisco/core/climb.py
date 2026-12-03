@@ -9,11 +9,13 @@ cadence and gears, as on a real road; nothing holds watts like ERG.
 Pure logic: time comes in as `now`, distance from the road, so tests never wait.
 """
 
+import json
 import math
 from bisect import bisect_left
 from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from wattdisco.core.speed import BIKE_KG, Road, steady_speed
 from wattdisco.core.workout import Position, WorkoutPlayer
@@ -147,9 +149,13 @@ def seconds_to_top(profile: Profile, distance: float, watts: float, rider_kg: fl
 
 
 def describe(climb: dict) -> str:
-    """e.g. '6.0 KM · 7.0 % AVERAGE · 421 M UP'."""
+    """e.g. '13.9 KM · 8.0 % AVERAGE · 1112 M UP', a famous climb with where it starts and its hairpins first."""
     profile = Profile.from_segments(climb["segments"])
-    return f"{profile.length / 1000:.1f} KM · {profile.avg_grade:.1f} % AVERAGE · {round(profile.total_ascent)} M UP"
+    text = f"{profile.length / 1000:.1f} KM · {profile.avg_grade:.1f} % AVERAGE · {round(profile.total_ascent)} M UP"
+    if climb.get("from"):
+        text = f"FROM {climb['from'].upper()} · {climb['region'].upper()} · {text}"
+    pins = sum(1 for m in (climb.get("road") or {}).get("marks", ()) if m.get("kind") == "hairpin")
+    return f"{text} · {pins} HAIRPINS" if pins else text
 
 
 class ClimbPlayer(WorkoutPlayer):
@@ -308,20 +314,19 @@ class ClimbPlayer(WorkoutPlayer):
         }
 
 
-# ---------- built-in climbs (made up, so no route data or licences are involved) ----------
-def _even(km: float, grades: list[float]) -> list[list[float]]:
-    """Segments of equal length covering `km`."""
-    m = km * 1000 / len(grades)
-    return [[m, g] for g in grades]
+# ---------- built-in climbs: famous roads from open data (tools/make_climbs.py) ----------
+# Each file holds the road's 100 m segments, its bends every 10 m and the hairpins and places along it, by
+# distance only (no coordinates), with the credits for OpenStreetMap (ODbL) and Copernicus DEM. Shortest first.
+CLIMBS_DIR = Path(__file__).parent / "climbs"
 
 
-BUILTIN_CLIMBS = {
-    "climb-steady-6k": ("Steady climb · 6 km at 7 %",
-                        _even(6, [6.5, 7, 7.5, 7, 6.5, 7.5, 7, 7, 6.5, 7.5, 7, 7])),
-    "climb-alpine-9k": ("Alpine-style climb · 9 km, 5–10 %",
-                        _even(9, [5, 6, 7, 8, 9, 8, 6, 4, 3, 5, 8, 9, 10, 9, 8, 7, 6, 5])),
-    "climb-short-steep-2k": ("Short and steep · 2 km at 10 %",
-                             _even(2, [8, 10, 11, 12, 10, 9, 11, 9])),
-    "climb-rolling-8k": ("Rolling hills · 8 km",
-                         _even(8, [3, 5, 2, -3, -4, 1, 4, 6, 4, -2, -5, 0, 3, 5, 6, 2])),
-}
+def _load_builtin() -> dict[str, dict]:
+    climbs = []
+    for path in sorted(CLIMBS_DIR.glob("climb-*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        length = sum(m for m, _ in data["segments"])
+        climbs.append((length, data["id"], data))
+    return {cid: data for _, cid, data in sorted(climbs)}
+
+
+BUILTIN_CLIMBS = _load_builtin()
