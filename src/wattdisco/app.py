@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 from wattdisco.awake import KeepAwake
-from wattdisco.config import DATA_DIR, ENV_FILE, LEGACY_DATA_DIR, KnownDevices, adopt_legacy_data, load_settings
+from wattdisco.config import DATA_DIR, ENV_FILE, LEGACY_DATA_DIR, PICTURES_DIR, KnownDevices, adopt_legacy_data, load_settings
 from wattdisco.core.clock import Clock
 from wattdisco.core.workouts import default_workout
 from wattdisco.export.strava import Strava, load_keys
@@ -108,9 +108,11 @@ class Files:
     and writes it where the rider chose. Exposed to the page as window.pywebview.api.
     """
 
-    def __init__(self, base_url: str, ask_path, fetch=None, data_dir: Path = DATA_DIR, opener=None) -> None:
+    def __init__(self, base_url: str, ask_path, fetch=None, data_dir: Path = DATA_DIR, opener=None,
+                 pictures_dir: Path = PICTURES_DIR) -> None:
         # Private names: pywebview exposes every public attribute to the page.
         self._data_dir = data_dir
+        self._pictures_dir = pictures_dir
         self._open = opener or _show_folder
         self._base_url = base_url
         self._ask_path = ask_path  # (suggested filename) -> chosen path or None
@@ -170,6 +172,16 @@ class Files:
         return {"ok": True, "path": str(self._data_dir)}
 
 
+    def open_pictures_folder(self) -> dict:
+        """Show the folder the pictures are saved in (they are saved there without asking)."""
+        try:
+            self._pictures_dir.mkdir(parents=True, exist_ok=True)
+            self._open(self._pictures_dir)
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True, "path": str(self._pictures_dir)}
+
+
 def _show_folder(path: Path) -> None:
     if sys.platform == "darwin":
         subprocess.Popen(["open", str(path)])
@@ -212,7 +224,7 @@ def run_window(sim: bool = False, speed: float = 1.0, scan_seconds: float = 10.0
     print(f"Watt Disco running at http://127.0.0.1:{port}  ({'simulated sensors' if sim else 'Bluetooth'})")
     geometry = load_geometry()
     window = None
-    files = Files(f"http://127.0.0.1:{port}", lambda name: ask_save_path(window, name))
+    files = Files(f"http://127.0.0.1:{port}", lambda name: ask_save_path(window, name), pictures_dir=ride.pictures_dir)
     window = webview.create_window(
         "Watt Disco", f"http://127.0.0.1:{port}/", width=geometry["width"], height=geometry["height"],
         x=geometry["x"], y=geometry["y"], min_size=MIN_SIZE, background_color="#070B0A", fullscreen=fullscreen,

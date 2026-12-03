@@ -841,16 +841,28 @@ export async function savePicture(node, filename = "wattdisco-picture.png", { si
         transform: "none", width: `${width}px`, height: `${height}px`, maxHeight: "none", overflow: "visible" } });
     if (!shot) throw new Error("nothing to draw");
     const blob = size === "strava" ? await forStrava(shot, bg) : await withMark(shot, bg);
-    const url = URL.createObjectURL(blob);
-    const a = el("a", { href: url, download: filename, class: "visually-hidden" });
-    document.body.append(a);
-    a.click(); // the app window catches this (Save dialog); a browser downloads it
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    if (!window.pywebview?.api?.save_image) toast(`Picture saved · ${filename}`);
+    await storePicture(blob, filename);
   } catch (e) {
     toast(`Could not make the picture · ${e.message ?? e}`, { warn: true });
   }
+}
+
+/** Save a picture into the pictures folder (the app saves it: no Save dialog, nothing pops up during a ride), then
+ *  say where in a short toast, with Show to open the folder. */
+export async function storePicture(blob, filename) {
+  const r = await fetch("/api/pictures", { method: "POST", headers: { "Content-Type": "image/png", "X-Filename": filename }, body: blob });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(`Picture not saved · ${body.detail ?? r.status}`, { warn: true }); return null; }
+  const where = body.folder.split(/[\\/]/).filter(Boolean).slice(-2).join("/"); // e.g. Pictures/Watt Disco
+  toast(`Picture saved · ${where}/${body.name}`, { action: { label: "Show", onClick: showPicturesFolder }, ms: 6000 });
+  return body.path;
+}
+
+export async function showPicturesFolder() {
+  const api = window.pywebview?.api;
+  if (api?.open_pictures_folder) { await api.open_pictures_folder(); return; }
+  const { path } = await (await fetch("/api/pictures/folder")).json(); // a browser can't open a folder: say where
+  toast(`Your pictures are in ${path}`, { ms: 8000 });
 }
 
 // ---------- keyboard shortcuts: "?" shows this screen's keys ----------

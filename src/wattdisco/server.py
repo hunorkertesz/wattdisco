@@ -8,6 +8,7 @@ import contextlib
 import json
 import logging
 import math
+import re
 from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, replace
@@ -27,6 +28,7 @@ from wattdisco.config import (
     FTP_RANGE,
     HR_METHODS,
     KnownDevices,
+    PICTURES_DIR,
     Settings,
     load_settings,
     hr_zone_of,
@@ -67,6 +69,8 @@ from wattdisco.models import Device, Phase, TrainerCommand, TrainerStatus, Worko
 
 log = logging.getLogger(__name__)
 
+PICTURE_NAME = re.compile(r"^wattdisco-[A-Za-z0-9-]{1,80}\.png$")  # what the pages name their pictures
+MAX_PICTURE = 20_000_000  # bytes
 PUSH_INTERVAL = 0.25  # 4 Hz, in real seconds
 PLAY_INTERVAL = 0.25  # workout player tick, in ride seconds
 SEND_TIMEOUT = 1.0
@@ -211,8 +215,11 @@ class Ride:
         known: KnownDevices | None = None,
         awake: KeepAwake | None = None,
         real_source: Callable[[], SensorSource] | None = None,
+        pictures_dir: Path | None = None,
     ) -> None:
         self.source = source
+        # where pictures are saved without asking: the Pictures folder, or inside a data folder of its own (tests)
+        self.pictures_dir = pictures_dir or (PICTURES_DIR if data_dir == DATA_DIR else data_dir / "pictures")
         # Demo mode: simulated sensors from the Connect screen, for trying the app (and App Review) without a trainer.
         # `real_source` makes the Bluetooth source again when demo mode ends; None when the app started with --sim.
         self._real_source = real_source
@@ -1382,6 +1389,40 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
         return {"version": __version__, "app": "desktop"}
 
     # ---------- backup and restore (core/backup.py) ----------
+
+    # ---------- pictures: saved into one folder, never a Save dialog (nothing pops up during a ride) ----------
+
+    @app.post("/api/pictures")
+    async def save_picture(request: Request):
+        """A PNG the page made (body), named in X-Filename (wattdisco-….png), saved into the pictures folder."""
+        name = request.headers.get("x-filename", "")
+        if not PICTURE_NAME.match(name):
+            raise HTTPException(status_code=400, detail="not a Watt Disco picture name")
+        data = await request.body()
+        if len(data) > MAX_PICTURE or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise HTTPException(status_code=400, detail="not a picture")
+
+        def write() -> Path:
+            folder = ride.pictures_dir
+            folder.mkdir(parents=True, exist_ok=True)
+            path, n = folder / name, 2
+            while path.exists():  # never over an earlier picture
+                path = folder / f"{name[:-4]}-{n}.png"
+                n += 1
+            tmp = path.with_suffix(".png.part")
+            tmp.write_bytes(data)
+            tmp.replace(path)
+            return path
+
+        try:
+            path = await asyncio.to_thread(write)
+        except OSError as e:
+            raise HTTPException(status_code=500, detail=f"could not save: {e.strerror or e}") from e
+        return {"path": str(path), "name": path.name, "folder": str(ride.pictures_dir)}
+
+    @app.get("/api/pictures/folder")
+    async def pictures_folder():
+        return {"path": str(ride.pictures_dir)}
 
     @app.get("/api/data-folder")
     async def data_folder():

@@ -1213,3 +1213,19 @@ def test_screens_hear_that_a_ride_is_finishing(tmp_path):
 def test_progress_says_how_many_real_rides(client):
     """No real ride yet: Progress explains what will show there (simulated rides never count)."""
     assert client.get("/api/progress").json()["rides"] == 0
+
+
+def test_pictures_are_saved_into_one_folder_without_asking(tmp_path):
+    """A picture from the ride screen or the summary goes straight into the pictures folder (no Save dialog)."""
+    workout = default_workout()
+    ride = Ride(SimSource(workout), workout, Clock(speed=40), data_dir=tmp_path, autostart=False)
+    assert ride.pictures_dir == tmp_path / "pictures"  # a test's own data folder keeps them inside
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    with TestClient(create_app(ride)) as c:
+        first = c.post("/api/pictures", content=png, headers={"X-Filename": "wattdisco-20261203-172222-ride.png"})
+        again = c.post("/api/pictures", content=png, headers={"X-Filename": "wattdisco-20261203-172222-ride.png"})
+        assert first.status_code == 200 and again.json()["name"] == "wattdisco-20261203-172222-ride-2.png"  # never over
+        assert (tmp_path / "pictures" / "wattdisco-20261203-172222-ride.png").read_bytes() == png
+        assert c.post("/api/pictures", content=png, headers={"X-Filename": "../evil.png"}).status_code == 400
+        assert c.post("/api/pictures", content=b"#!/bin/sh", headers={"X-Filename": "wattdisco-x.png"}).status_code == 400
+        assert c.get("/api/pictures/folder").json()["path"] == str(tmp_path / "pictures")

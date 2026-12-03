@@ -21,6 +21,9 @@ CHECKOUT_DIR = PACKAGE_DIR.parents[1]  # the repository, when running from a sou
 # macOS ~/Library/Application Support/Watt Disco, Windows %LOCALAPPDATA%\Watt Disco,
 # Linux ~/.local/share/Watt Disco. WATTDISCO_DATA overrides it.
 DATA_DIR = Path(os.environ.get("WATTDISCO_DATA") or user_data_dir(APP_NAME, appauthor=False))
+# Pictures the rider takes (the ride screen, the summary, enlarged panels): saved here without asking, so nothing
+# pops up during a ride. The Pictures folder on macOS and Windows; WATTDISCO_PICTURES overrides it.
+PICTURES_DIR = Path(os.environ.get("WATTDISCO_PICTURES") or Path.home() / "Pictures" / APP_NAME)
 # Before the app was installable, a source checkout kept everything in data/ next to the code.
 # None when installed (no checkout around the package).
 LEGACY_DATA_DIR = CHECKOUT_DIR / "data" if (CHECKOUT_DIR / "pyproject.toml").is_file() else None
