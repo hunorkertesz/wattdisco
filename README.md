@@ -115,7 +115,12 @@ records every sensor you connect, compares them while you ride, and tells you in
 | | |
 |---|---|
 | <img src="docs/images/compare.jpg" alt="A ride against the last time the same workout was ridden, as a dashboard: the biggest changes in words, a chart of every number's change in percent, and a card per number with both rides as bars"><br>**Compare** a ride with the last time you rode the same workout: what changed most, at a glance | <img src="docs/images/progress.jpg" alt="Progress: fitness, fatigue and form, the power curve, FTP history and the difference between two power sources across rides"><br>**Progress:** fitness, power curve, FTP and power sources over time; every chart zooms |
-| <img src="docs/images/plan.jpg" alt="A six-week FTP Builder training plan with the next session lined up"><br>**Training plans** that fit your days and hours | <img src="docs/images/ready.jpg" alt="The ready screen: this week, form and last ride, the Workouts / Climbs / Just ride switch, filters and search, the chosen workout, and the ride options summed up in one line"><br>**Ready to ride:** find a workout, see your options in one line, start on your first pedal stroke |
+| <img src="docs/images/plan.jpg" alt="A six-week FTP Builder training plan with the next session lined up"><br>**Training plans** that fit your days and hours | <img src="docs/images/ready.jpg" alt="The ready screen: this week, form and last ride, Workouts, Climbs and Just ride, filters and search, the chosen workout with its chart, a live check of each sensor, and the ride options"><br>**Ready to ride:** find a workout, check your sensors, start on your first pedal stroke |
+
+<p align="center">
+  <img src="docs/images/climb.jpg" alt="Riding Alpe d'Huez: the power number with the road just ahead under it, bending towards the next hairpins, the climb's profile coloured by gradient with the rider 2.9 km up, and the gradient, heart rate and cadence">
+</p>
+<p align="center"><sub>Alpe d'Huez, 2.9 km up: the road just ahead under the power number, the whole climb below</sub></p>
 
 ## Features
 
@@ -175,6 +180,9 @@ records every sensor you connect, compares them while you ride, and tells you in
   notes; filter by type or search. A deleted ride can be brought back.
 - **Exports:** `.fit` (with an estimated speed and distance, so Strava draws the ride) and a per-second CSV with every sensor
   in its own columns.
+- **Pictures for Strava.** The summary, a share card, any panel or the ride screen (P) as a picture made for a Strava
+  activity, so the name and numbers stay in view however Strava crops it. Saved straight into Pictures/Watt Disco.
+- **Compare any two rides** from History, and see what each sensor reads before you start.
 
 ## Install
 
@@ -187,6 +195,8 @@ Every version is on the [Releases](../../releases) page:
 
 Watt Disco opens in its own window, asks for your FTP, weight and max heart rate (or lines up a ramp test), finds
 your sensors and reconnects the ones you used last time. Metric or imperial units.
+No trainer at hand? **Try with simulated sensors** on the Connect screen rides the whole app with a simulated rider;
+those rides stay out of your history.
 
 > **Hardware.** Any smart trainer with Bluetooth FTMS (for ERG), Bluetooth power meters and heart rate straps.
 > A KICKR accepts only a few Bluetooth connections at once: connect the power meter and the strap first.
