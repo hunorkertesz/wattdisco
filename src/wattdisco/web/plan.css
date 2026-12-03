@@ -45,7 +45,7 @@
 }
 .loadbars span.is-light { background: rgba(61, 217, 255, .22); box-shadow: none; }
 .loadbars__axis { display: flex; gap: 6px; }
-.loadbars__axis span { flex: 1; text-align: center; font-size: 10px; }
+.loadbars__axis span { flex: 1; text-align: center; font-size: 11px; }
 
 .how { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 24px; }
 .how li { font-size: 13px; color: var(--muted); line-height: 1.4; }
@@ -115,7 +115,7 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
   border-radius: 10px;
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: .12em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -171,7 +171,7 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
 .choice__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .level {
   flex: none; padding: 2px 9px; border: 1px solid var(--lvl); border-radius: 10px; color: var(--lvl);
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; vertical-align: middle;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; vertical-align: middle;
   text-shadow: 0 0 6px color-mix(in srgb, var(--lvl) 60%, transparent); box-shadow: 0 0 6px color-mix(in srgb, var(--lvl) 40%, transparent);
 }
 .neon-title .level { font-size: 12px; position: relative; top: -6px; }

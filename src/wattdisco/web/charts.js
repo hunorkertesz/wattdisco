@@ -48,8 +48,8 @@ function fit(canvas) {
   return { ctx, w, h };
 }
 
-function font(ctx, size, spacing = 0) {
-  ctx.font = `${size}px "Martian Mono", ui-monospace, monospace`;
+function font(ctx, size, spacing = 0) { // never under 11 px, as the page text
+  ctx.font = `${Math.max(11, size)}px "Martian Mono", ui-monospace, monospace`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = `${spacing}px`;
 }
 
@@ -247,6 +247,9 @@ export function drawWorkoutChart(canvas, { workout, history, t, span, ftp }) {
 }
 
 const RING_MS = 900; // how long one heartbeat ring takes to grow and fade
+// The system asks for less motion: no heartbeat rings or pulsing number, a still cadence line, a still climb dot.
+// The numbers themselves stay live.
+const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
 function randomNormal() {
   return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
@@ -290,7 +293,7 @@ export class Trace {
     this.lastFrame = now;
     const visibleMs = ((this.canvas.clientWidth || 300) / this.speed) * 1000 + 1000;
     if (this.kind === "pulse") {
-      if (!this.rate) {
+      if (!this.rate || calm.matches) {
         this.nextBeat = null;
       } else {
         if (this.nextBeat === null) this.nextBeat = now + 150;
@@ -303,7 +306,7 @@ export class Trace {
       }
       this.beats = this.beats.filter((b) => now - b < RING_MS);
     } else if (this.kind === "wave") {
-      if (this.rate) this.phase += (dt / 60000) * this.rate;
+      if (this.rate && !calm.matches) this.phase += (dt / 60000) * this.rate;
       this.phaseLog.push([now, this.phase]);
       while (this.phaseLog.length > 2 && now - this.phaseLog[1][0] > visibleMs) this.phaseLog.shift();
     }
@@ -832,7 +835,7 @@ export function drawProgressStrip(canvas, workout, ftp, elapsed) {
 // A climb: height over distance, each stretch filled in its gradient's colour, the rider as a dot.
 // `profile` is [[metres, height, gradient %], ...]; `distance` the rider's position (null before the start).
 // `window` (metres) shows that much of the road around the rider, mostly ahead; null shows the whole climb.
-export function drawClimbProfile(canvas, profile, { distance = null, imperial = false, window = null, ghost = null } = {}) {
+export function drawClimbProfile(canvas, profile, { distance = null, imperial = false, window = null, ghost = null, credit = null } = {}) {
   const { ctx, w, h } = fit(canvas);
   if (!profile || profile.length < 2) return;
   const top = 18;
@@ -901,7 +904,18 @@ export function drawClimbProfile(canvas, profile, { distance = null, imperial = 
   }
   ctx.textAlign = "left";
   const feet = (m) => (imperial ? `${Math.round(m * 3.28084)} FT` : `${Math.round(m)} M`);
-  ctx.fillText(span === length ? `+${feet(hi - lo)}` : `+${feet(hi - lo)} IN VIEW`, 4, top - 4);
+  const rangeLabel = span === length ? `+${feet(hi - lo)}` : `+${feet(hi - lo)} IN VIEW`;
+  ctx.fillText(rangeLabel, 4, top - 4);
+  if (credit) { // a famous climb: the open data's credit, small, top right; shorter where the chart is narrow
+    const room = w - 4 - (4 + ctx.measureText(rangeLabel).width + 16);
+    font(ctx, 9, 0);
+    const text = [credit, "© OPENSTREETMAP · COPERNICUS DEM", "© OSM · COPERNICUS"].find((t) => ctx.measureText(t).width <= room)
+      ?? "© OSM · COPERNICUS";
+    ctx.fillStyle = hexToRgba("#A99BC9", 0.7);
+    ctx.textAlign = "right";
+    ctx.fillText(text, w - 4, top - 4);
+    ctx.textAlign = "left";
+  }
 
   // the ghost: your best earlier attempt, a hollow warm-white dot with BEST over it (drawn under you)
   if (ghost != null && ghost >= from && ghost <= to) {
@@ -931,7 +945,7 @@ export function drawClimbProfile(canvas, profile, { distance = null, imperial = 
     ctx.restore();
     // you: a bright dot in the colour of the road under you, with a ring that keeps swelling and fading
     const here = gradeColor(profile[Math.max(1, profile.findIndex((p) => p[0] >= d))]?.[2] ?? 0);
-    const beat = (performance.now() % 1400) / 1400;
+    const beat = calm.matches ? 0.999 : (performance.now() % 1400) / 1400; // a still dot when less motion is asked for
     ctx.save();
     ctx.strokeStyle = hexToRgba(here, 0.8 * (1 - beat));
     ctx.lineWidth = 2;

@@ -98,3 +98,8 @@
   .zone { padding: 3px 12px; }
   .zone__bar { height: 20px; }
 }
+
+/* the other settings, one row above the buttons */
+.prefs { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
+.prefs > .mono { color: var(--muted); }
+.prefs .chip-group { margin-right: 10px; }

@@ -24,11 +24,11 @@
 .wcard h2 { margin: 0; font-size: 17px; letter-spacing: .04em; color: var(--white); }
 .wcard__fav { color: var(--yellow); text-shadow: 0 0 6px var(--yellow); }
 .wcard .tag { align-self: flex-start; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--muted);
-  font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+  font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 .wcard .strip-zones { height: 30px; }
 .wcard__facts { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
 .wcard__facts b { color: var(--white); font-family: var(--font); font-size: 15px; }
-.wcard__text { margin: 0; font-size: 10.5px; line-height: 1.45; color: var(--muted); letter-spacing: .04em; flex: 1; }
+.wcard__text { margin: 0; font-size: 11px; line-height: 1.45; color: var(--muted); letter-spacing: .04em; flex: 1; }
 .wcard__buttons { display: flex; gap: 8px; }
 .lib__empty { margin: auto; text-transform: none; }
 

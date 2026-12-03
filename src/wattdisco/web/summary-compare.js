@@ -130,7 +130,7 @@ function line(ctx, pts, color, width = 1.6, dash = null, glow = 0) {
   ctx.stroke();
   ctx.restore();
 }
-function font(ctx, size = 10) { ctx.font = `${size}px "Martian Mono", ui-monospace, monospace`; }
+function font(ctx, size = 11) { ctx.font = `${Math.max(11, size)}px "Martian Mono", ui-monospace, monospace`; } // never under 11 px
 
 export function drawSparkline(canvas, values, color = C.cyan) {
   const { ctx, w, h } = fit(canvas);

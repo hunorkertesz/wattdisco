@@ -14,7 +14,9 @@
   }
   .left, .right { display: flex; flex-direction: column; gap: clamp(8px, 1.8vh, 18px); min-width: 0; min-height: 0; }
   .right__scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 14px); scrollbar-width: thin; }
-  .ride-kind .chip { height: 38px; padding: 0 22px; font-size: 13px; letter-spacing: .12em; }
+  .ride-kind { display: flex; gap: 10px; flex-wrap: wrap; }
+  .kind-btn[aria-pressed="true"] { background: var(--cyan); color: var(--bg); font-weight: 700; text-shadow: none;
+    box-shadow: 0 0 12px var(--cyan); }
   .pick-workout { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .pick-workout.is-open-ride { display: none; } /* just riding: nothing to pick */
   .pick-workout .chip-group[hidden], .pick-workout .nsel[hidden] { display: none; }
@@ -26,6 +28,14 @@
   .options-sum__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .options-sum__text { margin: 0; color: var(--white); font-size: 14px; line-height: 1.5; }
   .options-sum__text b { color: var(--cyan-soft); font-weight: 600; }
+  .options-sum__btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  /* options open: they show every choice, so the sentence summing them up gives way (it comes back when folded) */
+  .options-sum.is-open .options-sum__text { display: none; }
+  .options-sum:not(.is-open) #more-toggle { display: none; }
+  .more-options { display: flex; flex-direction: column; gap: inherit; }
+  #more-toggle[aria-expanded="true"] { background: var(--cyan); color: var(--bg); }
+  /* on a window under 900 px high the auto-pause sentence gives way (it stays as the row's tooltip) */
+  @media (max-height: 900px) and (min-width: 601px) { #autopause-hint, #climb-intro { display: none; } }
   .kind-hint { margin: -4px 0 0; }
   .ftp-stat__v { display: flex; align-items: baseline; gap: 8px; }
   .ftp-stat__kg { color: var(--muted); font-size: 14px; }
@@ -48,7 +58,6 @@
   .search.is-empty { border-color: var(--warn); }
   .browse { font-size: 11px; color: var(--cyan-soft); text-decoration: none; }
   .browse:hover { text-shadow: 0 0 6px var(--cyan); }
-  .segmented.ride-kind { width: fit-content; align-self: flex-start; }
   .pick-workout .chip-group .chip[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); box-shadow: 0 0 6px var(--teal), inset 0 0 6px rgba(54, 227, 196, .3); text-shadow: 0 0 6px var(--teal); }
   .type-pick .nsel__button { border-color: var(--yellow); color: var(--yellow-soft); box-shadow: 0 0 8px var(--yellow), inset 0 0 8px rgba(255, 201, 60, .3); text-shadow: 0 0 6px var(--yellow); }
   .climb-row[hidden] { display: none; }
@@ -72,9 +81,9 @@
   .home__item { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 14px; border-radius: 12px;
     border: 1px solid var(--line); background: var(--card); color: var(--white); text-decoration: none; }
   .home__item:hover { border-color: var(--cyan); }
-  .home__item .mono { font-size: 10px; }
+  .home__item .mono { font-size: 11px; }
   .home__item b { font-size: clamp(15px, 2.2vh, 19px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .home__item small { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home__item small { font-family: var(--font-mono); font-size: 11px; line-height: 1.35; color: var(--muted); } /* wraps, never cut */
   #home-form b { color: var(--form-color, var(--white)); }
   @media (max-height: 700px) and (min-width: 601px) { .home { display: none; } }
   .resume-card { border-color: var(--yellow); box-shadow: 0 0 12px rgba(255, 201, 60, .4); }
@@ -111,6 +120,7 @@
   }
   .notice { padding: 12px 16px; border: 1.5px solid var(--yellow); border-radius: 12px; color: var(--yellow-soft); box-shadow: 0 0 8px rgba(255, 201, 60, .4); }
   .notice a { color: var(--cyan-soft); }
+  .notice--demo { border-color: var(--teal); color: var(--white); box-shadow: 0 0 8px rgba(54, 227, 196, .4); }
   [hidden] { display: none !important; }
   @media (max-width: 600px) {
     .page { height: auto; min-height: 100dvh; }
@@ -192,13 +202,21 @@
         </div>
       </div>
       <div class="notice" id="running" hidden>A ride is running · <a href="/workout.html">back to the ride</a></div>
+      <!-- demo mode switched on from Connect: what to do, and that it leaves no trace -->
+      <div class="notice notice--demo" id="demo-note" hidden>Demo · simulated sensors: pick a workout or a climb and press
+        Start; the simulated rider pedals for you. End ride any time to see the summary. Demo rides stay out of your
+        history and progress · <a href="/connect.html">use my own devices</a></div>
       <div class="notice" id="no-sensors" hidden>No sensors connected · <a href="/connect.html">connect devices</a></div>
       <div class="notice" id="low-battery" hidden></div>
 
       <div class="panel options-sum" id="options-sum">
         <div class="options-sum__head">
           <span class="mono panel__title">This ride</span>
-          <button class="btn btn--sm" type="button" id="options-toggle" aria-controls="options" aria-expanded="true">Hide options</button>
+          <span class="options-sum__btns">
+            <button class="btn btn--sm" type="button" id="more-toggle" aria-controls="more-options" aria-expanded="false"
+              title="Power source, power smoothing and the size of the ride numbers">More options</button>
+            <button class="btn btn--sm" type="button" id="options-toggle" aria-controls="options" aria-expanded="true">Hide options</button>
+          </span>
         </div>
         <p class="options-sum__text" id="options-text"></p>
       </div>
@@ -218,8 +236,9 @@
           </button>
         </div>
         <!-- a climb: the road's gradient sets the trainer's resistance; the rider picks how much of it -->
-        <div class="climb-row" id="climb-row" hidden>
-          <p class="hint">The trainer gets harder as the road gets steeper. You choose your power, cadence and gears,
+        <div class="climb-row" id="climb-row" hidden
+          title="The trainer gets harder as the road gets steeper. You choose your power, cadence and gears, as on a real climb. Downhills feel lighter. The ride ends at the top.">
+          <p class="hint" id="climb-intro">The trainer gets harder as the road gets steeper. You choose your power, cadence and gears,
             as on a real climb. Downhills feel lighter. The ride ends at the top.</p>
           <div class="ease"><span class="mono" id="difficulty-label">Difficulty</span><div id="difficulty"></div></div>
           <p class="hint">100 % feels like the real road. Lower makes the steep parts easier on your legs and your gears.
@@ -250,11 +269,13 @@
       <div class="panel">
         <span class="mono panel__title">Start and stops</span>
         <div class="ease"><span class="mono" id="begin-label">Start</span><div id="begin"></div></div>
-        <div class="ease"><span class="mono" id="autopause-label">Auto-pause</span><div id="autopause"></div></div>
+        <div class="ease" title="Stop pedalling for 5 s and the ride pauses; pedal again and it goes on. FTP tests never pause on their own."><span class="mono" id="autopause-label">Auto-pause</span><div id="autopause"></div></div>
         <p class="hint" id="autopause-hint">Stop pedalling for 5 s and the ride pauses; pedal again and it goes on. FTP tests never pause on their own.</p>
         <div class="ease" title="Beeps before each phase ends, and the count-in. M or the speaker at the top does the same."><span class="mono" id="sound-label">Sound</span><div id="sound"></div></div>
       </div>
 
+      <!-- used less often: behind "More options" (remembered per browser), so the options fit without scrolling -->
+      <div class="more-options" id="more-options" hidden>
       <div class="panel">
         <span class="mono panel__title">Power source</span>
         <div id="power"></div>
@@ -272,6 +293,7 @@
         <p class="hint">Larger when the screen is a metre or two away; the chart gets a little smaller.</p>
       </div>
       </div>
+      </div>
 
       <span class="mono" id="status" role="status" style="color: var(--pink)"></span>
       </div>
@@ -287,6 +309,7 @@
 <script type="module">
 import { LENGTHS, LOW_BATTERY, chipGroup, el, fmtClock, neonSelect, renderDeviceChips, renderStrip, setZoneTops, workoutOptions } from "/components.js";
 import { drawClimbProfile, drawWorkoutPreview } from "/charts.js";
+import { CLIMB_CREDIT } from "/road.js";
 import { KG_PER_LB, distance as inDistance, distanceUnit, imperial, setUnits, weight as inWeight, weightUnit } from "/units.js";
 import { connectLive } from "/live.js";
 import { addSoundButton, cue, setSound, soundOn, syncSound, unlockSound } from "/sound.js";
@@ -351,10 +374,12 @@ if (type !== "all" && !types.some((c) => c.id === type)) type = "all";
 const options = () => workoutOptions(ofKind(kind), library.categories,
   { favourites, length: kind === "climb" ? "all" : length, type: kind === "workout" ? type : "all", keep: selected?.id,
     suggested: kind === "workout" ? planNext?.workout_id : null, search: kind === "workout" ? search : "" });
-const kindGroup = chipGroup([{ value: "workout", label: "WORKOUTS" }, { value: "climb", label: "CLIMBS" }, { value: "ride", label: "JUST RIDE" }],
+// three separate buttons in the usual style; the chosen one filled, so it stands out
+const kindGroup = chipGroup([{ value: "workout", label: "Workouts" }, { value: "climb", label: "Climbs" }, { value: "ride", label: "Just ride" }],
   { value: kind, label: "Workouts, climbs or just ride", onChange: (k) => switchKind(k) });
+for (const b of kindGroup.children) b.className = "btn btn--sm kind-btn";
 $("ride-kind").replaceWith(kindGroup);
-kindGroup.classList.add("ride-kind", "segmented");
+kindGroup.classList.add("ride-kind");
 const KIND_HINT = {
   workout: "Structured intervals with a target in watts.",
   climb: "The road's gradient sets the trainer's resistance; you choose your power.",
@@ -386,6 +411,12 @@ const picker = neonSelect({
   options: options(),
   value: selected.id,
   onChange: (id) => choose(id),
+  // pointing at a workout in the list shows it in the chart (and its description) until the list closes
+  onPreview: (id) => {
+    const w = id && ofKind(kind).find((x) => x.id === id);
+    drawPreviewOf(w || selected);
+    $("desc").textContent = (w || selected).text;
+  },
 });
 $("workout").replaceWith(picker);
 const lengthGroup = chipGroup(LENGTHS.map(({ value, label }) => ({ value, label })), {
@@ -524,10 +555,16 @@ function drawOpenRide(canvas) {
   ctx.font = "500 12px 'Martian Mono', monospace";
   ctx.fillText("NO TARGET · YOUR GEARS · YOUR PACE", w / 2, y - 18);
 }
-const drawPreview = () => (selected.open ? drawOpenRide($("preview")) : selected.climb
-  ? drawClimbProfile($("preview"), selected.profile, { imperial: imperial() })
-  : drawWorkoutPreview($("preview"), inWatts(selected), selected.ftp));
+const drawPreviewOf = (w) => (w.open ? drawOpenRide($("preview")) : w.climb
+  ? drawClimb($("preview"), w)
+  : drawWorkoutPreview($("preview"), inWatts(w), w.ftp ?? selected.ftp));
+const drawPreview = () => drawPreviewOf(selected);
+function drawClimb(canvas, climb) { // a famous climb carries its open data's credit
+  drawClimbProfile(canvas, climb.profile, { imperial: imperial(), credit: climb.climb?.credits ? CLIMB_CREDIT : null });
+}
 
+let ghostFor = null; // the climb the ghost was looked up for
+let ghostReady = false; // the ghost's settings below are set up (the first renderWorkout runs before them)
 function renderWorkout() {
   const climb = !!selected.climb;
   const open = !!selected.open; // just riding: no workout, no target
@@ -550,7 +587,7 @@ function renderWorkout() {
   resetDelete();
   $("modes").hidden = climb || open;
   $("climb-row").hidden = !climb;
-  if (climb && ghostFor !== selected.id) { ghostFor = selected.id; loadGhost(selected); }
+  if (climb && ghostReady && ghostFor !== selected.id) { ghostFor = selected.id; loadGhost(selected); }
   $("ease-row").hidden = climb || open;
   if (climb || open) $("ease-help").hidden = true;
   $("mode-label").textContent = climb ? "Climb" : open ? "Just ride" : "Target mode";
@@ -599,7 +636,6 @@ const ghostGroup = chipGroup([{ value: "1", label: "ON" }, { value: "0", label: 
 ghostGroup.setAttribute("aria-labelledby", "ghost-label");
 $("ghost").replaceWith(ghostGroup);
 let ghostBest = null; // the fastest time up the selected climb, or null
-let ghostFor = null; // the climb it was looked up for
 async function loadGhost(climb) {
   ghostBest = null;
   if (climb) {
@@ -614,6 +650,8 @@ function showGhostHint() {
     : ghostBest ? `You ride against your best: ${fmtClock(ghostBest.seconds)} on ${when}. It shows as the BEST dot, with how far ahead or behind you are.`
       : "No ghost yet: once you reach the top, your best ride up this climb rides along next time.";
 }
+ghostReady = true;
+if (selected.climb) { ghostFor = selected.id; loadGhost(selected); }
 
 // ERG interval changes: a step (default) or a 3 s ease. Remembered per browser.
 let easeChoice = "step";
@@ -676,6 +714,9 @@ function renderPower(s) {
 
 let smoothingTouched = false;
 smoothing.addEventListener("click", () => { smoothingTouched = true; });
+
+// demo mode from Connect (not an app started with --sim): a short guide on top of the options
+fetch("/api/devices").then((r) => r.json()).then((d) => { $("demo-note").hidden = !(d.demo?.on && d.demo.can_leave); }).catch(() => {});
 
 function render(store) {
   const s = store.state;
@@ -801,11 +842,23 @@ try { folded = localStorage.getItem("wd.optionsFolded") === "1"; } catch {}
 function fold(on) {
   folded = on;
   $("options").hidden = on;
+  $("options-sum").classList.toggle("is-open", !on);
   $("options-toggle").textContent = on ? "Change" : "Hide options";
   $("options-toggle").setAttribute("aria-expanded", String(!on));
   try { localStorage.setItem("wd.optionsFolded", on ? "1" : "0"); } catch {}
 }
 $("options-toggle").onclick = () => fold(!folded);
+// power source, smoothing and numbers size: shown on request, remembered per browser
+let more = false;
+try { more = localStorage.getItem("wd.moreOptions") === "1"; } catch {}
+function showMore(on) {
+  more = on;
+  $("more-options").hidden = !on;
+  $("more-toggle").setAttribute("aria-expanded", String(on));
+  try { localStorage.setItem("wd.moreOptions", on ? "1" : "0"); } catch {}
+}
+$("more-toggle").onclick = () => showMore(!more);
+showMore(more);
 fold(folded);
 let optionsFrame = 0;
 new MutationObserver(() => { cancelAnimationFrame(optionsFrame); optionsFrame = requestAnimationFrame(optionsLine); })

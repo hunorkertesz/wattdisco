@@ -67,7 +67,7 @@
 /* tables */
 .sb-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .sb-table th, .sb-table td { padding: 3px 8px; text-align: right; white-space: nowrap; }
-.sb-table th { font-family: var(--font-mono); font-size: 10.5px; font-weight: 400; letter-spacing: .06em; color: var(--muted); }
+.sb-table th { font-family: var(--font-mono); font-size: 11px; font-weight: 400; letter-spacing: .06em; color: var(--muted); }
 .sb-table td { font-size: clamp(13px, 1.75vh, 15px); color: var(--white); border-top: 1px solid rgba(255, 246, 229, .07); }
 .sb-table th:first-child, .sb-table td:first-child { text-align: left; }
 .sb-table td:first-child { font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; color: var(--muted); }
@@ -97,8 +97,8 @@
 .cols::before { content: ""; position: absolute; left: 0; right: 0; top: calc((100% - 16px) / 2); border-top: 1px dashed #6B5A8C; }
 .col { flex: 1; position: relative; min-width: 6px; }
 .col i { position: absolute; left: 12%; right: 12%; border-radius: 2px; background: var(--c); box-shadow: 0 0 6px var(--c); }
-.col span { position: absolute; bottom: -16px; left: 0; right: 0; text-align: center; font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); }
-.col b { position: absolute; left: -4px; right: -4px; text-align: center; font-size: 10px; font-weight: 500; color: var(--white); white-space: nowrap; }
+.col span { position: absolute; bottom: -16px; left: 0; right: 0; text-align: center; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.col b { position: absolute; left: -4px; right: -4px; text-align: center; font-size: 11px; font-weight: 500; color: var(--white); white-space: nowrap; }
 .drift-flag { flex: none; padding: 6px 10px; border-radius: 8px; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; }
 .drift-flag.is-ok { color: var(--teal); background: rgba(54, 227, 196, .08); }
 .drift-flag.is-warn { color: var(--yellow); background: rgba(255, 201, 60, .08); }
@@ -106,7 +106,7 @@
 /* following the efforts: grouped bars per hard start */
 .rbars { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 .rbar { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: center; }
-.rbar__label { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); line-height: 1.3; }
+.rbar__label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); line-height: 1.3; }
 .rbar__set { display: flex; flex-direction: column; gap: 2px; }
 .rbar__row { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .rbar__row i { display: block; height: 9px; border-radius: 2px; background: var(--c); box-shadow: 0 0 5px var(--c); }

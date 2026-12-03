@@ -10,6 +10,9 @@
 <body>
 <div class="page">
   <header class="strip" id="strip"></header>
+  <!-- while the ride's summary is read or worked out (right after End ride it takes a moment) -->
+  <div class="summary-loading" id="loading" role="status"><span class="neon-title">Ride saved</span>
+    <span class="mono">Working out your results…</span></div>
   <main id="main" hidden>
     <div class="head">
       <div>
@@ -28,7 +31,7 @@
         <button class="btn btn--sm" type="button" id="ftp-dismiss" hidden>Not now</button>
         <button class="btn btn--sm btn--primary" type="button" id="ftp-action"></button>
       </div>
-      <div class="head__right">
+      <div class="head__right no-picture">
         <div class="cmp-pick"><span class="mono">Compare with</span><span id="compare-pick"></span></div>
         <div id="mode"></div>
         <button class="btn btn--sm btn--icon" type="button" id="help" aria-label="What the numbers mean" title="What the numbers mean">?</button>
@@ -47,9 +50,9 @@
       <div class="stat stat--hr" data-metric="max_hr"><span class="mono">Max HR</span><div class="stat__v"><b id="max-hr">--</b><span>bpm</span></div></div>
       <div class="stat stat--cad" data-metric="avg_cadence"><span class="mono">Avg cadence</span><div class="stat__v"><b id="avg-cad">--</b><span>rpm</span></div></div>
       <div class="stat stat--est" id="speed-tile" title="Estimated for a flat road with no wind, from power and your weight">
-        <span class="mono" id="speed-label">Avg speed (est.)</span><div class="stat__v"><b id="avg-speed">--</b><span id="speed-unit">km/h</span></div></div>
+        <span class="mono" id="speed-label">Speed est.</span><div class="stat__v"><b id="avg-speed">--</b><span id="speed-unit">km/h</span></div></div>
       <div class="stat stat--est" data-metric="distance" title="Estimated for a flat road with no wind, from power and your weight">
-        <span class="mono">Distance (est.)</span><div class="stat__v"><b id="distance">--</b><span id="distance-unit">km</span></div></div>
+        <span class="mono">Distance est.</span><div class="stat__v"><b id="distance">--</b><span id="distance-unit">km</span></div></div>
       <div class="stat stat--climb stat--load" data-metric="climbed" style="display: none"><span class="mono">Climbed</span><div class="stat__v"><b id="climb-up">--</b><span id="climb-up-unit">m</span></div></div>
     </div>
     <section data-zoom class="panel panel--ride" data-view="basic">
@@ -260,8 +263,9 @@
       </section>
     </div>
 
-    <div class="actions">
+    <div class="actions no-picture">
       <span class="mono" id="status" role="status"></span>
+      <span id="save-picture"></span>
       <button class="btn btn--danger-line" type="button" id="discard">Discard</button>
       <button class="btn" type="button" id="next-ride" hidden title="Done with this ride: TRAIN goes to the ready screen again">Done · next ride</button>
       <a class="btn" id="save-fit" href="#" download>Save .fit file</a>
@@ -290,7 +294,7 @@
   </div>
 </div>
 <script type="module">
-import { chipGroup, effortColor, el, fmtClock, getZoneTops, gradeColor, helpCard, infoButton, neonSelect, renderStrip, rpeColor, zoneColor, zoneOf, zoomButton } from "/components.js";
+import { chipGroup, effortColor, el, fmtClock, getZoneTops, gradeColor, helpCard, infoButton, neonSelect, renderStrip, rpeColor, savePicture, zoneColor, zoneOf, zoomButton } from "/components.js";
 import { drawSummaryChart, drawTargetDiffChart } from "/charts.js";
 import { distance, distanceUnit, imperial, speed, speedUnit } from "/units.js";
 import { METRIC, METRICS, averageMetrics, comparisonChoices, delta, drawCurves, drawOverlay, drawSparkline, fmtMetric,
@@ -720,7 +724,7 @@ function drawAet(canvas, d) {
   const left = 34, right = w - 8, top = 6, bottom = h - 18;
   const x = (v) => left + ((v - lo) / Math.max(1, hi - lo)) * (right - left);
   const y = (a) => bottom - (Math.min(1.75, Math.max(0, a)) / 1.75) * (bottom - top);
-  ctx.font = '10px "Martian Mono", monospace';
+  ctx.font = '11px "Martian Mono", monospace';
   ctx.fillStyle = "#A99BC9";
   ctx.textAlign = "right"; ctx.textBaseline = "middle";
   for (const a of [0.5, 0.75, 1, 1.5]) {
@@ -1065,12 +1069,14 @@ function renderCompareDash(c) {
       el("span", { class: "cmp__legend" }, el("i", { class: "is-mine" }), "this ride ", el("i", { class: "is-other" }), compareLabel())),
     ranked.length ? el("ol", { class: "cmp-dash__points" }, ...ranked.map(sentence))
       : el("p", { class: "mono cmp-dash__none", text: "Hardly any difference: the two rides are within 1 % on every number." }),
-    changeChart(rows, ftp),
-    ...CMP_GROUPS.map(([name, keys]) => {
-      const cards = keys.map((k) => byKey[k]).filter(Boolean).map(card);
-      return cards.length ? el("div", { class: "cmp-dash__group" }, el("span", { class: "mono cmp-dash__gname", text: name }),
-        el("div", { class: "cmp-dash__cards" }, ...cards)) : null;
-    }));
+    // one screen (for a screenshot): every number's change on the left, the cards by group on the right
+    el("div", { class: "cmp-dash__body" },
+      changeChart(rows, ftp),
+      el("div", { class: "cmp-dash__groups" }, ...CMP_GROUPS.map(([name, keys]) => {
+        const cards = keys.map((k) => byKey[k]).filter(Boolean).map(card);
+        return cards.length ? el("div", { class: "cmp-dash__group" }, el("span", { class: "mono cmp-dash__gname", text: name }),
+          el("div", { class: "cmp-dash__cards" }, ...cards)) : null;
+      }).filter(Boolean))));
 }
 
 // every number's change in %, as bars either side of zero, in the number's own colour (good teal, bad red edge)
@@ -1228,7 +1234,28 @@ function drawCharts(s) {
   if (cmp.mine) { decorateTiles(s); renderCompare(s); }
 }
 
+// The share card: the ride's title, its headline line, the basic tiles and the ride chart on one square, drawn off
+// screen at 1080 × 1080 and saved as a picture.
+async function saveShareCard(s, filename) {
+  const tiles = [...document.querySelectorAll('.stats[data-view="basic"] > .stat')].filter((t) => t.style.display !== "none")
+    .map((t) => t.cloneNode(true));
+  const chart = el("canvas", { class: "share-card__chart" });
+  const card = el("div", { class: "share-card" },
+    el("span", { class: "mono share-card__when", text: $("when").textContent }),
+    el("h1", { class: "neon-title share-card__title", text: $("title").textContent }),
+    $("headline").hidden ? null : el("p", { class: "share-card__line", text: $("headline").textContent }),
+    el("div", { class: "stats share-card__stats" }, ...tiles),
+    el("div", { class: "share-card__frame" }, chart));
+  document.body.append(card);
+  try {
+    await new Promise((r) => requestAnimationFrame(r));
+    drawSummaryChart(chart, s);
+    await savePicture(card, filename, { size: [1080, 1080] });
+  } finally { card.remove(); }
+}
+
 const summary = await load();
+$("loading").hidden = true;
 if (summary) {
   $("main").hidden = false;
   const started = new Date(summary.started);
@@ -1291,6 +1318,19 @@ if (summary) {
     { value: fromHash, label: "Summary view", onChange: setView });
   $("mode").replaceWith(mode);
   setView(fromHash);
+  // a picture to share (the buttons and controls are left out): the view as on screen, fitted to a square post or a
+  // wide 1920 × 1080, or the share card (title, headline numbers and ride chart, made for posting)
+  const pictureMenu = neonSelect({ label: "Save picture", placeholder: "Save picture", compact: true,
+    options: [{ value: "screen", label: "This view, as on screen" }, { value: "square", label: "This view · square 1080 × 1080" },
+      { value: "wide", label: "This view · wide 1920 × 1080" }, { value: "card", label: "Share card · 1080 × 1080" }],
+    onChange: (v) => {
+      const name = `watt-disco-${summary.id}`;
+      if (v === "card") return saveShareCard(summary, `${name}-card.png`);
+      const size = v === "square" ? [1080, 1080] : v === "wide" ? [1920, 1080] : null;
+      savePicture($("main"), `${name}-${location.hash.slice(1) || "basic"}${size ? `-${size.join("x")}` : ""}.png`, { size });
+    } });
+  pictureMenu.classList.add("picture-menu");
+  $("save-picture").replaceWith(pictureMenu);
   new ResizeObserver(() => drawCharts(summary)).observe($("main"));
 
   // Every panel of the three views can fill the whole window (⤢), and "‹ Back" or Escape puts it back.
@@ -1299,7 +1339,7 @@ if (summary) {
     const title = panel.querySelector(".panel__title");
     const label = () => (title ? title.childNodes[0]?.textContent.trim().toLowerCase() : "the ride chart"); // titles change with the ride compared
     panel.classList.add("can-zoom");
-    panel.append(zoomButton(panel, { label, onChange: () => drawCharts(summary) }));
+    panel.append(zoomButton(panel, { label, onChange: () => drawCharts(summary), picture: `watt-disco-${summary.id}` }));
   }
 
   // TRAIN comes back here after a ride until it is discarded, uploaded, or the rider moves on.

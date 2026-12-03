@@ -112,7 +112,7 @@
 </div>
 
 <script type="module">
-import { chipGroup, el, fmtClock, getZoneTops, phaseStrip, renderStrip, setZoneTops, zoneColor } from "/components.js";
+import { chipGroup, el, fmtClock, getZoneTops, loading, phaseStrip, renderStrip, setZoneTops, zoneColor } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "plan" });
@@ -358,7 +358,7 @@ $("end").onclick = (e) => {
 };
 
 try { setZoneTops((await call("GET", "/api/settings")).zone_tops); } catch { /* default zones */ }
-render(await call("GET", `/api/plans${query()}`));
+render(await loading(call("GET", `/api/plans${query()}`)));
 </script>
 </body>
 </html>

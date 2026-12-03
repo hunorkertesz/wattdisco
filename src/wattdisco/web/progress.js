@@ -1,5 +1,5 @@
 // Progress across rides: fitness / fatigue / form, power curve, FTP history, power sources over weeks.
-import { chipGroup, criticalPowerLine, el, renderStrip, zoomButton } from "/components.js";
+import { chipGroup, criticalPowerLine, el, loading, renderStrip, zoomButton } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "progress" });
@@ -27,8 +27,8 @@ function fit(canvas) {
   ctx.clearRect(0, 0, w, h);
   return { ctx, w, h };
 }
-function font(ctx, size = 10) {
-  ctx.font = `${size}px "Martian Mono", ui-monospace, monospace`;
+function font(ctx, size = 11) { // never under 11 px, as the page text
+  ctx.font = `${Math.max(11, size)}px "Martian Mono", ui-monospace, monospace`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0.5px";
 }
 function niceStep(range, lines) {
@@ -188,7 +188,8 @@ function clip(ctx, left, top, right, bottom) {
 }
 
 // ---------- data ----------
-const data = await (await fetch("/api/progress")).json();
+const data = await loading(fetch("/api/progress").then((r) => r.json()));
+document.getElementById("prog-empty").hidden = (data.rides ?? 1) > 0;
 const RANGES = [{ value: "42", label: "6 W" }, { value: "91", label: "3 M" }, { value: "365", label: "1 Y" }, { value: "all", label: "All" }];
 let range = pref("wd.progress.range", "91");
 const rangeGroup = chipGroup(RANGES, { value: range, label: "Time range",

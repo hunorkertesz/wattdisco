@@ -67,6 +67,14 @@
         </section>
       </div>
 
+      <!-- the app's other settings in one place (the same switches as on the ready screen) -->
+      <div class="prefs" aria-label="Other settings">
+        <span class="mono" id="sound-label">Sound</span><span id="pref-sound"></span>
+        <span class="mono" id="autopause-label" title="Stop pedalling for 5 s and the ride pauses; pedal again and it goes on">Auto-pause</span><span id="pref-autopause"></span>
+        <span class="mono" id="ridetext-label" title="The numbers on the ride screens, for riding further from the screen">Ride numbers</span><span id="pref-ridetext"></span>
+        <a class="mono about-link" href="/upload.html">Strava ›</a>
+      </div>
+
       <div class="actions">
         <a class="mono about-link" href="/about.html">About Watt Disco ›</a>
         <span class="mono status" id="status" role="status"></span>
@@ -78,8 +86,9 @@
 </div>
 
 <script type="module">
-import { applyUiScale, chipGroup, criticalPowerLine, el, renderStrip, uiScale } from "/components.js";
+import { applyUiScale, chipGroup, criticalPowerLine, el, renderStrip, toast, uiScale } from "/components.js";
 import { KG_PER_LB, imperial, setUnits, units, weightUnit } from "/units.js";
+import { setSound, soundOn, syncSound } from "/sound.js";
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { ftp: 240, weight_kg: 75, hr_method: "max", max_hr: 190, lthr: 170 };
@@ -172,6 +181,17 @@ function preview() {
   }, 150);
 }
 
+// the settings as last saved (Undo after a save puts these back)
+let saved = { ftp: settings.ftp, weight_kg: settings.weight_kg, hr_method: settings.hr_method, max_hr: settings.max_hr, lthr: settings.lthr };
+async function putSettings(values) {
+  const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.detail ?? "Could not save");
+  renderZones(body.zones);
+  renderHrZones(body.hr_zones);
+  return body;
+}
+
 function fill(s) {
   $("ftp").value = s.ftp;
   $("weight").value = imperial() ? Math.round(s.weight_kg / KG_PER_LB) : s.weight_kg;
@@ -213,6 +233,24 @@ const scaleGroup = chipGroup([{ value: "normal", label: "NORMAL" }, { value: "la
 scaleGroup.setAttribute("aria-labelledby", "ui-scale-label");
 $("ui-scale").replaceWith(scaleGroup);
 
+// sound, auto-pause and the ride numbers' size: the same settings as on the ready screen, kept in the same places
+syncSound(settings);
+const onOff = [{ value: "on", label: "ON" }, { value: "off", label: "OFF" }];
+const soundPref = chipGroup(onOff, { value: soundOn() ? "on" : "off", label: "Sound", onChange: (v) => setSound(v === "on") });
+soundPref.setAttribute("aria-labelledby", "sound-label");
+$("pref-sound").replaceWith(soundPref);
+const pausePref = chipGroup(onOff, { value: settings.auto_pause === false ? "off" : "on", label: "Auto-pause",
+  onChange: (v) => fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ auto_pause: v === "on" }) }) });
+pausePref.setAttribute("aria-labelledby", "autopause-label");
+$("pref-autopause").replaceWith(pausePref);
+let rideText = "normal";
+try { rideText = localStorage.getItem("wd.rideText") ?? "normal"; } catch {}
+const textPref = chipGroup([{ value: "normal", label: "NORMAL" }, { value: "large", label: "LARGE" }, { value: "xl", label: "EXTRA LARGE" }],
+  { value: rideText, label: "Ride numbers size", onChange: (v) => { try { localStorage.setItem("wd.rideText", v); } catch {} } });
+textPref.setAttribute("aria-labelledby", "ridetext-label");
+$("pref-ridetext").replaceWith(textPref);
+
 $("ftp").addEventListener("input", preview);
 $("weight").addEventListener("input", preview);
 $("hr-ref").addEventListener("input", preview);
@@ -227,17 +265,17 @@ $("form").addEventListener("submit", async (event) => {
     return;
   }
   $("save").disabled = true;
+  const before = saved; // what to put back with Undo
   try {
-    const r = await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ftp: f.ftp, weight_kg: Math.round(f.weight_kg * 10) / 10, hr_method: hr.method, max_hr: hr.max, lthr: hr.lthr }),
-    });
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.detail ?? "Could not save");
-    renderZones(body.zones);
-    renderHrZones(body.hr_zones);
+    const next = { ftp: f.ftp, weight_kg: Math.round(f.weight_kg * 10) / 10, hr_method: hr.method, max_hr: hr.max, lthr: hr.lthr };
+    const body = await putSettings(next);
+    saved = next;
     setStatus("Saved · workouts scaled to your FTP", "ok");
+    const changed = before.ftp !== next.ftp ? `FTP set to ${next.ftp} W · zones and workouts follow` : "Zones saved";
+    toast(changed, { action: { label: "Undo", onClick: async () => {
+      try { await putSettings(before); saved = before; fill({ ...settings, ...before }); setStatus("Put back as it was", "ok"); }
+      catch (e) { setStatus(String(e.message ?? e), "error"); }
+    } }, ms: 8000 });
     showCp();
   } catch (e) {
     setStatus(String(e.message ?? e), "error");

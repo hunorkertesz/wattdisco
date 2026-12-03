@@ -149,8 +149,11 @@ records every sensor you connect, compares them while you ride, and tells you in
 
 **Climb**
 - **Climbs.** The road's gradient sets the trainer's resistance, as on a real climb (FTMS simulation); your power and
-  weight move you up it. Built-in climbs, or your own from a `.gpx` file (only the distance and gradients are kept,
-  never the GPS positions). Difficulty 25–100 %.
+  weight move you up it. Four famous climbs built in (Sa Calobra, Alpe d'Huez, Col du Galibier, Mont Ventoux), or
+  your own from a `.gpx` file (only the distance and gradients are kept, never the GPS positions). Difficulty 25–100 %.
+- **The road just ahead.** Under the power number, a small picture of the road with its real bends and slope, its
+  edges in the gradient's colour, and you as a dot on it. The famous climbs come from OpenStreetMap and Copernicus
+  DEM, both free open data; the app never goes online for them.
 - **Ride against your best.** A ghost of your fastest earlier ride up the same climb, and how many seconds ahead or
   behind you are. Live speed, VAM, W/kg and time to the top in nerd mode.
 - **Climb summary.** Time to the top, VAM, W/kg, your best times up each climb, and power by gradient.

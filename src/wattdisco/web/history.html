@@ -43,6 +43,7 @@
         <div class="empty" id="empty" hidden>
           <p class="mono" id="empty-text">No rides yet.</p>
           <a class="btn btn--primary" href="/train" id="empty-ride">Ride now</a>
+          <a class="btn" href="/connect.html" id="empty-demo" title="No trainer at hand: ride with simulated sensors (simulated rides stay out of your history)">Try with simulated sensors</a>
         </div>
       </div>
     </section>
@@ -50,7 +51,7 @@
 </div>
 
 <script type="module">
-import { chipGroup, effortColor, el, fmtClock, neonSelect, renderStrip, rpeColor, searchWords, toast } from "/components.js";
+import { chipGroup, effortColor, el, fmtClock, loading, neonSelect, renderStrip, rpeColor, searchWords, toast } from "/components.js";
 import { distance, distanceUnit } from "/units.js";
 document.getElementById("dist-head").textContent = distanceUnit();
 
@@ -198,6 +199,7 @@ function render() {
   $("rides").replaceChildren(...items);
   $("empty").hidden = list.length > 0;
   $("empty-ride").hidden = rides.length > 0;
+  $("empty-demo").hidden = rides.length > 0;
   $("empty-text").textContent = !rides.length ? "No rides yet. Your first ride shows up here when it ends."
     : type !== "all" || search ? "No ride matches. Clear the search or pick another type."
     : period !== "all" ? `No rides in the last ${period} days.`
@@ -205,8 +207,8 @@ function render() {
 }
 
 try {
-  const r = await fetch("/api/rides");
-  rides = r.ok ? await r.json() : [];
+  const r = await loading(fetch("/api/rides").then(async (res) => (res.ok ? res.json() : [])));
+  rides = r;
 } catch { rides = []; }
 try { planRides = new Set((await (await fetch("/api/plans")).json()).active?.rides ?? []); } catch { /* no plan */ }
 let categories = [];
@@ -226,6 +228,16 @@ typePicker.hidden = kinds.length < 2;
 let searchTimer = 0;
 $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { search = $("search").value; render(); }, 120); });
 render();
+// back from a ride's summary: the list where it was (the list scrolls on a desktop, the page on a phone)
+const list = document.querySelector(".rides");
+try {
+  const at = JSON.parse(sessionStorage.getItem("wd.historyAt") ?? "null");
+  const fromSummary = document.referrer && new URL(document.referrer).pathname === "/summary.html";
+  if (at && fromSummary) { list.scrollTop = at.list; scrollTo(0, at.page); } // from the tab bar: the top, as always
+} catch { /* nothing kept */ }
+addEventListener("pagehide", () => {
+  try { sessionStorage.setItem("wd.historyAt", JSON.stringify({ list: list.scrollTop, page: scrollY })); } catch {}
+});
 </script>
 </body>
 </html>

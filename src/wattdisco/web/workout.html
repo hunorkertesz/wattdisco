@@ -24,6 +24,8 @@
       </div>
       <div class="num" id="power-num"><span id="power">--</span><span class="num__u">W</span></div>
       <canvas class="trace--power" id="power-trace" aria-hidden="true"></canvas>
+      <!-- a climb: the road just ahead in place of the power trace, you as the dot (road.js) -->
+      <canvas class="road-mini" id="road" role="img" aria-label="The road just ahead, with you on it" hidden></canvas>
     </div>
     <div class="hud__right">
       <!-- Extra metric tiles sit between power and the interval info, only when some are chosen. -->
@@ -153,6 +155,19 @@
     </div>
   </div>
 
+  <!-- the workout's last phase is over (the ride goes on until End ride): a moment to see it, once per ride -->
+  <div class="ride-over" id="complete" hidden>
+    <div class="card ride-over__card" role="dialog" aria-labelledby="complete-title">
+      <h2 class="neon-title" id="complete-title">Workout complete</h2>
+      <span class="complete-line" id="complete-line"></span>
+      <span class="mono">Spin down as long as you like, then end the ride for your summary.</span>
+      <div class="ride-over__actions">
+        <button class="btn" type="button" id="complete-keep">Keep riding</button>
+        <button class="btn btn--primary" type="button" id="complete-end">End ride</button>
+      </div>
+    </div>
+  </div>
+
   <div class="ride-over" id="ride-over" hidden>
     <div class="card ride-over__card" role="dialog" aria-labelledby="ride-over-title">
       <h2 class="neon-title" id="ride-over-title">Ride saved</h2>
@@ -168,8 +183,9 @@
 </div>
 
 <script type="module">
-import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, setZoneTops, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
+import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, setZoneTops, toast, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
 import { Trace, drawClimbProfile, drawWorkoutChart } from "/charts.js";
+import { CLIMB_CREDIT, RoadView } from "/road.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
 import { connectLive } from "/live.js";
 import { distance as inDistance, distanceUnit, imperial, metricInUnits, setUnits, speed as inSpeed, speedUnit } from "/units.js";
@@ -179,6 +195,7 @@ const $ = (id) => document.getElementById(id);
 const ALERT_SECONDS = 10;
 const ZOOMS = [300, 600, 1200, 1800];
 const CLIMB_WINDOW = { 300: 1000, 600: 2000, 1200: 4000, 1800: 6000 }; // a climb's zoom: metres of road in view
+let ending = false; // End ride pressed: the card says the results are being worked out until the summary opens
 let climbing = false; // the ride is a climb: same screen, the road instead of the workout
 let openRide = false; // just riding: no workout, no target, the clock counts up
 
@@ -249,6 +266,7 @@ const climbHelp = helpCard("climb-nerd", {
     ["Trainer line", "What the trainer simulates: the gradient a moment ahead, scaled by the difficulty you chose."],
     ["Teal ring", "How far your two power sources (trainer and power meter) read apart. The band is ±2 %."],
     ["Average pills", "Power and heart rate averaged over the last 30 s; tap the pill to pick 1, 5 or 10 minutes."],
+    ["Road", "Under the power number: the road just ahead, with its real bends and slope, its edges in the gradient's colour. The dot is you."],
     ["Zoom", "− / + shows 1, 2, 4 or 6 km of road ahead; Fit shows the whole climb."],
     ["Ghost", "The BEST dot is your fastest earlier ride up this climb; under the distance it says how far ahead or behind you are. G or the top controls turn it off."],
   ],
@@ -312,9 +330,44 @@ const soundCues = rideCues();
 let paused = false;
 let rideDone = false;
 const togglePause = () => live.send({ cmd: paused ? "resume" : "pause" });
+
+// "Workout complete": once per ride, when its last phase is over (not on a climb or just riding: those end otherwise)
+let completeShown = null;
+function showComplete() {
+  const s = live.store.state;
+  if (climbing || openRide || !s?.ride?.id || completeShown === s.ride.id) return;
+  completeShown = s.ride.id;
+  const hist = live.store.history ?? [];
+  const avg = (k) => { const v = hist.map((p) => p[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const watts = avg(1), bpm = avg(2);
+  $("complete-line").textContent = [fmtClock(Math.round(s.workout.elapsed)), watts != null ? `${watts} W average` : null,
+    bpm != null ? `${bpm} bpm average` : null].filter(Boolean).join(" · ");
+  $("complete").hidden = false;
+}
+$("complete-keep").onclick = () => { $("complete").hidden = true; };
+$("complete-end").onclick = async () => { $("complete-end").textContent = "Saving…"; ending = true; render(live.store); await endRide(); };
+
+// Touch screens (a tablet on the bars): two quick taps on the chart pause or resume.
+let lastTap = 0;
+$("chart").closest(".chart-wrap").addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch") return;
+  if (e.timeStamp - lastTap < 350) { togglePause(); lastTap = 0; } else lastTap = e.timeStamp;
+});
+
+// The very first ride: the controls show for a moment, and a line says where they live (once per browser).
+let dockHinted = true;
+try { dockHinted = localStorage.getItem("wd.dockHint") === "1"; } catch {}
+function hintControls() {
+  if (dockHinted) return;
+  dockHinted = true;
+  try { localStorage.setItem("wd.dockHint", "1"); } catch {}
+  dock.peek(6000);
+  toast("The controls show when you point at the top or bottom of the chart (tap there on a touch screen) · ? lists the keys", { ms: 8000 });
+}
 $("pause").onclick = togglePause;
 $("resume").onclick = togglePause;
-const end = { hold: "Hold to end…", confirm: "Press again to end", busy: "Saving…", action: endRide };
+const end = { hold: "Hold to end…", confirm: "Press again to end", busy: "Saving…",
+  action: async () => { ending = true; render(live.store); try { await endRide(); } finally { ending = false; } } };
 holdToConfirm($("end-ride"), end);
 holdToConfirm($("paused-end"), end);
 
@@ -358,6 +411,9 @@ function setGhost(on) {
   render(live.store);
 }
 $("ghost-btn").onclick = () => setGhost(!ghostOn);
+
+// A climb: the road just ahead, small, under the power number (road.js); the profile stays the main chart.
+const road = new RoadView($("road"));
 const gapText = (g) => {
   if (g?.gap == null) return null;
   const s = Math.abs(g.gap);
@@ -602,8 +658,16 @@ function renderClimbTarget(s, c) {
   $("target").textContent = pct(c.grade);
   $("target-unit").textContent = "%";
   box.style.setProperty("--effort-color", gradeColor(c.grade));
-  $("target-diff").textContent = `${fmtNum(inSpeed(c.speed * 3.6), 1)} ${speedUnit()}`; // the trainer's gradient: in the trainer line
-  $("target-diff").classList.remove("is-off");
+  showValue(fmtNum(inSpeed(c.speed * 3.6), 1), speedUnit()); // the trainer's gradient: in the trainer line
+}
+
+// Under the big number on a climb or just riding: a value (speed, distance) in the same number font as power and
+// heart rate, with its unit small.
+function showValue(value, unit) {
+  const line = $("target-diff");
+  line.classList.remove("is-off");
+  line.classList.add("target-diff--value");
+  line.replaceChildren(el("b", {}, value), el("span", {}, ` ${unit}`));
 }
 
 // Just riding has no target: the box shows the estimated speed and distance instead.
@@ -615,8 +679,7 @@ function renderOpenTarget(s) {
   $("target-unit").textContent = speedUnit();
   box.style.removeProperty("--effort-color");
   const km = metricValue(s, "distance");
-  $("target-diff").textContent = km == null ? "" : `${inDistance(km).toFixed(2)} ${distanceUnit()}`;
-  $("target-diff").classList.remove("is-off");
+  showValue(km == null ? "--" : inDistance(km).toFixed(2), distanceUnit());
 }
 
 function renderTarget(s, w) {
@@ -628,12 +691,14 @@ function renderTarget(s, w) {
   for (const id of ["harder", "easier", "skip"]) $(id).disabled = w.done || !s.ride.active;
   if (w.done || w.target == null) {
     $("target").textContent = "--";
+    $("target-diff").classList.remove("target-diff--value");
     $("target-diff").textContent = "±5 %";
     box.style.removeProperty("--effort-color");
   } else {
     $("target").textContent = w.target;
     box.style.setProperty("--effort-color", zoneColor(w.target_zone));
     const diff = w.diff == null ? "--" : `${w.diff > 0 ? "+" : w.diff < 0 ? "−" : "±"}${Math.abs(w.diff)} W`;
+    $("target-diff").classList.remove("target-diff--value");
     $("target-diff").textContent = `${diff} · ±5 %`;
     $("target-diff").classList.toggle("is-off", w.on_target === false);
   }
@@ -808,6 +873,7 @@ function render(store) {
   if (!s || !store.workout) return;
   const w = s.workout;
   if (s.ride?.active && s.ride.id !== zoom.ride) return fitNewRide(s.ride.id); // setZoom renders again
+  if (s.ride?.active && !s.ride.paused) hintControls();
   setZoneTops(store.settings?.zone_tops);
   setUnits(store.settings?.units);
   climbing = !!store.workout.climb;
@@ -821,6 +887,9 @@ function render(store) {
   $("climb-stats").hidden = !climbing;
   $("ghost-btn").hidden = !(climbing && s.climb?.ghost);
   $("ghost-btn").setAttribute("aria-pressed", String(ghostOn));
+  $("road").hidden = !climbing;
+  $("power-trace").hidden = climbing;
+  road.show(climbing);
   document.querySelector(".nerd-target .stat--target").hidden = climbing || openRide;
   showZoomLabel();
 
@@ -844,7 +913,11 @@ function render(store) {
 
   if (climbing) {
     $("pill").hidden = true;
+    road.setClimb(store.workout);
+    road.update({ distance: s.climb?.distance ?? 0, speed: s.ride?.active && !s.ride.paused ? s.climb?.speed ?? 0 : 0,
+      ghost: ghostOn && s.climb?.ghost ? s.climb.ghost.distance : null });
     drawClimbProfile($("chart"), store.workout.profile, {
+      credit: store.workout.climb.credits ? CLIMB_CREDIT : null,
       distance: s.climb?.distance ?? null, imperial: imperial(), window: zoom.fit ? null : CLIMB_WINDOW[zoom.span],
       ghost: ghostOn && s.climb?.ghost ? s.climb.ghost.distance : null,
     });
@@ -879,6 +952,16 @@ function adjustedWorkout(workout, adjustments) {
 function renderRide(s, w) {
   const ride = s.ride;
   $("ride-over").hidden = ride.active;
+  // The ride just ended: its results are being worked out (End ride then opens the summary). Not "ready when you are".
+  const finishing = ride.finishing || ending;
+  $("ride-over").classList.toggle("is-finishing", finishing);
+  if (finishing) {
+    $("ride-over-title").textContent = "Ride saved";
+    $("ride-over-text").textContent = "Working out your results…";
+    $("view-summary").hidden = $("new-ride").hidden = true;
+    return renderPaused(ride);
+  }
+  $("new-ride").hidden = false;
   $("view-summary").hidden = !ride.last_id;
   if (ride.last_id) $("view-summary").href = `/summary.html?ride=${ride.last_id}`;
   // No ride yet: the way in is the ready screen.
@@ -893,10 +976,14 @@ function renderRide(s, w) {
     location.href = "/ready.html";
   };
   $("new-ride").classList.toggle("btn--primary", !ride.last_id);
+  renderPaused(ride);
+}
+
+function renderPaused(ride) {
   // Once the workout is over, ending the ride becomes the main action and the dock stays open.
   const wasDone = rideDone;
-  rideDone = ride.active && w.done;
-  if (rideDone && !wasDone) dock.show();
+  rideDone = ride.active && live.store.state.workout.done;
+  if (rideDone && !wasDone) { dock.show(); showComplete(); }
   paused = !!ride.paused;
   $("paused").hidden = !paused;
   const why = ride.auto_paused;

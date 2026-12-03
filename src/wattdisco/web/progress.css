@@ -40,7 +40,7 @@
 .ftp__list a { color: var(--cyan-soft); text-decoration: none; }
 .src-tag {
   padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--muted);
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
 }
 .src-tag--test { border-color: var(--yellow); color: var(--yellow-soft); }
 .src-tag--best20 { border-color: var(--teal); color: var(--teal); }
@@ -92,9 +92,15 @@ a.climbs__time:hover { color: var(--white); }
 .chart-zoom button:hover { border-color: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
 .chart-tip { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 1px; padding: 6px 9px; pointer-events: none;
   background: rgba(7, 11, 10, .94); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, .5);
-  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
 .chart-tip b { color: var(--white); font-size: 12px; }
 .chart-tip[hidden] { display: none; }
 .ftp .chart-box { min-height: 0; height: 100%; }
 @media (pointer: coarse) { .chart-zoom { opacity: 1; } .chart-zoom button { width: 36px; height: 36px; font-size: 16px; } }
 @media (max-width: 900px) { .chart-box { min-height: 180px; } .ftp .chart-box { height: 180px; } }
+
+/* no real ride yet: one line on what will show, and a way to start */
+.prog-empty { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 8px 14px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 45%, var(--line)); background: color-mix(in srgb, var(--cyan) 8%, var(--card));
+  color: var(--white); font-size: 14px; }
+.prog-empty[hidden] { display: none; }

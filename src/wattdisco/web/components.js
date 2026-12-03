@@ -261,7 +261,8 @@ let selectSeq = 0;
  * options: [{value, label, group?, color?}]. With `placeholder` and no value it works as a menu.
  * Keyboard: arrows, Home/End, type a letter to jump, Enter/Space to choose, Escape to close.
  */
-export function neonSelect({ label, options = [], value = null, placeholder = "", onChange, compact = false }) {
+export function neonSelect({ label, options = [], value = null, placeholder = "", onChange, onPreview, compact = false }) {
+  // onPreview(value): the option under the pointer or the arrow keys while the list is open; null when it closes
   const id = `nsel-${++selectSeq}`;
   const menu = Boolean(placeholder) && value === null; // acts on a pick, keeps showing its label
   const button = el("button", { class: "nsel__button", type: "button",
@@ -306,6 +307,7 @@ export function neonSelect({ label, options = [], value = null, placeholder = ""
     items.forEach((item, k) => item.classList.toggle("is-active", k === active));
     list.setAttribute("aria-activedescendant", items[active].id);
     items[active].scrollIntoView({ block: "nearest" });
+    if (!list.hidden) onPreview?.(items[active].dataset.value);
   }
 
   function open() {
@@ -321,6 +323,7 @@ export function neonSelect({ label, options = [], value = null, placeholder = ""
   }
 
   function close(refocus = true) {
+    if (!list.hidden) onPreview?.(null);
     list.hidden = true;
     button.setAttribute("aria-expanded", "false");
     removeEventListener("pointerdown", outside, true);
@@ -617,17 +620,23 @@ function setZoom(panel) {
   (panel ?? before)?._zoom?.button.focus({ preventScroll: true });
 }
 
-/** The ⤢ / "‹ Back" button for one panel; the page puts it where it fits (usually the panel's top right). */
-export function zoomButton(panel, { label = "this panel", onChange } = {}) {
-  const button = el("button", { class: "btn btn--sm btn--icon zoom-btn", type: "button",
+/** The ⤢ / "‹ Back" button for one panel; the page puts it where it fits (usually the panel's top right).
+ *  An enlarged panel also gets a Picture button next to Back, which saves it as a PNG (savePicture). */
+export function zoomButton(panel, { label = "this panel", onChange, picture = null } = {}) {
+  const button = el("button", { class: "btn btn--sm btn--icon zoom-btn no-picture", type: "button",
     onclick: () => setZoom(zoomed === panel ? null : panel), onpointerenter: () => show(), onfocus: () => show() });
+  const name = () => (typeof label === "function" ? label() : label) || "this panel";
+  const pic = el("button", { class: "btn btn--sm pic-btn no-picture", type: "button", text: "Picture", hidden: true,
+    title: "Save this panel as a picture (PNG) to share",
+    onclick: () => savePicture(panel, `${picture ?? "watt-disco"}-${name().replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`) });
   const show = () => {
     const on = zoomed === panel;
+    if (on && !pic.isConnected) panel.append(pic);
+    pic.hidden = !on;
     button.textContent = on ? "‹ Back" : "⤢";
     button.classList.toggle("btn--icon", !on);
-    const name = (typeof label === "function" ? label() : label) || "this panel";
-    button.title = on ? "Back (Esc)" : `Show ${name} on the whole window`;
-    button.setAttribute("aria-label", on ? "Back to all panels" : `Enlarge ${name}`);
+    button.title = on ? "Back (Esc)" : `Show ${name()} on the whole window`;
+    button.setAttribute("aria-label", on ? "Back to all panels" : `Enlarge ${name()}`);
     button.setAttribute("aria-expanded", String(on));
   };
   panel._zoom = { button, show, onChange };
@@ -684,4 +693,147 @@ export function diagnosticsButton() {
   };
   return el("button", { class: "btn", type: "button", text: "Copy diagnostics", onclick: open,
     title: "Versions, devices and the app's log, to paste into a bug report" });
+}
+
+// ---------- save as picture ----------
+// A part of the page as a PNG, to share (Strava, a club chat): the browser draws it itself (html-to-image, MIT,
+// bundled in /vendor), so colours and the bundled fonts come out as on screen, at twice the screen's size.
+// Buttons and controls marked .no-picture are left out. Saved like the other downloads: in the app window
+// through the native Save dialog, in a browser as a download.
+let pictureLib = null;
+function loadPictureLib() {
+  pictureLib ??= new Promise((done, fail) => {
+    const s = el("script", { src: "/vendor/html-to-image.js" });
+    s.onload = () => done(window.htmlToImage);
+    s.onerror = () => { pictureLib = null; fail(new Error("the picture maker did not load")); };
+    document.head.append(s);
+  });
+  return pictureLib;
+}
+
+// A thin strip under the picture with the app's name, as the logo writes it ("Watt" in script, "DISCO" straight).
+async function withMark(shot, bg) {
+  const img = new Image();
+  img.src = URL.createObjectURL(shot);
+  try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
+  await Promise.all([document.fonts?.load('700 20px "Chakra Petch"'), document.fonts?.load('20px "Yellowtail"')]).catch(() => {});
+  const strip = Math.round(img.naturalWidth / 40); // about 64 px on a 2560 px picture
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight + strip;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0);
+  const base = img.naturalHeight + strip * 0.7;
+  const right = c.width - strip * 0.6;
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "right";
+  ctx.font = `700 ${Math.round(strip * 0.42)}px "Chakra Petch", sans-serif`;
+  ctx.fillStyle = "#3DD9FF";
+  ctx.shadowColor = "#3DD9FF";
+  ctx.shadowBlur = strip * 0.2;
+  ctx.fillText("DISCO", right, base);
+  const disco = ctx.measureText("DISCO").width;
+  ctx.font = `${Math.round(strip * 0.62)}px "Yellowtail", cursive`;
+  ctx.fillStyle = "#FF3D81";
+  ctx.shadowColor = "#FF3D81";
+  ctx.fillText("Watt", right - disco - strip * 0.12, base);
+  return new Promise((done) => c.toBlob(done, "image/png"));
+}
+
+// Fit a picture into a fixed size (a square post, a wide 1920 × 1080), centred on the page's background.
+async function fitTo(blob, [w, h], bg) {
+  const img = new Image();
+  img.src = URL.createObjectURL(blob);
+  try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  return new Promise((done) => c.toBlob(done, "image/png"));
+}
+
+/** size: null (as on screen, twice its size) or [width, height] in pixels (the picture is fitted into it). */
+export async function savePicture(node, filename = "watt-disco.png", { size = null } = {}) {
+  toast("Making the picture…");
+  try {
+    const lib = await loadPictureLib();
+    await document.fonts?.ready;
+    const bg = getComputedStyle(document.body).backgroundColor;
+    const skip = (n) => !(n.classList?.contains("no-picture") || n.classList?.contains("toast"));
+    // drawn where it stands, at its own size: an enlarged panel is fixed over the window, which the copy must not be
+    const width = node.offsetWidth, height = Math.max(node.offsetHeight, node.scrollHeight);
+    const shot = await lib.toBlob(node, { pixelRatio: 2, backgroundColor: bg, filter: skip, cacheBust: false, width, height,
+      style: { position: "relative", inset: "auto", top: "0", left: "0", right: "auto", bottom: "auto", margin: "0",
+        transform: "none", width: `${width}px`, height: `${height}px`, maxHeight: "none", overflow: "visible" } });
+    if (!shot) throw new Error("nothing to draw");
+    const marked = await withMark(shot, bg);
+    const blob = size ? await fitTo(marked, size, bg) : marked;
+    const url = URL.createObjectURL(blob);
+    const a = el("a", { href: url, download: filename, class: "visually-hidden" });
+    document.body.append(a);
+    a.click(); // the app window catches this (Save dialog); a browser downloads it
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (!window.pywebview?.api?.save_image) toast(`Picture saved · ${filename}`);
+  } catch (e) {
+    toast(`Could not make the picture · ${e.message ?? e}`, { warn: true });
+  }
+}
+
+// ---------- keyboard shortcuts: "?" shows this screen's keys ----------
+// One list per screen, the same words as the screens' own hints. "?" or Escape closes it.
+const SOUND_KEY = ["M", "sound cues on or off"];
+const SHORTCUTS = {
+  "/workout.html": [
+    ["Space", "pause or resume"], ["N", "nerd mode on or off"], ["B", "big numbers"], ["C", "sensor comparison"],
+    ["+ / −", "zoom the chart in or out"], ["F", "the whole workout (or climb) in the chart"], SOUND_KEY,
+    ["G", "on a climb: the ghost of your best ride on or off"],
+    ["↑ / ↓", "nerd mode: this interval 5 W harder or easier"], ["S", "nerd mode: skip to the next phase (twice)"],
+    ["Esc", "hide the controls"], ["Double tap", "touch screens: tap the chart twice to pause or resume"],
+  ],
+  "/big.html": [["Space", "pause or resume"], ["N", "back to the workout, in nerd mode"], ["B", "back to the workout"],
+    ["C", "sensor comparison"], SOUND_KEY],
+  "/compare.html": [SOUND_KEY],
+  "/ready.html": [SOUND_KEY],
+  "/summary.html": [["Esc", "back from an enlarged panel"]],
+  "/progress.html": [["Esc", "back from an enlarged panel"], ["Wheel / drag", "zoom and move a chart"],
+    ["Double-click", "reset a chart"]],
+  "/breakdown.html": [["1", "power"], ["2", "heart rate"]],
+  "/editor.html": [["← / →", "the previous or next phase (chart selected)"]],
+};
+
+let keysCard = null;
+function toggleShortcuts() {
+  if (keysCard) { keysCard.remove(); keysCard = null; return; }
+  const list = [...(SHORTCUTS[location.pathname] ?? []), ["?", "this list"]];
+  keysCard = el("div", { class: "keys-overlay no-picture", role: "dialog", "aria-label": "Keyboard shortcuts",
+    onclick: (e) => { if (e.target === keysCard) toggleShortcuts(); } },
+    el("div", { class: "card keys-card" },
+      el("div", { class: "keys-card__head" }, el("h2", { class: "neon-title", text: "Keyboard shortcuts" }),
+        el("button", { class: "btn btn--sm", type: "button", text: "Close", onclick: () => toggleShortcuts() })),
+      list.length > 1 ? el("dl", { class: "keys-card__list" },
+        ...list.flatMap(([k, what]) => [el("dt", {}, el("kbd", { text: k })), el("dd", { text: what })]))
+        : el("p", { class: "mono", text: "This screen has no shortcuts of its own." })));
+  document.body.append(keysCard);
+}
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "?") { e.preventDefault(); toggleShortcuts(); }
+  else if (e.key === "Escape" && keysCard) { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); }
+}, true);
+
+// ---------- loading ----------
+// While a screen waits for its data: a quiet "Loading…" under the top strip, only when it takes a moment
+// (over 0.3 s), so a fast load never flashes it. loading(promise) shows it until the promise settles.
+export async function loading(promise, text = "Loading…") {
+  const note = el("div", { class: "page-loading no-picture", role: "status", text });
+  const timer = setTimeout(() => document.body.append(note), 300);
+  try { return await promise; } finally { clearTimeout(timer); note.remove(); }
 }

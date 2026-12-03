@@ -156,7 +156,7 @@
 </div>
 
 <script type="module">
-import { PHASE_LABEL, el, fmtClock, neonSelect, renderStrip, setZoneTops, workoutOptions, zoneColor, zoneOf } from "/components.js";
+import { PHASE_LABEL, el, fmtClock, neonSelect, renderStrip, setZoneTops, toast, workoutOptions, zoneColor, zoneOf } from "/components.js";
 import { drawWorkoutPreview } from "/charts.js";
 
 const $ = (id) => document.getElementById(id);
@@ -494,7 +494,8 @@ $("save").addEventListener("click", async () => {
       : await api("/api/workouts", { method: "POST", body });
     library = editable(await api("/api/workouts"));
     load(saved);
-    setStatus(saved.builtin ? "Saved" : "Saved", "ok", { href: `/ready.html?workout=${saved.id}`, text: "Ride it ›" });
+    setStatus("Saved", "ok", { href: `/ready.html?workout=${saved.id}`, text: "Ride it ›" });
+    toast(`"${saved.name}" saved to your workouts`);
   } catch (e) {
     setStatus(e.message, "error");
   }

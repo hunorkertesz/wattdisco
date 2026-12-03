@@ -53,6 +53,26 @@ Bundled in `src/wattdisco/web/fonts/` as .woff2 files, each next to its licence.
 
 The fonts are unmodified, apart from Google Fonts' latin and latin-ext subsets.
 
+## html-to-image (MIT)
+
+"Save picture" on the ride summary turns the screen into a PNG with html-to-image 1.11.11
+(© 2017-2023 W.Y., MIT License, <https://github.com/bubkoo/html-to-image>), bundled unmodified as
+`src/wattdisco/web/vendor/html-to-image.js` next to its licence, `vendor/LICENSE-html-to-image.txt`.
+It runs in the page only; nothing is loaded from the internet.
+
+## Climb data: OpenStreetMap and Copernicus DEM
+
+The four built-in climbs (`src/wattdisco/core/climbs/climb-*.json`) are built by `tools/make_climbs.py` from:
+
+- **OpenStreetMap**: the roads' shape, hairpins and place names. © OpenStreetMap contributors
+  (<https://www.openstreetmap.org/copyright>). The climb files are a database derived from it and are shared under
+  the Open Database License 1.0 (<https://opendatacommons.org/licenses/odbl/1-0/>), not Watt Disco's licence.
+- **Copernicus DEM GLO-30**: the heights. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
+  provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+Details in `src/wattdisco/core/climbs/LICENSE.md`. The tool uses tifffile, NumPy and imagecodecs (BSD licences) to
+read the heights; they are not part of the app.
+
 ## certifi (MPL-2.0)
 
 The root certificates that `requests` and `stravalib` use for HTTPS. Watt Disco uses

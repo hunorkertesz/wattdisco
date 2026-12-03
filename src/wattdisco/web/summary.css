@@ -77,7 +77,7 @@
   .aet__pop { position: fixed; left: 16px; right: 16px; top: 72px; width: auto; max-height: calc(100dvh - 96px); overflow-y: auto; }
 }
 .aet__chart { display: block; width: 100%; height: 130px; margin-top: 6px; }
-.aet__meta { display: block; margin-top: 4px; font-size: 10px; letter-spacing: .04em; text-transform: none; }
+.aet__meta { display: block; margin-top: 4px; font-size: 11px; letter-spacing: .04em; text-transform: none; }
 .basic-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr) minmax(260px, .9fr); gap: 16px; }
 @media (max-width: 1100px) { .basic-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .basic-row .feel { grid-column: 1 / -1; } }
 .efforts__row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
@@ -204,7 +204,7 @@
 .sources__verdicts li[data-level="agree"] { --vc: var(--teal); }
 .sources__verdicts li[data-level="noticeable"] { --vc: var(--yellow); }
 .sources__verdicts li[data-level="check"] { --vc: var(--pink); }
-.sources__verdicts b { font-family: var(--font-mono); font-size: 10.5px; font-weight: 400; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.sources__verdicts b { font-family: var(--font-mono); font-size: 11px; font-weight: 400; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
 .sources__link { position: absolute; top: 14px; right: 16px; color: var(--cyan-soft); font-size: 11px; letter-spacing: .1em; text-decoration: none; }
 /* with the verdicts shown, lag and correlation stay for the breakdown */
 .sources.has-verdicts .sources__more, .sources.has-verdicts #sources-names { display: none; }
@@ -243,16 +243,16 @@
   .dash__chart .chart--diff { height: clamp(44px, 9vh, 80px); }
   .tiz { gap: 10px; }
   .tiz__row { grid-template-columns: 20px minmax(16px, 1fr) auto 28px; gap: 5px; }
-  .tiz__n, .tiz__pct, .tiz__head { font-size: 10px; }
+  .tiz__n, .tiz__pct, .tiz__head { font-size: 11px; }
   .tiz__t { font-size: 13px; }
   .tiz__track { height: 8px; }
-  .dash .intervals th { font-size: 10px; }
+  .dash .intervals th { font-size: 11px; }
   .dash .intervals td { font-size: 13px; }
   .dash .intervals :is(th, td):nth-child(4) { display: none; } /* diff in W; diff % stays */
-  .dev__legend { font-size: 10px; }
+  .dev__legend { font-size: 11px; }
   .dev__legend b { font-size: 13px; }
   .dev__figs { gap: 2px 8px; }
-  .dev__figs dt { font-size: 10px; }
+  .dev__figs dt { font-size: 11px; }
   .dash__dev .dev__figs b { font-size: clamp(15px, 2.6vh, 20px); }
   .dev__figs dd { font-size: 11px; }
   .sources__v b { font-size: clamp(24px, 4.4vh, 36px); }
@@ -323,7 +323,7 @@
 .cmp__grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1.4fr) auto auto auto;
   gap: 2px 14px; align-content: start; font-variant-numeric: tabular-nums; scrollbar-width: thin; }
 .cmp__grid > * { padding: 2px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.cmp__h { font-size: 10px; text-align: right; }
+.cmp__h { font-size: 11px; text-align: right; }
 .cmp__grid b, .cmp__o, .cmp__d { text-align: right; font-size: 14px; }
 .cmp__grid b { color: var(--white); font-weight: 600; }
 .cmp__l { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
@@ -371,10 +371,10 @@
 @media (min-width: 861px) and (max-width: 999px) {
   .stats[data-view="nerd"] { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
   .is-nerd .stat { padding: 6px 8px; }
-  .is-nerd .stat > .mono { font-size: 10px; letter-spacing: .08em; }
+  .is-nerd .stat > .mono { font-size: 11px; letter-spacing: .08em; }
   .is-nerd .stat__v b { font-size: clamp(17px, 2.1vw, 22px); }
-  .is-nerd .stat__v span { font-size: 10px; }
-  .is-nerd .stat__delta { font-size: 10px; }
+  .is-nerd .stat__v span { font-size: 11px; }
+  .is-nerd .stat__delta { font-size: 11px; }
 }
 @media (min-width: 601px) and (max-width: 860px) {
   .page:has(main.is-nerd), .page:has(main.is-compare) { height: auto; min-height: 100dvh; }
@@ -385,18 +385,18 @@
   .is-compare .cmp { flex: none; }
 }
 /* best efforts: label and number never wrap into each other */
-.effort .mono { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.effort .mono { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .effort b { font-size: clamp(17px, 1.9vw, 22px); }
 .efforts__row { gap: 6px; }
 
 /* ---------- colour: every tile and panel carries an accent ---------- */
-/* Tiles: the metric's colour on the glow line, a faint wash, the number and its sparkline. Power tiles get
-   the zone colour of their own number from summary.html; heart rate pink, cadence cyan, estimates teal. */
+/* Tiles: a plain box in the metric's colour (a flat tint and its border; no glow line, no fade), the number and
+   its sparkline. Power tiles get the zone colour of their own number from summary.html; heart rate pink, cadence
+   cyan, estimates teal. */
 .stat { --accent: var(--cyan);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 13%, var(--card)), var(--card) 75%);
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--line)); }
-.stat::before { inset: -1px 14px auto; height: 2px; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent); box-shadow: 0 0 10px var(--accent); }
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.stat::before { display: none; }
 .stat > .mono { color: color-mix(in srgb, var(--accent) 45%, var(--muted)); }
 .stat .stat__v { color: color-mix(in srgb, var(--accent) 55%, var(--white));
   text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent); }
@@ -472,7 +472,7 @@
 /* HR drift info: the ride's two halves side by side */
 .drift__halves { display: grid; grid-template-columns: auto auto auto 1fr; gap: 4px 14px; align-items: baseline; margin: 8px 0 10px;
   padding: 8px 10px; border: 1px solid rgba(255, 107, 122, .35); border-radius: 8px; font-variant-numeric: tabular-nums; }
-.drift__label { font-size: 10px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.drift__label { font-size: 11px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
 .drift__hr { color: #FF6B7A; }
 .drift__halves b { justify-self: end; }
 .drift__total { padding-top: 4px; border-top: 1px solid rgba(169, 155, 201, .25); }
@@ -502,7 +502,7 @@
 .headline { margin: 2px 0 0; color: var(--white); font-size: clamp(14px, 1.4vw, 17px); line-height: 1.4; max-width: 60ch; }
 /* Strava next to the date: plain text, never styled like Strava's logo */
 .when-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.strava-chip { padding: 1px 9px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 10px; letter-spacing: .1em;
+.strava-chip { padding: 1px 9px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 11px; letter-spacing: .1em;
   color: var(--muted); text-decoration: none; text-transform: uppercase; }
 .strava-chip--done { border-color: var(--teal); color: var(--teal); }
 .strava-chip--error { border-color: #FF2D55; color: #FF8FA6; }
@@ -525,7 +525,7 @@ a.strava-chip:hover { color: var(--white); }
 .ride-cursor { position: absolute; width: 1px; background: rgba(255, 246, 229, .55); pointer-events: none; z-index: 2; }
 .ride-tip { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 1px; padding: 6px 9px; pointer-events: none;
   background: rgba(7, 11, 10, .94); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, .5);
-  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
 .ride-tip b { color: var(--white); font-size: 12px; }
 .ride-cursor[hidden], .ride-tip[hidden] { display: none; }
 
@@ -561,7 +561,7 @@ a.strava-chip:hover { color: var(--white); }
 .cmp-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--row); border: 1px solid var(--line); }
 .cmp-card.is-good { border-color: color-mix(in srgb, var(--teal) 55%, var(--line)); }
 .cmp-card.is-bad { border-color: color-mix(in srgb, #FF2D55 55%, var(--line)); }
-.cmp-card__l { font-size: 10.5px; color: var(--muted); }
+.cmp-card__l { font-size: 11px; color: var(--muted); }
 .cmp-card__v { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .cmp-card__v b { font-size: 22px; color: var(--white); font-variant-numeric: tabular-nums; }
 .cmp-card__d { font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -571,10 +571,11 @@ a.strava-chip:hover { color: var(--white); }
 .cmp-card__bar { display: block; height: 6px; border-radius: 3px; min-width: 2px; }
 .cmp-card__bar.is-mine { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
 .cmp-card__bar.is-other { background: var(--muted); opacity: .6; }
-.cmp-card__o { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-card__o { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* the compare cards take their number's colour (as the summary tiles); good and bad keep the change's colour */
-.cmp-card { border-top: 3px solid var(--acc, var(--line)); }
+.cmp-card { background: color-mix(in srgb, var(--acc, var(--line)) 8%, var(--card));
+  border-color: color-mix(in srgb, var(--acc, var(--line)) 45%, var(--line)); } /* a plain coloured box, as the tiles */
 .cmp-card__v b { color: var(--acc, var(--white)); text-shadow: 0 0 10px color-mix(in srgb, var(--acc, #fff) 45%, transparent); }
 .cmp-card__bar.is-mine { background: var(--acc, var(--cyan)); box-shadow: 0 0 6px var(--acc, var(--cyan)); }
 /* every number's change, either side of zero */
@@ -591,6 +592,28 @@ a.strava-chip:hover { color: var(--white); }
 .change-chart__row.is-good .change-chart__bar { outline: 1px solid var(--teal); }
 .change-chart__row.is-bad .change-chart__bar { outline: 1px solid #FF2D55; }
 .cmp-dash { overflow: visible; }
+/* the enlarged compare fits one screen, for a screenshot: the change chart on the left, compact cards on the right */
+.cmp-dash { gap: 12px; }
+.cmp-dash__points { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.cmp-dash__point { padding: 7px 12px; font-size: 13.5px; }
+.cmp-dash__point b { font-size: 16px; }
+.cmp-dash__body { display: grid; grid-template-columns: minmax(260px, 0.85fr) minmax(0, 2fr); gap: 12px 22px; align-items: start; }
+.cmp-dash__groups { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cmp-dash__body .cmp-dash__gname { margin-bottom: 4px; font-size: 11px; }
+.cmp-dash__body .cmp-dash__cards { grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 7px; }
+.cmp-dash__body .cmp-card { gap: 3px; padding: 6px 10px 7px; border-radius: 10px; }
+.cmp-dash__body .cmp-card__l { font-size: 11px; }
+.cmp-dash__body .cmp-card__v b { font-size: 18px; white-space: nowrap; }
+.cmp-dash__body .cmp-card__v { flex-wrap: wrap; row-gap: 0; } /* a long change moves under the number, never cut */
+.cmp-dash__body .cmp-card__d { font-size: 11px; }
+.cmp-dash__body .cmp-card__bar { height: 4px; }
+.cmp-dash__body .cmp-card__o { font-size: 11px; }
+.cmp-dash__body .change-chart { grid-template-columns: minmax(96px, max-content) minmax(0, 1fr) 58px; gap: 3px 10px; }
+.cmp-dash__body .change-chart__row > .mono { font-size: 11px; }
+.cmp-dash__body .change-chart__row > b { font-size: 12px; }
+.cmp-dash__body .change-chart__track { height: 10px; }
+/* half a screen and phones: one column; it may scroll there */
+@media (max-width: 900px) { .cmp-dash__body { grid-template-columns: minmax(0, 1fr); } }
 
 /* the power curve's difference at each duration */
 .is-zoomed .curve-diff.zoom-detail { display: grid; }
@@ -619,7 +642,7 @@ a.strava-chip:hover { color: var(--white); }
 .donut__hole { width: 62%; aspect-ratio: 1; border-radius: 50%; background: var(--card); display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 2px; text-align: center; }
 .donut__hole b { font-size: clamp(26px, 3vw, 40px); }
-.donut__hole .mono { font-size: 10px; color: var(--muted); padding: 0 8px; }
+.donut__hole .mono { font-size: 11px; color: var(--muted); padding: 0 8px; }
 .donut__legend { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .donut__legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 60px 44px; gap: 8px; align-items: center; font-size: 14px; color: var(--white); }
 .donut__legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--zone); box-shadow: 0 0 6px var(--zone); }
@@ -628,10 +651,44 @@ a.strava-chip:hover { color: var(--white); }
 
 /* an enlarged panel whose content is shorter than the window: the content sits in the middle, the title stays on top */
 .panel.is-zoomed .tiz-donuts.zoom-detail,
-.panel.is-zoomed .cmp-dash.zoom-detail,
 .panel.is-zoomed.dash__intervals > .table-scroll { margin-top: auto; margin-bottom: auto; }
 .panel.is-zoomed #zonebar, .panel.is-zoomed #efforts { margin-top: auto; }
 .panel.is-zoomed #zone-detail, .panel.is-zoomed #efforts-detail { margin-bottom: auto; }
 .panel.is-zoomed .tiz-donuts { align-items: center; justify-items: center; }
 .panel.is-zoomed.dash__intervals > .table-scroll { flex: none; max-height: calc(100% - 60px); }
 .panel.is-zoomed.dash__intervals .intervals td, .panel.is-zoomed.dash__intervals .intervals th { font-size: 14px; padding: 9px 10px; }
+
+/* while the summary loads: a quiet message in the middle, not an empty page */
+.summary-loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  min-height: 60vh; text-align: center; }
+.summary-loading[hidden] { display: none; }
+.summary-loading .mono { color: var(--muted); }
+
+/* the enlarged compare on a smaller window (a laptop, 1024 × 700): tighter, so it still fits one screen */
+@media (max-height: 780px) and (min-width: 901px), (max-width: 1150px) and (min-width: 901px) {
+  .cmp-dash { gap: 8px; }
+  .cmp-dash__point { padding: 5px 10px; font-size: 12.5px; }
+  .cmp-dash__point b { font-size: 14px; }
+  .cmp-dash__body { grid-template-columns: minmax(210px, 0.7fr) minmax(0, 2fr); gap: 8px 16px; }
+  .cmp-dash__groups { gap: 6px; }
+  .cmp-dash__body .cmp-dash__cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
+  .cmp-dash__body .cmp-card { gap: 2px; padding: 4px 8px 5px; }
+  .cmp-dash__body .cmp-card__v b { font-size: 15px; }
+  .cmp-dash__body .cmp-card__bar { height: 3px; }
+  .cmp-dash__body .change-chart { gap: 2px 8px; }
+  .cmp-dash__body .change-chart__track { height: 8px; }
+}
+
+/* the share card: drawn off screen at 1080 × 1080 for a picture */
+.share-card { position: fixed; left: -12000px; top: 0; width: 1080px; height: 1080px; box-sizing: border-box; padding: 64px 56px 40px;
+  display: flex; flex-direction: column; gap: 22px; background: var(--bg); }
+.share-card__title { margin: 0; font-size: 64px; line-height: 1.05; }
+.share-card__when { font-size: 16px; color: var(--muted); }
+.share-card__line { margin: 0; font-size: 22px; color: var(--white); }
+.share-card__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.share-card__stats .stat { padding: 14px 18px; }
+.share-card__stats .stat > .mono { font-size: 15px; }
+.share-card__stats .stat__v b { font-size: 40px; }
+.share-card__frame { position: relative; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.share-card__chart { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
+.picture-menu .nsel__button { height: 44px; }
