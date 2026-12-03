@@ -138,5 +138,7 @@ export function holdToConfirm(button, { hold = "Hold to end", confirm, busy, act
 // End the ride and open its summary.
 export async function endRide() {
   const r = await fetch("/api/ride/stop", { method: "POST" });
-  if (r.ok) location.href = `/summary.html?ride=${(await r.json()).id}`;
+  if (!r.ok) return;
+  try { sessionStorage.setItem("wd.justEnded", "1"); } catch { /* the summary then just says it is loading */ }
+  location.href = `/summary.html?ride=${(await r.json()).id}`;
 }

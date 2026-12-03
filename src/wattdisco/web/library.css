@@ -1,7 +1,7 @@
 /* All workouts: cards with their zone strip, the same filters as TRAIN. The grid scrolls inside the card. */
 .page { height: 100dvh; display: flex; flex-direction: column; }
 .page main { flex: 1; min-height: 0; display: flex; justify-content: center; padding: clamp(12px, 3vh, 36px) var(--gutter); }
-.lib { width: min(1360px, 100%); min-height: 0; gap: 14px; }
+.lib { width: min(var(--page-max), 100%); min-height: 0; gap: 14px; }
 .lib__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .lib__title { display: flex; flex-direction: column; }
 .lib__title .neon-title { font-size: clamp(28px, 4vw, 44px); }

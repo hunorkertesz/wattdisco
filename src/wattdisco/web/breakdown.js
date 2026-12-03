@@ -1,6 +1,6 @@
 // Sensor breakdown of a finished ride: /api/rides/<id>/sensors (core/sensor_report.py) for the numbers and
 // /api/rides/<id>/compare for each source's seconds (the ride charts). Power and Heart rate tabs, one screen each.
-import { PHASE_LABEL, chipGroup, el, fmtClock, renderStrip, toast, zoomButton } from "/components.js";
+import { PHASE_LABEL, chipGroup, el, fmtClock, forStrava, renderStrip, toast, zoomButton } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "compare" });
@@ -534,7 +534,7 @@ function frame(ctx, x, y, w, h, color = "#2A1A44") {
   ctx.restore();
 }
 
-/** A 1600 × 900 picture of the open tab: the verdict, the ride chart, the line (power) and the main numbers. */
+/** A picture of the open tab, drawn at 1600 × 900 and placed for Strava,: the verdict, the ride chart, the line (power) and the main numbers. */
 async function sharePicture() {
   await document.fonts.ready;
   const kind = tab;
@@ -644,7 +644,8 @@ async function sharePicture() {
   ctx.fillStyle = "#B6A9D4";
   ctx.fillText("WATT DISCO · INDOOR CYCLING · FREE, SOURCE AVAILABLE", 40, H - 30);
 
-  const blob = await new Promise((done) => c.toBlob(done, "image/png"));
+  // placed for a Strava activity (components.forStrava): nothing important cut however Strava shows it
+  const blob = await forStrava(await new Promise((done) => c.toBlob(done, "image/png")), "#070B0A");
   const url = URL.createObjectURL(blob);
   const a = el("a", { href: url, download: `wattdisco-sensors-${rideId}-${kind}.png` });
   document.body.append(a);

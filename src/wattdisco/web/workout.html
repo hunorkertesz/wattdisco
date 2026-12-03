@@ -9,7 +9,7 @@
 </head>
 <body class="clean" data-own-scale>
 <div class="app" id="app">
-  <header class="strip" id="strip"></header>
+  <header class="strip no-picture" id="strip"></header>
 
   <section class="hud">
     <div class="hud__title">
@@ -43,7 +43,7 @@
   <section class="chart-area">
 
     <!-- Controls: hidden while riding, back on mouse move, tap or any key. View and chart on top. -->
-    <nav class="dock" id="dock" aria-label="View controls">
+    <nav class="dock no-picture" id="dock" aria-label="View controls">
       <div class="dock__group" role="group" aria-label="View">
         <button class="chip" type="button" data-view="standard">Standard</button>
         <button class="chip" type="button" data-view="nerd">Nerd <kbd>N</kbd></button>
@@ -52,6 +52,7 @@
       <a class="btn btn--sm btn--teal" href="/compare.html">Compare <kbd>C</kbd></a>
       <button class="chip" type="button" id="ghost-btn" hidden aria-pressed="true" title="Ride against your best time up this climb">Ghost <kbd>G</kbd></button>
       <button class="btn btn--sm btn--icon" type="button" id="help" aria-label="What the numbers mean" title="What the numbers mean">?</button>
+      <button class="chip" type="button" id="picture" title="This screen as a picture for your Strava activity (P)">Picture <kbd>P</kbd></button>
       <span id="add-metric"></span>
       <div class="dock__group" role="group" aria-label="Chart zoom">
         <button class="btn btn--sm btn--icon" type="button" id="zoom-out" aria-label="Zoom out">−</button>
@@ -61,7 +62,7 @@
       </div>
     </nav>
     <!-- This interval and the ride: a second dock at the bottom of the chart, shown and hidden with the top one. -->
-    <nav class="dock dock--bottom" id="dock-ride" aria-label="Interval and ride">
+    <nav class="dock dock--bottom no-picture" id="dock-ride" aria-label="Interval and ride">
       <div class="dock__group nerd-only" id="interval-group" role="group" aria-label="This interval">
         <span class="zoom-label">INTERVAL</span>
         <button class="btn btn--sm btn--icon btn--pink" type="button" id="easier" aria-label="Easier by 5 W" title="Easier by 5 W (↓)">−</button>
@@ -73,12 +74,12 @@
       <button class="btn btn--sm btn--danger" type="button" id="end-ride">End ride</button>
     </nav>
     <!-- Where each dock appears on hover; the handle is the hint that it is there. -->
-    <div class="dock-zone dock-zone--top" id="zone-top"><button class="dock-handle" type="button" aria-label="Show view controls"></button></div>
-    <div class="dock-zone dock-zone--bottom" id="zone-ride"><button class="dock-handle" type="button" aria-label="Show interval and ride controls"></button></div>
+    <div class="dock-zone dock-zone--top no-picture" id="zone-top"><button class="dock-handle" type="button" aria-label="Show view controls"></button></div>
+    <div class="dock-zone dock-zone--bottom no-picture" id="zone-ride"><button class="dock-handle" type="button" aria-label="Show interval and ride controls"></button></div>
     <div class="chart-wrap">
       <canvas id="chart" role="img" aria-label="Workout chart with target power, power and heart rate, or a climb's profile with your position"></canvas>
       <div class="phase-pill" id="pill" hidden></div>
-      <button class="sound-hint" type="button" id="sound-hint" hidden>Tap for sound cues</button>
+      <button class="sound-hint no-picture" type="button" id="sound-hint" hidden>Tap for sound cues</button>
     </div>
   </section>
 
@@ -138,7 +139,7 @@
     </div>
   </section>
 
-  <div class="ride-over" id="paused" hidden>
+  <div class="ride-over no-picture" id="paused" hidden>
     <div class="card ride-over__card" role="dialog" aria-labelledby="paused-title">
       <h2 class="neon-title" id="paused-title">Paused</h2>
       <span class="mono" id="paused-why">Workout clock stopped · trainer released · nothing is recorded</span>
@@ -156,7 +157,7 @@
   </div>
 
   <!-- the workout's last phase is over (the ride goes on until End ride): a moment to see it, once per ride -->
-  <div class="ride-over" id="complete" hidden>
+  <div class="ride-over no-picture" id="complete" hidden>
     <div class="card ride-over__card" role="dialog" aria-labelledby="complete-title">
       <h2 class="neon-title" id="complete-title">Workout complete</h2>
       <span class="complete-line" id="complete-line"></span>
@@ -168,7 +169,7 @@
     </div>
   </div>
 
-  <div class="ride-over" id="ride-over" hidden>
+  <div class="ride-over no-picture" id="ride-over" hidden>
     <div class="card ride-over__card" role="dialog" aria-labelledby="ride-over-title">
       <h2 class="neon-title" id="ride-over-title">Ride saved</h2>
       <span class="mono" id="ride-over-text">Sensors stay connected. Start again whenever you are ready.</span>
@@ -179,11 +180,11 @@
     </div>
   </div>
 
-  <div class="conn-banner" id="conn" role="status" hidden>Connection to Watt Disco lost · reconnecting…</div>
+  <div class="conn-banner no-picture" id="conn" role="status" hidden>Connection to Watt Disco lost · reconnecting…</div>
 </div>
 
 <script type="module">
-import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, setZoneTops, toast, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
+import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, savePicture, setZoneTops, toast, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
 import { Trace, drawClimbProfile, drawWorkoutChart } from "/charts.js";
 import { CLIMB_CREDIT, RoadView } from "/road.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
@@ -399,6 +400,7 @@ const dock = setupDock({
     arrowdown: () => !nerd || $("easier").disabled || adjust(-1),
     s: () => !nerd || $("skip").disabled || $("skip").click(), // twice to skip, like the button
     g: () => climbing && setGhost(!ghostOn),
+    p: () => takePicture(),
   },
 });
 
@@ -411,6 +413,13 @@ function setGhost(on) {
   render(live.store);
 }
 $("ghost-btn").onclick = () => setGhost(!ghostOn);
+
+// The ride screen as a picture for the Strava activity (placed so nothing important is cut); controls left out.
+function takePicture() {
+  const id = live.store.state?.ride?.id ?? new Date().toISOString().slice(0, 16).replace(/\D/g, "");
+  savePicture($("app"), `wattdisco-${String(id).replace(/[^A-Za-z0-9-]/g, "")}-ride.png`);
+}
+$("picture").onclick = takePicture;
 
 // A climb: the road just ahead, small, under the power number (road.js); the profile stays the main chart.
 const road = new RoadView($("road"));

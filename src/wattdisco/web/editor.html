@@ -8,7 +8,7 @@
 <style>
   /* One screen: the chart takes the spare height; the phase card keeps its buttons at the top. */
   .page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
-  .page main { flex: 1; min-height: 0; width: 100%; max-width: 1360px; margin: 0 auto; padding: clamp(8px, 2vh, 16px) var(--gutter) clamp(10px, 2.4vh, 24px); display: flex; flex-direction: column; gap: clamp(8px, 1.6vh, 14px); }
+  .page main { flex: 1; min-height: 0; width: 100%; max-width: calc(var(--page-max) + 2 * var(--gutter)); margin: 0 auto; padding: clamp(8px, 2vh, 16px) var(--gutter) clamp(10px, 2.4vh, 24px); display: flex; flex-direction: column; gap: clamp(8px, 1.6vh, 14px); }
   .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .top__left { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
   .name {

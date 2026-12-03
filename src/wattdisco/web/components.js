@@ -92,33 +92,81 @@ export function renderStrip(header, { active }) {
   );
   const devices = el("div", { class: "strip__devices", "aria-live": "polite" });
   header.replaceChildren(logo(), tabs, devices);
+  // Every screen shows the sensors in use: the ride screens feed them live (renderDeviceChips); the others ask
+  // once and then every 15 s, unless live data came in meanwhile.
+  const refresh = async () => {
+    if (Date.now() - (devices._devs?.at ?? 0) < 10_000) return;
+    try {
+      const s = await (await fetch("/api/state")).json();
+      if (Array.isArray(s.devices)) renderDeviceChips(devices, s.devices);
+    } catch { /* the app is starting or gone: the dots stay as they were */ }
+  };
+  setTimeout(refresh, 400);
+  setInterval(refresh, 15_000);
   return { devices };
 }
 
-// One chip per sensor in use: green ok, amber no signal, red lost. Found-only devices are left out.
+// The sensors in use, in the top strip: one dot each (green ok, amber no signal, red lost). A click opens a small
+// list under the dots with every sensor's full name, what it is used for, what it reads now and its battery, and a
+// way to Devices. The list follows the live data while it is open. Found-only devices are left out.
+const ROLE_WORD = { power: "Power", cadence: "Cadence", control: "Trainer control", heart_rate: "Heart rate", temperature: "Temperature" };
+function devKind(d) {
+  if (d.state === "lost") return ["lost", "Lost · reconnecting"];
+  if (d.state !== "connected") return ["", d.state.charAt(0).toUpperCase() + d.state.slice(1)];
+  if (d.no_data) return ["warn", "No signal"];
+  return ["ok", ""];
+}
 export function renderDeviceChips(container, devices) {
-  container.replaceChildren(
-    ...devices.filter((d) => d.state !== "found" && d.state !== "disconnected").map((d) => {
-      let kind = "ok";
-      let status = "";
-      if (d.state === "lost") { kind = "lost"; status = "LOST"; }
-      else if (d.state !== "connected") { kind = ""; status = d.state.toUpperCase(); }
-      else if (d.no_data) { kind = "warn"; status = "NO SIGNAL"; }
-      const name = d.name.toUpperCase();
-      return el("span", { class: `dev-chip${kind ? ` dev-chip--${kind}` : ""}`, title: status ? `${d.name}: ${status}` : d.name },
-        el("span", { class: "dot" }),
-        el("span", { class: "dev-chip__name", text: name }),
-        status ? el("span", { text: `· ${status}` }) : null,
-      );
-    }),
-  );
-  // Names go when they do not fit; the dots (and any problem) stay, the name is in the tooltip.
-  // (Measured from the chips, because right-aligned overflow does not show in scrollWidth.)
-  container.classList.remove("is-compact");
-  const gap = parseFloat(getComputedStyle(container).columnGap) || 0;
-  const chips = [...container.children];
-  const needed = chips.reduce((sum, c) => sum + c.offsetWidth, 0) + gap * Math.max(0, chips.length - 1);
-  if (needed > container.clientWidth) container.classList.add("is-compact");
+  const list = devices.filter((d) => d.state !== "found" && d.state !== "disconnected");
+  let ui = container._devs;
+  if (!ui) {
+    const button = el("button", { class: "dev-dots", type: "button", "aria-haspopup": "true", "aria-expanded": "false" });
+    const pop = el("div", { class: "dev-pop", role: "dialog", "aria-label": "Connected sensors", hidden: true });
+    const close = () => { pop.hidden = true; button.setAttribute("aria-expanded", "false"); };
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      pop.hidden = !pop.hidden;
+      button.setAttribute("aria-expanded", String(!pop.hidden));
+      if (!pop.hidden) fill();
+    });
+    document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { close(); button.focus(); } });
+    const fill = () => {
+      const devs = ui.devices;
+      pop.replaceChildren(
+        el("span", { class: "mono dev-pop__title", text: devs.length ? `Sensors in use · ${devs.length}` : "No sensors connected" }),
+        ...devs.map((d) => {
+          const [kind, status] = devKind(d);
+          const reading = [d.watts != null ? `${d.watts} W` : null,
+            d.cadence != null && (d.roles ?? []).includes("cadence") ? `${Math.round(d.cadence)} rpm` : null,
+            d.bpm != null ? `${d.bpm} bpm` : null].filter(Boolean).join(" · ");
+          const order = Object.keys(ROLE_WORD);
+          const roles = [...(d.roles ?? [])].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((r) => ROLE_WORD[r] ?? r).join(" · ");
+          return el("div", { class: `dev-pop__row${kind ? ` is-${kind}` : ""}` },
+            el("span", { class: "dot" }),
+            el("span", { class: "dev-pop__main" }, el("b", { text: d.name }),
+              el("span", { class: "dev-pop__roles", text: status || roles || "Connected" })),
+            el("span", { class: "dev-pop__read", text: reading }),
+            el("span", { class: `dev-pop__batt${d.battery != null && d.battery <= 20 ? " is-low" : ""}`,
+              text: d.battery != null ? `${d.battery} %` : "" }));
+        }),
+        el("a", { class: "mono dev-pop__link", href: "/connect.html", text: "Devices ›" }));
+    };
+    ui = container._devs = { button, pop, fill, devices: [] };
+    container.replaceChildren(button, pop);
+  }
+  ui.devices = list;
+  ui.at = Date.now();
+  const problems = list.filter((d) => devKind(d)[0] !== "ok").length;
+  ui.button.replaceChildren(...(list.length ? list : [null]).map((d) => {
+    const kind = d ? devKind(d)[0] : "none";
+    return el("span", { class: `dot${kind ? ` dot--${kind}` : ""}` });
+  }));
+  const label = !list.length ? "No sensors connected · show"
+    : `${list.length} sensor${list.length === 1 ? "" : "s"} connected${problems ? `, ${problems} with a problem` : ""} · show the list`;
+  ui.button.setAttribute("aria-label", label);
+  ui.button.title = list.map((d) => d.name).join(" · ") || "No sensors connected";
+  if (!ui.pop.hidden) ui.fill();
 }
 
 // Group of pill buttons where exactly one is pressed (e.g. RAW / 3 S / 10 S).
@@ -726,42 +774,60 @@ async function withMark(shot, bg) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(img, 0, 0);
-  const base = img.naturalHeight + strip * 0.7;
-  const right = c.width - strip * 0.6;
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "right";
-  ctx.font = `700 ${Math.round(strip * 0.42)}px "Chakra Petch", sans-serif`;
-  ctx.fillStyle = "#3DD9FF";
-  ctx.shadowColor = "#3DD9FF";
-  ctx.shadowBlur = strip * 0.2;
-  ctx.fillText("DISCO", right, base);
-  const disco = ctx.measureText("DISCO").width;
-  ctx.font = `${Math.round(strip * 0.62)}px "Yellowtail", cursive`;
-  ctx.fillStyle = "#FF3D81";
-  ctx.shadowColor = "#FF3D81";
-  ctx.fillText("Watt", right - disco - strip * 0.12, base);
+  drawMark(ctx, c.width - strip * 0.6, img.naturalHeight + strip * 0.7, strip);
   return new Promise((done) => c.toBlob(done, "image/png"));
 }
 
-// Fit a picture into a fixed size (a square post, a wide 1920 × 1080), centred on the page's background.
-async function fitTo(blob, [w, h], bg) {
+// ---------- pictures for Strava ----------
+// Strava shows an activity's photo cut to different shapes (the feed, the activity page, the phone app), so a
+// picture is 1600 × 1200 (4:3) with everything inside the middle 1200 × 900: shown 4:3, square or wide (16:9),
+// only empty background is cut, never the ride's name or numbers. The Watt Disco mark sits inside that middle too.
+export const STRAVA = { w: 1600, h: 1200, safe: { w: 1200, h: 900 } };
+
+function drawMark(ctx, right, base, size) {
+  ctx.save();
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "right";
+  ctx.font = `700 ${Math.round(size * 0.42)}px "Chakra Petch", sans-serif`;
+  ctx.fillStyle = "#3DD9FF";
+  ctx.shadowColor = "#3DD9FF";
+  ctx.shadowBlur = size * 0.2;
+  ctx.fillText("DISCO", right, base);
+  const disco = ctx.measureText("DISCO").width;
+  ctx.font = `${Math.round(size * 0.62)}px "Yellowtail", cursive`;
+  ctx.fillStyle = "#FF3D81";
+  ctx.shadowColor = "#FF3D81";
+  ctx.fillText("Watt", right - disco - size * 0.12, base);
+  ctx.restore();
+}
+
+/** A picture (PNG blob) placed for Strava: STRAVA size, the content in the safe middle, the mark under it. */
+export async function forStrava(blob, bg = getComputedStyle(document.body).backgroundColor) {
+  await Promise.all([document.fonts?.load('700 20px "Chakra Petch"'), document.fonts?.load('20px "Yellowtail"')]).catch(() => {});
   const img = new Image();
   img.src = URL.createObjectURL(blob);
   try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
+  const { w, h, safe } = STRAVA;
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const ctx = c.getContext("2d");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
-  const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const mark = 56; // the mark's strip at the bottom of the safe middle
+  const boxW = safe.w, boxH = safe.h - mark;
+  const k = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
   const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+  const x0 = (w - safe.w) / 2, y0 = (h - safe.h) / 2;
+  const top = y0 + (boxH - dh) / 2;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  ctx.drawImage(img, x0 + (boxW - dw) / 2, top, dw, dh);
+  drawMark(ctx, x0 + (boxW + dw) / 2 - 12, top + dh + mark * 0.72, mark); // a little inside the safe edge
   return new Promise((done) => c.toBlob(done, "image/png"));
 }
 
-/** size: null (as on screen, twice its size) or [width, height] in pixels (the picture is fitted into it). */
-export async function savePicture(node, filename = "wattdisco-picture.png", { size = null } = {}) {
+/** size: "strava" (the default: ready to add to a Strava activity) or null (as on screen, twice its size, with the
+ *  mark under it, for other uses). */
+export async function savePicture(node, filename = "wattdisco-picture.png", { size = "strava" } = {}) {
   toast("Making the picture…");
   try {
     const lib = await loadPictureLib();
@@ -774,8 +840,7 @@ export async function savePicture(node, filename = "wattdisco-picture.png", { si
       style: { position: "relative", inset: "auto", top: "0", left: "0", right: "auto", bottom: "auto", margin: "0",
         transform: "none", width: `${width}px`, height: `${height}px`, maxHeight: "none", overflow: "visible" } });
     if (!shot) throw new Error("nothing to draw");
-    const marked = await withMark(shot, bg);
-    const blob = size ? await fitTo(marked, size, bg) : marked;
+    const blob = size === "strava" ? await forStrava(shot, bg) : await withMark(shot, bg);
     const url = URL.createObjectURL(blob);
     const a = el("a", { href: url, download: filename, class: "visually-hidden" });
     document.body.append(a);
@@ -797,7 +862,8 @@ const SHORTCUTS = {
     ["+ / −", "zoom the chart in or out"], ["F", "the whole workout (or climb) in the chart"], SOUND_KEY,
     ["G", "on a climb: the ghost of your best ride on or off"],
     ["↑ / ↓", "nerd mode: this interval 5 W harder or easier"], ["S", "nerd mode: skip to the next phase (twice)"],
-    ["Esc", "hide the controls"], ["Double tap", "touch screens: tap the chart twice to pause or resume"],
+    ["P", "this screen as a picture for Strava"], ["Esc", "hide the controls"],
+    ["Double tap", "touch screens: tap the chart twice to pause or resume"],
   ],
   "/big.html": [["Space", "pause or resume"], ["N", "back to the workout, in nerd mode"], ["B", "back to the workout"],
     ["C", "sensor comparison"], SOUND_KEY],
