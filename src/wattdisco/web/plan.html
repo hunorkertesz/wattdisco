@@ -12,6 +12,13 @@
   <header class="strip" id="strip"></header>
   <main>
     <div class="plan">
+      <!-- the page's title at once, until the plans arrive (no empty page between screens) -->
+      <div class="plan__head" id="plan-wait">
+        <div class="plan__title">
+          <span class="mono">Multi-week · suggests your next ride</span>
+          <h1 class="neon-title">Training plans</h1>
+        </div>
+      </div>
       <!-- no plan yet: choose one -->
       <section id="choose" hidden aria-labelledby="choose-title" style="display: contents">
         <div class="plan__head">
@@ -174,6 +181,7 @@ function render(data) {
   tailorControls("tailor-running", activeOpts ?? opts, changeRunning);
   if (detail && a?.id === detail.id) tailorControls("tailor-detail", activeOpts, changeRunning);
   else tailorControls("tailor-detail", opts, previewWith);
+  $("plan-wait").hidden = true;
   $("detail").hidden = !detail;
   $("choose").hidden = !!detail || !!data.active;
   $("running").hidden = !!detail || !data.active;

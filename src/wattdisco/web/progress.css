@@ -2,7 +2,7 @@
 
 .page { height: 100dvh; display: flex; flex-direction: column; }
 .page main { flex: 1; min-height: 0; display: flex; justify-content: center; padding: clamp(10px, 2.4vh, 28px) var(--gutter); }
-.prog { width: min(1360px, 100%); min-height: 0; display: flex; flex-direction: column; gap: clamp(8px, 1.6vh, 16px); }
+.prog { width: min(var(--page-max), 100%); min-height: 0; display: flex; flex-direction: column; gap: clamp(8px, 1.6vh, 16px); }
 .prog [hidden] { display: none !important; }
 .prog__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; }
 .prog__title { display: flex; flex-direction: column; gap: 2px; }
@@ -104,3 +104,14 @@ a.climbs__time:hover { color: var(--white); }
   border: 1px solid color-mix(in srgb, var(--cyan) 45%, var(--line)); background: color-mix(in srgb, var(--cyan) 8%, var(--card));
   color: var(--white); font-size: 14px; }
 .prog-empty[hidden] { display: none; }
+
+/* fitness, fatigue and form explained: over the chart, so the panel keeps its size */
+.tile:has(.fit-info) { position: relative; }
+.tile__head:has(#fit-title) { justify-content: flex-start; }
+.tile__head:has(#fit-title) .readout { margin-left: auto; }
+.fit-info { position: absolute; left: 12px; right: 12px; top: 52px; z-index: 3; background: var(--card); max-height: calc(100% - 64px); overflow: auto; }
+.fit-info__note { font-size: 12px; }
+
+.ftp-empty { margin: 0; }
+.ftp-empty[hidden] { display: none; }
+.empty .link { display: inline-block; margin-top: 4px; }

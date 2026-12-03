@@ -11,10 +11,6 @@
   .wrap { width: min(760px, 100%); display: flex; flex-direction: column; gap: 16px; }
   .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
   .head .neon-title { font-size: clamp(32px, 5vw, 52px); }
-  .close {
-    flex: none; display: grid; place-items: center; width: 44px; height: 44px;
-    border: 1.5px solid var(--line-strong); border-radius: 22px; color: var(--white); font-size: 22px; text-decoration: none;
-  }
   .card { gap: 14px; padding: 24px; }
   .card__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .card__title { margin: 0; font-size: 18px; font-weight: 600; }
@@ -100,7 +96,6 @@
           <h1 class="neon-title">Upload ride</h1>
           <span class="mono" id="ride-line"></span>
         </div>
-        <a class="close" id="close" href="/summary.html" aria-label="Close">×</a>
       </div>
 
       <section class="card">
@@ -225,7 +220,7 @@ if (summary) {
   $("ride-line").textContent = parts.join(" · ").toUpperCase();
   $("save-fit").href = `/api/rides/${summary.id}/export.fit`;
   $("compare").href = `/breakdown.html?ride=${summary.id}`;
-  $("close").href = $("skip").href = $("back").href = `/summary.html?ride=${summary.id}`;
+  $("skip").href = $("back").href = `/summary.html?ride=${summary.id}`;
   $("sim-warn").hidden = !summary.sim;
   const d = await json(`/api/rides/${summary.id}/description`);
   $("name").value = d.name;

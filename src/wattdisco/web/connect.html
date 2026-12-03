@@ -10,10 +10,6 @@
   .page main { flex: 1; display: flex; align-items: center; justify-content: center; padding: clamp(16px, 4vh, 40px) var(--gutter); }
   .card { width: min(880px, 100%); }
   .card__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .close {
-    flex: none; display: grid; place-items: center; width: 44px; height: 44px;
-    border: 1.5px solid var(--line-strong); border-radius: 22px; color: var(--white); font-size: 22px; text-decoration: none;
-  }
   .list { display: flex; flex-direction: column; gap: 14px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .dot--on { background: var(--teal); box-shadow: 0 0 8px var(--teal); }
@@ -45,7 +41,6 @@
     .info b { font-size: 16px; }
     .row .btn { height: 36px; padding: 0 16px; font-size: 13px; }
     .chip { height: 28px; padding: 0 11px; }
-    .close { width: 36px; height: 36px; }
   }
   @media (max-height: 700px) and (min-width: 601px) {
     .card { padding: 12px 18px; gap: 6px; }
@@ -69,10 +64,11 @@
     <section class="card">
       <div class="card__head">
         <div>
+          <!-- a page goes back with "‹ …"; a × is only for cards floating over a page -->
+          <a class="back-link mono" href="/train">‹ Train</a>
           <h1 class="neon-title">Connect devices</h1>
           <span class="mono" id="scan-state">Bluetooth · scanning…</span>
         </div>
-        <a class="close" href="/train" aria-label="Close">×</a>
       </div>
 
       <div class="row" id="reconnect">

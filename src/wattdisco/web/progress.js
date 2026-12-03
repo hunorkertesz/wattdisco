@@ -1,5 +1,5 @@
 // Progress across rides: fitness / fatigue / form, power curve, FTP history, power sources over weeks.
-import { chipGroup, criticalPowerLine, el, loading, renderStrip, zoomButton } from "/components.js";
+import { chipGroup, criticalPowerLine, el, infoButton, loading, renderStrip, zoomButton } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "progress" });
@@ -188,6 +188,19 @@ function clip(ctx, left, top, right, bottom) {
 }
 
 // ---------- data ----------
+// What fitness, fatigue and form mean, behind an "i" next to the panel's title (floats over the chart).
+{
+  const info = el("div", { class: "info-text fit-info" },
+    el("p", {}, el("b", { text: "Training load" }), " is how hard a ride was: an hour at your FTP is 100, an easy hour about 50."),
+    el("p", {}, el("b", { text: "Fitness" }), " is your training load averaged over the last 6 weeks: what you have built. It rises slowly with regular riding."),
+    el("p", {}, el("b", { text: "Fatigue" }), " is the average over the last week: how tired you are now. It rises fast after hard days and falls fast with rest."),
+    el("p", {}, el("b", { text: "Form" }), " is yesterday's fitness minus fatigue. Below 0 you are training and a bit tired: −10 to −30 is normal "
+      + "while building. Above 0 you are fresh, good before a test or an event. Far below −30 for long: take easy days."),
+    el("p", { class: "fit-info__note", text: "General guidance, not medical advice." }));
+  const title = document.getElementById("fit-title");
+  title.after(infoButton(info, "What fitness, fatigue and form mean"));
+  title.closest(".tile").append(info);
+}
 const data = await loading(fetch("/api/progress").then((r) => r.json()));
 document.getElementById("prog-empty").hidden = (data.rides ?? 1) > 0;
 const RANGES = [{ value: "42", label: "6 W" }, { value: "91", label: "3 M" }, { value: "365", label: "1 Y" }, { value: "all", label: "All" }];
@@ -197,9 +210,12 @@ const rangeGroup = chipGroup(RANGES, { value: range, label: "Time range",
 $("range").replaceWith(rangeGroup);
 
 const today = new Date(new Date().toDateString()).getTime();
+// Where a time chart starts: the range picked, but never long before the first data (a few days before it, and at
+// least two weeks shown), so a new rider's chart isn't mostly empty on the left.
 function rangeFrom(first) {
-  if (range === "all") return Math.min(first ?? today, today - 13 * DAY);
-  return today - (Number(range) - 1) * DAY;
+  const start = first == null ? today : first - 3 * DAY;
+  if (range === "all") return Math.min(start, today - 13 * DAY);
+  return Math.min(Math.max(today - (Number(range) - 1) * DAY, start), today - 13 * DAY);
 }
 const at = (iso) => new Date(new Date(iso).toDateString()).getTime(); // local midnight
 
@@ -353,6 +369,7 @@ function drawFtp() {
         e.rebuilt ? el("span", { title: "Worked out from your rides: the FTP each ride started with" }, " · from your rides") : null));
   }));
 
+  $("ftp-empty").hidden = entries.some((e) => e.from != null); // only the starting FTP: say how it changes
   const canvas = $("ftp-chart");
   interactive("ftp", canvas, drawFtp);
   const { ctx, w, h } = fit(canvas);
