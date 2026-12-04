@@ -1,6 +1,6 @@
 [project]
 name = "wattdisco"
-version = "1.6.2"
+version = "1.6.3"
 description = "Indoor cycling training app: smart trainer, power meter and heart rate over Bluetooth"
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
