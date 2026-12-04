@@ -40,6 +40,7 @@ class Recorder:
         self.path = path
         self._queue: queue.SimpleQueue = queue.SimpleQueue()
         self._closed = False
+        self.error: str | None = None  # why the last write failed (a full disk), until one succeeds again
         path.parent.mkdir(parents=True, exist_ok=True)
         self._thread = threading.Thread(target=self._write_loop, name=f"recorder-{path.stem}", daemon=True)
         self._thread.start()
@@ -68,17 +69,30 @@ class Recorder:
         self._thread.join()
 
     def _write_loop(self) -> None:
-        cut = _ends_mid_line(self.path)
-        with self.path.open("a", encoding="utf-8") as f:
+        try:
+            cut = _ends_mid_line(self.path)
+            f = self.path.open("a", encoding="utf-8")
+        except OSError as e:
+            self.error = e.strerror or str(e)
+            while self._queue.get() is not None:  # nothing can be written: keep the queue from growing
+                pass
+            return
+        with f:
             if cut:  # a ride continued after a crash: end its half-written line, so the next one stays whole
                 f.write("\n")
             while True:
                 record = self._queue.get()
                 if record is None:
                     break
-                f.write(json.dumps(record, separators=(",", ":")) + "\n")
-                if self._queue.empty():
-                    f.flush()
+                # A failed write (a full disk) is said on the ride screen (`error`) and the ride goes on; the
+                # recording carries on by itself once there is room again.
+                try:
+                    f.write(json.dumps(record, separators=(",", ":")) + "\n")
+                    if self._queue.empty():
+                        f.flush()
+                    self.error = None
+                except OSError as e:
+                    self.error = e.strerror or str(e)
 
 
 @dataclass

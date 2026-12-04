@@ -887,8 +887,15 @@ class Ride:
                      "interrupted": self.interrupted, "last_id": self.last_ride_id, "finishing": self.finishing,
                      "review_id": self.review_id},
             # sensors far apart, a heart rate sensor on the cadence, a source missing readings (core/compare.py)
-            "sensor_alerts": self.bench.alerts() if self.active else [],
+            "sensor_alerts": self.alerts() if self.active else [],
         }
+
+    def alerts(self) -> list[dict]:
+        """Warnings in words for the ride screens: the recording can't be written (first), then the sensors'."""
+        out = []
+        if self.recorder is not None and self.recorder.error:
+            out.append({"kind": "recording", "text": f"Ride not being saved · {self.recorder.error} · free some disk space"})
+        return out + self.bench.alerts()
 
     def hello(self) -> dict:
         return {
@@ -1784,10 +1791,14 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
         # Finished rides only: the one being recorded has no summary yet. The history is real rides;
         # include_sim=true adds the latest simulated ride, for pages that open "the last ride".
         rows = await asyncio.to_thread(ride.store.list, exclude=ride.ride_id, include_sim=include_sim)
-        for row in rows:  # an upload in progress is only known in memory
-            if row["id"] in ride.uploading:
+        planned = {e["ride"] for e in (ride.plan or {}).get("log", []) if e.get("ride")}
+        out = []
+        for row in rows:  # copies: the store keeps its rows between calls
+            row = {**row, "plan": row["id"] in planned}  # ticked off a session of the running plan
+            if row["id"] in ride.uploading:  # an upload in progress is only known in memory
                 row["strava"] = {**ride.uploading[row["id"]], "url": None}
-        return rows
+            out.append(row)
+        return out
 
     @app.get("/api/climbs/{workout_id}/times")
     async def climb_times(workout_id: str):
@@ -1798,13 +1809,10 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
     async def ride_summary(ride_id: str):
         return await asyncio.to_thread(ride.store.summary, known_ride(ride_id))
 
-    async def ride_compare(ride_id: str, power: str | None, hr: str | None):
-        return await asyncio.to_thread(ride.store.compare, known_ride(ride_id), {"power": power, "hr": hr})
-
     @app.get("/api/rides/{ride_id}/compare")
     async def finished_compare(ride_id: str, power: str | None = None, hr: str | None = None):
         """A finished ride's sensor comparison; `power` / `hr` pick the reference source."""
-        return (await ride_compare(ride_id, power, hr)).snapshot()
+        return await asyncio.to_thread(ride.store.compare_snapshot, known_ride(ride_id), {"power": power, "hr": hr})
 
     @app.get("/api/rides/{ride_id}/sensors")
     async def ride_sensors(ride_id: str, power: str | None = None, hr: str | None = None):

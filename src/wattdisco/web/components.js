@@ -172,7 +172,7 @@ export function renderDeviceChips(container, devices) {
 // Group of pill buttons where exactly one is pressed (e.g. RAW / 3 S / 10 S).
 // ---------- sensor warning on the ride screens ----------
 
-const SENSOR_ALERT_ORDER = ["cadence_lock", "power_apart", "missing"];
+const SENSOR_ALERT_ORDER = ["recording", "cadence_lock", "power_apart", "missing"];
 
 /** The ride screens' sensor warning (`state.sensor_alerts`, core/compare.py): the most important one in words,
  *  "+n" for the others, as a link to the sensor comparison. Hidden when all is well. */
@@ -182,7 +182,10 @@ export function renderSensorAlert(link, alerts) {
   if (!list.length) return;
   const text = `${list[0].text}${list.length > 1 ? ` · +${list.length - 1}` : ""} ›`;
   if (link.textContent !== text) link.textContent = text;
-  link.title = `${list.map((a) => a.text).join("\n")}\nOpen the sensor comparison (C)`;
+  // the recording warning is about the computer, not a sensor: it doesn't open the sensor comparison
+  const sensors = list[0].kind !== "recording";
+  if (sensors) link.setAttribute("href", "/compare.html"); else link.removeAttribute("href");
+  link.title = `${list.map((a) => a.text).join("\n")}${sensors ? "\nOpen the sensor comparison (C)" : ""}`;
 }
 
 export function chipGroup(options, { value, onChange, label, size = "" }) {
