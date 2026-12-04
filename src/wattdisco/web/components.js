@@ -764,22 +764,45 @@ const floating = (n) => n.nodeType === 1 && ["fixed", "absolute"].includes(getCo
 const keep = (n) => !(n.classList?.contains("toast") || n.classList?.contains("toast-host")
   || (n.classList?.contains("no-picture") && floating(n)));
 
-/** The window as a picture, saved into the pictures folder. */
+/** The window as a picture, saved into the pictures folder. In the app window the system takes it (as a screenshot,
+ *  every chart included: app.Files.snapshot); in a browser the page draws it. What floats over the page and is
+ *  marked .no-picture (hidden ride controls, toasts, a pause card) is hidden for that moment. */
 export async function saveScreen(filename = "wattdisco-picture.png") {
+  const hidden = [...document.querySelectorAll(".no-picture, .toast")].filter((n) => !n.hidden && floating(n))
+    .map((n) => [n, n.style.visibility]);
+  for (const [n] of hidden) n.style.visibility = "hidden";
   try {
-    const lib = await loadPictureLib();
-    await document.fonts?.ready;
-    const width = document.documentElement.clientWidth, height = document.documentElement.clientHeight;
-    const shot = await lib.toBlob(document.body, {
-      pixelRatio: window.devicePixelRatio || 1, backgroundColor: getComputedStyle(document.body).backgroundColor,
-      filter: keep, cacheBust: false, width, height,
-      style: { margin: "0", width: `${width}px`, height: `${Math.max(height, document.body.scrollHeight)}px`,
-        transform: scrollY ? `translateY(${-scrollY}px)` : "none" } });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // drawn without them
+    let shot = null;
+    const api = window.pywebview?.api;
+    if (api?.snapshot) {
+      const r = await api.snapshot();
+      if (r?.ok) shot = await (await fetch(`data:image/png;base64,${r.data}`)).blob();
+    }
+    shot ??= await drawWindow();
+    for (const [n, v] of hidden) n.style.visibility = v;
+    hidden.length = 0;
     if (!shot) throw new Error("nothing to draw");
     await storePicture(shot, filename);
   } catch (e) {
     toast(`Could not make the picture · ${e.message ?? e}`, { warn: true });
+  } finally {
+    for (const [n, v] of hidden) n.style.visibility = v;
   }
+}
+
+async function drawWindow() {
+  const lib = await loadPictureLib();
+  await document.fonts?.ready;
+  const width = document.documentElement.clientWidth, height = document.documentElement.clientHeight;
+  const options = {
+    pixelRatio: window.devicePixelRatio || 1, backgroundColor: getComputedStyle(document.body).backgroundColor,
+    filter: keep, cacheBust: false, width, height,
+    style: { margin: "0", width: `${width}px`, height: `${Math.max(height, document.body.scrollHeight)}px`,
+      transform: scrollY ? `translateY(${-scrollY}px)` : "none" } };
+  // Safari draws the pictures inside (charts) only from the second time on
+  if (/^((?!chrome|android).)*safari/i.test(navigator.userAgent)) await lib.toBlob(document.body, options).catch(() => {});
+  return lib.toBlob(document.body, options);
 }
 
 /** One element drawn at its own size (the summary's share card, made off screen), saved into the pictures folder. */

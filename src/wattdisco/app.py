@@ -146,6 +146,7 @@ class Files:
         self._base_url = base_url
         self._ask_path = ask_path  # (suggested filename) -> chosen path or None
         self._get = fetch or self._fetch
+        self._snap = None  # () -> PNG bytes of the window's page, set once the window exists (mac_snapshot)
 
     def _fetch(self, url: str) -> tuple[bytes, str]:
         with urllib.request.urlopen(url, timeout=30) as r:
@@ -191,6 +192,17 @@ class Files:
         return {"ok": True, "path": str(target)}
 
 
+    def snapshot(self) -> dict:
+        """The window's page as a PNG, taken by the system as a screenshot would be (what is on screen, at the
+        display's pixel density). Only the app window can do this; a browser draws the picture in the page instead."""
+        try:
+            data = (self._snap or (lambda: None))()
+        except Exception as e:  # noqa: BLE001 - a failed picture must never break the ride
+            return {"ok": False, "error": str(e)}
+        if not data:
+            return {"ok": False, "error": "no snapshot here"}
+        return {"ok": True, "data": base64.b64encode(data).decode()}
+
     def open_data_folder(self) -> dict:
         """Show the data folder (rides, workouts, settings) in Finder or Explorer. Only that folder, nothing else."""
         try:
@@ -209,6 +221,33 @@ class Files:
         except OSError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "path": str(self._pictures_dir)}
+
+
+def mac_snapshot(window, timeout: float = 10.0) -> bytes | None:
+    """macOS: the window's web view as a PNG, through WebKit's own snapshot (exactly what is on screen, every chart
+    and canvas included, at the screen's pixel density). None where it can't be taken."""
+    if sys.platform != "darwin":
+        return None
+    from AppKit import NSBitmapImageFileTypePNG, NSBitmapImageRep
+    from PyObjCTools import AppHelper
+    from webview.platforms.cocoa import BrowserView
+
+    view = BrowserView.instances.get(window.uid)
+    if view is None:
+        return None
+    done, out = threading.Event(), {}
+
+    def handler(image, error):
+        if image is not None and error is None:
+            cg = image.CGImageForProposedRect_context_hints_(None, None, None)[0]
+            rep = NSBitmapImageRep.alloc().initWithCGImage_(cg)
+            out["png"] = bytes(rep.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}))
+        done.set()
+
+    AppHelper.callAfter(lambda: view.webview.takeSnapshotWithConfiguration_completionHandler_(None, handler))
+    if not done.wait(timeout):
+        return None
+    return out.get("png")
 
 
 def _show_folder(path: Path) -> None:
@@ -259,6 +298,7 @@ def run_window(sim: bool = False, speed: float = 1.0, scan_seconds: float = 10.0
         x=geometry["x"], y=geometry["y"], min_size=MIN_SIZE, background_color="#070B0A", fullscreen=fullscreen,
         js_api=files,
     )
+    files._snap = lambda: mac_snapshot(window)
     window.events.closing += lambda: save_geometry(window)
     # Not private: keep the page's own preferences (zoom, nerd mode, metric tiles) between runs.
     webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))

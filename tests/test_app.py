@@ -65,7 +65,7 @@ def test_files_cancel_and_foreign_paths(tmp_path):
     files = Files("http://x", lambda name: None, fetch=lambda url: (b"x", ""))
     assert files.save_file("/api/rides/1/export.fit") == {"ok": False, "cancelled": True}
     assert files.save_file("https://evil.example/x")["ok"] is False
-    assert not [a for a in dir(files) if not a.startswith("_") and a not in ("save_file", "save_image", "open_data_folder", "open_pictures_folder")]  # all the page can call
+    assert not [a for a in dir(files) if not a.startswith("_") and a not in ("save_file", "save_image", "snapshot", "open_data_folder", "open_pictures_folder")]  # all the page can call
 
 
 def test_files_open_only_the_data_folder_and_save_summary_pictures(tmp_path):
@@ -117,3 +117,17 @@ def test_window_on_a_missing_display_opens_on_the_main_screen():
     assert fit_geometry(saved, []) == saved
     # no saved place: only the size is kept within the screen
     assert fit_geometry({"width": 1200, "height": 800, "x": None, "y": None}, [laptop])["width"] == 1200
+
+
+def test_snapshot_hands_the_page_a_png_or_says_why_not(tmp_path):
+    import base64
+
+    from wattdisco.app import Files
+
+    files = Files("http://x", lambda name: None, data_dir=tmp_path, pictures_dir=tmp_path)
+    assert files.snapshot() == {"ok": False, "error": "no snapshot here"}  # a browser, or before the window exists
+    files._snap = lambda: b"\x89PNG\r\n\x1a\nrest"
+    r = files.snapshot()
+    assert r["ok"] and base64.b64decode(r["data"]).startswith(b"\x89PNG")
+    files._snap = lambda: (_ for _ in ()).throw(RuntimeError("webkit said no"))
+    assert files.snapshot() == {"ok": False, "error": "webkit said no"}
