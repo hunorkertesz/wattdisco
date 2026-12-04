@@ -228,12 +228,12 @@ function render() {
 
 // the three asked for at once, not one after the other
 const json = (url) => fetch(url).then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.status))));
-const [ridesAsked, plansAsked, libAsked] = [json("/api/rides"), json("/api/plans"), json("/api/workouts")];
-for (const p of [plansAsked, libAsked]) p.catch(() => {}); // a failure is handled where each is used
+const [ridesAsked, libAsked] = [json("/api/rides"), json("/api/workouts")];
+libAsked.catch(() => {}); // a failure is handled where it is used
 try {
   rides = await loading(ridesAsked);
 } catch { rides = []; }
-try { planRides = new Set((await plansAsked).active?.rides ?? []); } catch { /* no plan */ }
+planRides = new Set(rides.filter((r) => r.plan).map((r) => r.id)); // each ride says whether it ticked off a session
 let categories = [];
 try {
   const lib = await libAsked;

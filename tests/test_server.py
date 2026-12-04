@@ -715,6 +715,9 @@ def test_training_plan_api_and_ride_ticks_off(tmp_path):
         assert r["next"]["workout_id"] == "sweet-spot-4x8" and r["rides"] == [ride_id]
         assert c.get(f"/api/rides/{ride_id}/plan").json()["counted"] == {"week": 1, "weeks": 4, "session": 2,
                                                                        "sessions": 3}
+        # the ride list says which rides ticked off a session (History's PLAN tag)
+        listed = {r["id"]: r["plan"] for r in c.get("/api/rides?include_sim=true").json()}
+        assert listed[ride_id] is True and not any(v for k, v in listed.items() if k != ride_id)
         # the recorded ride knows its workout
         assert real(ride_id)["workout_id"] == "endurance-45"
         counted = ride_id

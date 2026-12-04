@@ -6,6 +6,7 @@ clock) is not kept: it goes to sim-ride/ next to it, which holds only the latest
 the progress numbers. The folder is emptied when the next simulated ride starts and at app start.
 """
 
+import contextlib
 import json
 import os
 import time
@@ -38,6 +39,7 @@ class RideStore:
         self.dir = rides_dir
         self.sim_dir = rides_dir.parent / "sim-ride"
         self._rows: dict[str, tuple[tuple, dict]] = {}  # ride id -> (file times, history line)
+        self._compared: dict[tuple, dict] = {}  # the last few comparisons shown (compare_snapshot)
 
     def exists(self, ride_id: str) -> bool:
         return RIDE_ID.match(ride_id) is not None and self.path(ride_id).exists()
@@ -154,6 +156,21 @@ class RideStore:
     def compare(self, ride_id: str, reference: dict[str, str | None] | None = None) -> CompareBench:
         """The ride's sensor comparison, rebuilt from every sensor's recorded samples."""
         return CompareBench.from_ride(self._with_import(ride_id), reference)
+
+    def compare_snapshot(self, ride_id: str, reference: dict[str, str | None] | None = None) -> dict:
+        """The comparison as the screen shows it. Working it out takes about 0.1 s, so the last few are kept in
+        memory until the ride or its imported .fit changes (opening a summary, then Compare, asks for it twice)."""
+        imported = self.path(ride_id, ".import.jsonl")
+        key = (ride_id, tuple(sorted((reference or {}).items())), self.path(ride_id).stat().st_mtime_ns,
+               imported.stat().st_mtime_ns if imported.exists() else None)
+        hit = self._compared.get(key)
+        if hit is None:
+            hit = self.compare(ride_id, reference).snapshot()
+            self._compared[key] = hit
+            while len(self._compared) > 6:  # oldest first; two requests at once may both trim
+                with contextlib.suppress(KeyError, StopIteration, RuntimeError):
+                    self._compared.pop(next(iter(self._compared)))
+        return hit
 
     def import_fit(self, ride_id: str, data: bytes, filename: str) -> dict:
         """Compare with a .fit from a bike computer: only its power, heart rate and cadence are kept (core/fit_import.py)."""
