@@ -92,6 +92,35 @@ def load_geometry(path=DATA_DIR / WINDOW_FILE) -> dict:
         return {"width": DEFAULT_SIZE[0], "height": DEFAULT_SIZE[1], "x": None, "y": None}
 
 
+def fit_geometry(geometry: dict, screens: list) -> dict:
+    """The saved place kept only where a connected screen shows the window's title bar, and the size kept within that
+    screen. A window last closed on a display that is no longer connected opens centred on the main screen instead
+    (macOS can't open a window where no screen is: pywebview fails on it)."""
+    g = dict(geometry)
+    screens = [s for s in screens if getattr(s, "width", 0) > 0 and getattr(s, "height", 0) > 0]
+    if not screens:
+        return g
+    home = screens[0]
+    if g["x"] is not None and g["y"] is not None:
+        bar_x, bar_y = g["x"] + min(100, g["width"] // 2), g["y"] + 20  # a point on the title bar
+        home = next((s for s in screens if s.x <= bar_x < s.x + s.width and s.y <= bar_y < s.y + s.height), None)
+        if home is None:
+            home = screens[0]
+            g["x"] = g["y"] = None
+    g["width"] = max(MIN_SIZE[0], min(g["width"], home.width))
+    g["height"] = max(MIN_SIZE[1], min(g["height"], home.height))
+    return g
+
+
+def _screens() -> list:
+    try:
+        import webview
+
+        return list(webview.screens)
+    except Exception:  # noqa: BLE001 - no screen list: keep the saved place
+        return []
+
+
 def save_geometry(window, path=DATA_DIR / WINDOW_FILE) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -222,7 +251,7 @@ def run_window(sim: bool = False, speed: float = 1.0, scan_seconds: float = 10.0
         time.sleep(0.05)
 
     print(f"Watt Disco running at http://127.0.0.1:{port}  ({'simulated sensors' if sim else 'Bluetooth'})")
-    geometry = load_geometry()
+    geometry = fit_geometry(load_geometry(), _screens())
     window = None
     files = Files(f"http://127.0.0.1:{port}", lambda name: ask_save_path(window, name), pictures_dir=ride.pictures_dir)
     window = webview.create_window(

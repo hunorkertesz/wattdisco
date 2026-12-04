@@ -99,3 +99,21 @@ def test_files_saves_a_picture_the_page_drew_and_nothing_else(tmp_path):
     assert files.save_image("../../etc/x.png", png)["ok"] is False  # only a plain Watt Disco file name
     assert files.save_image("wattdisco-x.png", base64.b64encode(b"#!/bin/sh").decode())["ok"] is False  # only a PNG
     assert files.save_image("wattdisco-x.png", "%%%")["ok"] is False
+
+
+def test_window_on_a_missing_display_opens_on_the_main_screen():
+    from types import SimpleNamespace as S
+
+    from wattdisco.app import fit_geometry
+
+    laptop = S(x=0, y=0, width=1440, height=900)
+    left = S(x=-1920, y=0, width=1920, height=1080)
+    saved = {"width": 1920, "height": 1050, "x": -1920, "y": 30}
+    # the second display is unplugged: centred on the laptop, no bigger than it
+    assert fit_geometry(saved, [laptop]) == {"width": 1440, "height": 900, "x": None, "y": None}
+    # still plugged in: kept where it was
+    assert fit_geometry(saved, [laptop, left]) == saved
+    # no screen list: nothing changes
+    assert fit_geometry(saved, []) == saved
+    # no saved place: only the size is kept within the screen
+    assert fit_geometry({"width": 1200, "height": 800, "x": None, "y": None}, [laptop])["width"] == 1200
