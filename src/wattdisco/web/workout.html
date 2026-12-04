@@ -184,7 +184,7 @@
 </div>
 
 <script type="module">
-import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, savePicture, setZoneTops, toast, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
+import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, saveScreen, setZoneTops, toast, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
 import { Trace, drawClimbProfile, drawWorkoutChart } from "/charts.js";
 import { CLIMB_CREDIT, RoadView } from "/road.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
@@ -414,10 +414,10 @@ function setGhost(on) {
 }
 $("ghost-btn").onclick = () => setGhost(!ghostOn);
 
-// The ride screen as a picture for the Strava activity (placed so nothing important is cut); controls left out.
+// The ride screen as a picture, like a screenshot (the hidden controls left out).
 function takePicture() {
   const id = live.store.state?.ride?.id ?? new Date().toISOString().slice(0, 16).replace(/\D/g, "");
-  savePicture($("app"), `wattdisco-${String(id).replace(/[^A-Za-z0-9-]/g, "")}-ride.png`);
+  saveScreen(`wattdisco-${String(id).replace(/[^A-Za-z0-9-]/g, "")}-ride.png`);
 }
 $("picture").onclick = takePicture;
 

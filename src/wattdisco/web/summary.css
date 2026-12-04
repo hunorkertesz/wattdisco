@@ -679,7 +679,7 @@ a.strava-chip:hover { color: var(--white); }
   .cmp-dash__body .change-chart__track { height: 8px; }
 }
 
-/* the share card: drawn off screen in the shape of a Strava picture's safe middle (components.STRAVA) */
+/* the share card: drawn off screen and saved at its own size (components.savePicture) */
 .share-card { position: fixed; left: -12000px; top: 0; width: 1200px; height: 844px; box-sizing: border-box; padding: 40px 48px 28px;
   display: flex; flex-direction: column; gap: 22px; background: var(--bg); }
 .share-card__title { margin: 0; font-size: 56px; line-height: 1.05; }

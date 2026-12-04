@@ -180,8 +180,8 @@ records every sensor you connect, compares them while you ride, and tells you in
   notes; filter by type or search. A deleted ride can be brought back.
 - **Exports:** `.fit` (with an estimated speed and distance, so Strava draws the ride) and a per-second CSV with every sensor
   in its own columns.
-- **Pictures for Strava.** The summary, a share card, any panel or the ride screen (P) as a picture made for a Strava
-  activity, so the name and numbers stay in view however Strava crops it. Saved straight into Pictures/Watt Disco.
+- **Pictures.** The summary, a share card, any panel or the ride screen (P) as a picture, the window exactly as you
+  see it, like a screenshot. Saved straight into Pictures/Watt Disco.
 - **Compare any two rides** from History, and see what each sensor reads before you start.
 
 ## Install

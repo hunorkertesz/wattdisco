@@ -1,6 +1,6 @@
 // Sensor breakdown of a finished ride: /api/rides/<id>/sensors (core/sensor_report.py) for the numbers and
 // /api/rides/<id>/compare for each source's seconds (the ride charts). Power and Heart rate tabs, one screen each.
-import { PHASE_LABEL, chipGroup, el, fmtClock, forStrava, renderStrip, storePicture, toast, zoomButton } from "/components.js";
+import { PHASE_LABEL, chipGroup, el, fmtClock, renderStrip, storePicture, toast, zoomButton } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "compare" });
@@ -644,8 +644,7 @@ async function sharePicture() {
   ctx.fillStyle = "#B6A9D4";
   ctx.fillText("WATT DISCO · INDOOR CYCLING · FREE, SOURCE AVAILABLE", 40, H - 30);
 
-  // placed for a Strava activity (components.forStrava): nothing important cut however Strava shows it
-  const blob = await forStrava(await new Promise((done) => c.toBlob(done, "image/png")), "#070B0A");
+  const blob = await new Promise((done) => c.toBlob(done, "image/png"));
   await storePicture(blob, `wattdisco-sensors-${rideId}-${kind}.png`); // into the pictures folder, no dialog
 }
 $("share").addEventListener("click", () => sharePicture());

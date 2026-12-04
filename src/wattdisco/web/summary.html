@@ -294,7 +294,7 @@
   </div>
 </div>
 <script type="module">
-import { chipGroup, effortColor, el, fmtClock, getZoneTops, gradeColor, helpCard, infoButton, neonSelect, renderStrip, rpeColor, savePicture, zoneColor, zoneOf, zoomButton } from "/components.js";
+import { chipGroup, effortColor, el, fmtClock, getZoneTops, gradeColor, helpCard, infoButton, neonSelect, renderStrip, rpeColor, savePicture, saveScreen, zoneColor, zoneOf, zoomButton } from "/components.js";
 import { drawSummaryChart, drawTargetDiffChart } from "/charts.js";
 import { distance, distanceUnit, imperial, speed, speedUnit } from "/units.js";
 import { METRIC, METRICS, averageMetrics, comparisonChoices, delta, drawCurves, drawOverlay, drawSparkline, fmtMetric,
@@ -1244,8 +1244,8 @@ function drawCharts(s) {
   if (cmp.mine) { decorateTiles(s); renderCompare(s); }
 }
 
-// The share card: the ride's title, its headline line, the basic tiles and the ride chart, drawn off screen in the
-// shape of a Strava picture's safe middle (1200 × 844) and saved for Strava.
+// The share card: the ride's title, its headline line, the basic tiles and the ride chart, drawn off screen and saved
+// at its own size.
 async function saveShareCard(s, filename) {
   const tiles = [...document.querySelectorAll('.stats[data-view="basic"] > .stat')].filter((t) => t.style.display !== "none")
     .map((t) => t.cloneNode(true));
@@ -1336,16 +1336,13 @@ if (summary) {
     { value: fromHash, label: "Summary view", onChange: setView });
   $("mode").replaceWith(mode);
   setView(fromHash);
-  // a picture to share (the buttons and controls are left out), made for a Strava activity (components.forStrava:
-  // nothing important is cut however Strava shows it): this view or the share card; or this view as on screen
+  // a picture to share: this view as on screen (like a screenshot), or the share card
   const pictureMenu = neonSelect({ label: "Save picture", placeholder: "Save picture", compact: true,
-    options: [{ value: "strava", label: "This view · for Strava" }, { value: "card", label: "Share card · for Strava" },
-      { value: "screen", label: "This view · as on screen" }],
+    options: [{ value: "screen", label: "This view" }, { value: "card", label: "Share card" }],
     onChange: (v) => {
       const name = `wattdisco-${summary.id}`;
       if (v === "card") return saveShareCard(summary, `${name}-card.png`);
-      savePicture($("main"), `${name}-${location.hash.slice(1) || "basic"}${v === "screen" ? "-screen" : ""}.png`,
-        { size: v === "screen" ? null : "strava" });
+      setTimeout(() => saveScreen(`${name}-${location.hash.slice(1) || "basic"}.png`), 150); // once the menu has closed
     } });
   pictureMenu.classList.add("picture-menu");
   $("save-picture").replaceWith(pictureMenu);

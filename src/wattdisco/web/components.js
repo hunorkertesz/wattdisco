@@ -669,15 +669,15 @@ function setZoom(panel) {
 }
 
 /** The ⤢ / "‹ Back" button for one panel; the page puts it where it fits (usually the panel's top right).
- *  An enlarged panel also gets a Picture button next to Back, which saves it as a PNG (savePicture). */
+ *  An enlarged panel also gets a Picture button next to Back, which saves the window as a PNG (saveScreen). */
 export function zoomButton(panel, { label = "this panel", onChange, picture = null } = {}) {
   const button = el("button", { class: "btn btn--sm btn--icon zoom-btn no-picture", type: "button",
     onclick: () => setZoom(zoomed === panel ? null : panel), onpointerenter: () => show(), onfocus: () => show() });
   const name = () => (typeof label === "function" ? label() : label) || "this panel";
   const pic = el("button", { class: "btn btn--sm pic-btn no-picture", type: "button", text: "Picture", hidden: true,
-    title: "Save this panel as a picture (PNG) to share",
+    title: "Save the window as a picture (PNG), like a screenshot",
     // the app window saves only names like wattdisco-<letters, digits, dashes>.png (app.py SHARE_NAME)
-    onclick: () => savePicture(panel, `${picture ?? "wattdisco"}-${name().replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-|-$/g, "").slice(0, 30)}.png`) });
+    onclick: () => saveScreen(`${picture ?? "wattdisco"}-${name().replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-|-$/g, "").slice(0, 30)}.png`) });
   const show = () => {
     const on = zoomed === panel;
     if (on && !pic.isConnected) panel.append(pic);
@@ -745,10 +745,10 @@ export function diagnosticsButton() {
 }
 
 // ---------- save as picture ----------
-// A part of the page as a PNG, to share (Strava, a club chat): the browser draws it itself (html-to-image, MIT,
-// bundled in /vendor), so colours and the bundled fonts come out as on screen, at twice the screen's size.
-// Buttons and controls marked .no-picture are left out. Saved like the other downloads: in the app window
-// through the native Save dialog, in a browser as a download.
+// A picture is a screenshot of the window: what is on screen, at the window's own size and the display's pixel
+// density (as the system's screenshot would be). The browser draws it itself (html-to-image, MIT, bundled in
+// /vendor), so colours and the bundled fonts come out as on screen. Only what floats over the page and is marked
+// .no-picture (the hidden ride controls, a toast, a pause card) is left out; nothing on the page moves.
 let pictureLib = null;
 function loadPictureLib() {
   pictureLib ??= new Promise((done, fail) => {
@@ -760,88 +760,40 @@ function loadPictureLib() {
   return pictureLib;
 }
 
-// A thin strip under the picture with the app's name, as the logo writes it ("Watt" in script, "DISCO" straight).
-async function withMark(shot, bg) {
-  const img = new Image();
-  img.src = URL.createObjectURL(shot);
-  try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
-  await Promise.all([document.fonts?.load('700 20px "Chakra Petch"'), document.fonts?.load('20px "Yellowtail"')]).catch(() => {});
-  const strip = Math.round(img.naturalWidth / 40); // about 64 px on a 2560 px picture
-  const c = document.createElement("canvas");
-  c.width = img.naturalWidth;
-  c.height = img.naturalHeight + strip;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(img, 0, 0);
-  drawMark(ctx, c.width - strip * 0.6, img.naturalHeight + strip * 0.7, strip);
-  return new Promise((done) => c.toBlob(done, "image/png"));
-}
+const floating = (n) => n.nodeType === 1 && ["fixed", "absolute"].includes(getComputedStyle(n).position);
+const keep = (n) => !(n.classList?.contains("toast") || n.classList?.contains("toast-host")
+  || (n.classList?.contains("no-picture") && floating(n)));
 
-// ---------- pictures for Strava ----------
-// Strava shows an activity's photo cut to different shapes (the feed, the activity page, the phone app), so a
-// picture is 1600 × 1200 (4:3) with everything inside the middle 1200 × 900: shown 4:3, square or wide (16:9),
-// only empty background is cut, never the ride's name or numbers. The Watt Disco mark sits inside that middle too.
-export const STRAVA = { w: 1600, h: 1200, safe: { w: 1200, h: 900 } };
-
-function drawMark(ctx, right, base, size) {
-  ctx.save();
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "right";
-  ctx.font = `700 ${Math.round(size * 0.42)}px "Chakra Petch", sans-serif`;
-  ctx.fillStyle = "#3DD9FF";
-  ctx.shadowColor = "#3DD9FF";
-  ctx.shadowBlur = size * 0.2;
-  ctx.fillText("DISCO", right, base);
-  const disco = ctx.measureText("DISCO").width;
-  ctx.font = `${Math.round(size * 0.62)}px "Yellowtail", cursive`;
-  ctx.fillStyle = "#FF3D81";
-  ctx.shadowColor = "#FF3D81";
-  ctx.fillText("Watt", right - disco - size * 0.12, base);
-  ctx.restore();
-}
-
-/** A picture (PNG blob) placed for Strava: STRAVA size, the content in the safe middle, the mark under it. */
-export async function forStrava(blob, bg = getComputedStyle(document.body).backgroundColor) {
-  await Promise.all([document.fonts?.load('700 20px "Chakra Petch"'), document.fonts?.load('20px "Yellowtail"')]).catch(() => {});
-  const img = new Image();
-  img.src = URL.createObjectURL(blob);
-  try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
-  const { w, h, safe } = STRAVA;
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-  const mark = 56; // the mark's strip at the bottom of the safe middle
-  const boxW = safe.w, boxH = safe.h - mark;
-  const k = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
-  const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
-  const x0 = (w - safe.w) / 2, y0 = (h - safe.h) / 2;
-  const top = y0 + (boxH - dh) / 2;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, x0 + (boxW - dw) / 2, top, dw, dh);
-  drawMark(ctx, x0 + (boxW + dw) / 2 - 12, top + dh + mark * 0.72, mark); // a little inside the safe edge
-  return new Promise((done) => c.toBlob(done, "image/png"));
-}
-
-/** size: "strava" (the default: ready to add to a Strava activity) or null (as on screen, twice its size, with the
- *  mark under it, for other uses). */
-export async function savePicture(node, filename = "wattdisco-picture.png", { size = "strava" } = {}) {
-  toast("Making the picture…");
+/** The window as a picture, saved into the pictures folder. */
+export async function saveScreen(filename = "wattdisco-picture.png") {
   try {
     const lib = await loadPictureLib();
     await document.fonts?.ready;
-    const bg = getComputedStyle(document.body).backgroundColor;
-    const skip = (n) => !(n.classList?.contains("no-picture") || n.classList?.contains("toast"));
-    // drawn where it stands, at its own size: an enlarged panel is fixed over the window, which the copy must not be
+    const width = document.documentElement.clientWidth, height = document.documentElement.clientHeight;
+    const shot = await lib.toBlob(document.body, {
+      pixelRatio: window.devicePixelRatio || 1, backgroundColor: getComputedStyle(document.body).backgroundColor,
+      filter: keep, cacheBust: false, width, height,
+      style: { margin: "0", width: `${width}px`, height: `${Math.max(height, document.body.scrollHeight)}px`,
+        transform: scrollY ? `translateY(${-scrollY}px)` : "none" } });
+    if (!shot) throw new Error("nothing to draw");
+    await storePicture(shot, filename);
+  } catch (e) {
+    toast(`Could not make the picture · ${e.message ?? e}`, { warn: true });
+  }
+}
+
+/** One element drawn at its own size (the summary's share card, made off screen), saved into the pictures folder. */
+export async function savePicture(node, filename = "wattdisco-picture.png") {
+  try {
+    const lib = await loadPictureLib();
+    await document.fonts?.ready;
     const width = node.offsetWidth, height = Math.max(node.offsetHeight, node.scrollHeight);
-    const shot = await lib.toBlob(node, { pixelRatio: 2, backgroundColor: bg, filter: skip, cacheBust: false, width, height,
+    const shot = await lib.toBlob(node, { pixelRatio: window.devicePixelRatio || 1,
+      backgroundColor: getComputedStyle(document.body).backgroundColor, filter: keep, cacheBust: false, width, height,
       style: { position: "relative", inset: "auto", top: "0", left: "0", right: "auto", bottom: "auto", margin: "0",
         transform: "none", width: `${width}px`, height: `${height}px`, maxHeight: "none", overflow: "visible" } });
     if (!shot) throw new Error("nothing to draw");
-    const blob = size === "strava" ? await forStrava(shot, bg) : await withMark(shot, bg);
-    await storePicture(blob, filename);
+    await storePicture(shot, filename);
   } catch (e) {
     toast(`Could not make the picture · ${e.message ?? e}`, { warn: true });
   }
@@ -874,7 +826,7 @@ const SHORTCUTS = {
     ["+ / −", "zoom the chart in or out"], ["F", "the whole workout (or climb) in the chart"], SOUND_KEY,
     ["G", "on a climb: the ghost of your best ride on or off"],
     ["↑ / ↓", "nerd mode: this interval 5 W harder or easier"], ["S", "nerd mode: skip to the next phase (twice)"],
-    ["P", "this screen as a picture for Strava"], ["Esc", "hide the controls"],
+    ["P", "save the screen as a picture"], ["Esc", "hide the controls"],
     ["Double tap", "touch screens: tap the chart twice to pause or resume"],
   ],
   "/big.html": [["Space", "pause or resume"], ["N", "back to the workout, in nerd mode"], ["B", "back to the workout"],
