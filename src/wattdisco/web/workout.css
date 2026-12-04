@@ -60,10 +60,11 @@
   padding: 8px var(--gutter);
 }
 .hud__title { display: flex; flex-direction: column; min-width: 0; }
-/* The ride's name: small and still. At most two lines (the full name on hover), and its column never moves:
-   the power column beside it is as wide as four digits, whatever the power is right now. */
+/* The ride's name: one size for every workout and every window (only "Ride numbers size" scales it), at most two
+   lines (the full name on hover), and its column never moves: the power column beside it is as wide as four digits,
+   whatever the power is right now. */
 .hud__title .neon-title {
-  font-size: clamp(18px, 1.9vw, 28px); line-height: 1.12; overflow-wrap: anywhere;
+  font-size: calc(24px * var(--ride-text, 1)); line-height: 1.12; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
 }
 
@@ -471,7 +472,6 @@
 /* Short screens (laptops, landscape tablets): tighter, but still one screen, no scrolling. */
 @media (max-height: 780px) and (min-width: 601px) {
   .hud { min-height: 0; padding-top: 4px; padding-bottom: 4px; }
-  .hud__title .neon-title { font-size: clamp(16px, 1.7vw, 24px); }
   .numbers { height: clamp(150px, 30vh, 230px); }
   .metric .stat .num { font-size: clamp(24px, 4vh, 32px); }
   .nerd-stack { gap: 4px; }
@@ -523,6 +523,8 @@
 
 /* sound cues are waiting for a first tap (browsers start audio only after one) */
 .hud__title .sensor-alert { align-self: flex-start; margin-top: 6px; }
+/* the sensor warning in the narrow name column: the whole sentence on up to two lines, never cut with "…" */
+.hud__title .sensor-alert { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; border-radius: 12px; }
 
 .sound-hint {
   position: absolute; top: 8px; right: 10px; z-index: 4; padding: 4px 12px; border-radius: 999px;
