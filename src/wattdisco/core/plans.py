@@ -23,7 +23,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from wattdisco.core.workouts import BUILTIN, TESTS, base_id, builtin_spec, describe, fit_length, fitted_id
+from wattdisco.core.workouts import BUILTIN, TESTS, base_id, builtin_spec, describe, fitted_id
 
 KEY_CATEGORIES = {"sweetspot", "threshold", "vo2", "sprint", "strength", "test"}  # the hard sessions of a week
 COUNTS_FROM = 0.8  # share of a workout's time a ride needs to count for its session (tests: a result)

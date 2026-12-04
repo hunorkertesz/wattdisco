@@ -343,7 +343,7 @@ class CompareBench:
                     continue  # a few readings at the start are no verdict
                 if pct is not None and abs(pct) > POWER_CHECK_PCT:
                     out.append({"kind": "power_apart", "text": f"Power sources differ by {abs(pct):.0f} %"})
-        for kind, data in kinds.items():
+        for data in kinds.values():
             for src in (data or {}).get("sources", []):
                 if src.get("cadence_lock"):
                     out.append({"kind": "cadence_lock", "text": f"{src['name']} may follow your cadence"})

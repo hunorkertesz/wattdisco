@@ -461,7 +461,7 @@ def _hr_response(r: _Ride, series: list[list]) -> list[dict]:
     Half, where heart rate climbs steeply: near the top it flattens out, and noise would decide the moment."""
     out = []
     phases = r.phases()
-    for (s0, e0, f0), (s1, e1, f1) in zip(phases, phases[1:]):
+    for (s0, _e0, f0), (s1, e1, f1) in zip(phases, phases[1:]):
         before, now = f0.get("target"), f1.get("target")
         if not before or not now or now - before < RISE_MIN_PCT_FTP * r.ftp or e1 - s1 < 60:
             continue
