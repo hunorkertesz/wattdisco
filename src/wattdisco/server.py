@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import re
+import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, replace
@@ -191,6 +192,22 @@ def workout_payload(pos: Position, power: int | None, ftp: int, mode: str, erg: 
         "on_target": None if diff is None else abs(diff) <= ON_TARGET_BAND * pos.target,
         "adjustments": {str(i): w for i, w in (adjustments or {}).items()},
     }
+
+
+@contextlib.contextmanager
+def _carry_on(what: str):
+    """One step of a loop that drives the ride (workout, recording, screen): an unexpected error is logged and the
+    loop goes on, so one bad value never stops a ride. Cancelling still ends the loop."""
+    try:
+        yield
+    except Exception:  # noqa: BLE001
+        now = time.monotonic()
+        if now - _last_logged.get(what, -60) >= 60:  # at most once a minute each, not 10 lines a second
+            _last_logged[what] = now
+            log.exception("%s failed; the ride goes on", what)
+
+
+_last_logged: dict[str, float] = {}
 
 
 class Ride:
@@ -954,7 +971,8 @@ class Ride:
 
     async def _play(self) -> None:
         while True:
-            self._tick()
+            with _carry_on("workout step"):
+                self._tick()
             await self.clock.sleep(PLAY_INTERVAL)
 
     async def _record_ticks(self) -> None:
@@ -970,10 +988,11 @@ class Ride:
                 n = max(n, last[1] + 1)  # a sleep can wake early (Windows timers): never the same second twice
             last = (start, n)
             await self.clock.sleep(start + n + 0.05 - self.clock.now())
-            if self.active and self.ride_start == start:
-                self._auto_pause_step()
-            if self.active and self.ride_start == start and not self.paused:
-                self._write_tick(n)
+            with _carry_on("ride second"):
+                if self.active and self.ride_start == start:
+                    self._auto_pause_step()
+                if self.active and self.ride_start == start and not self.paused:
+                    self._write_tick(n)
 
     def _auto_pause_step(self) -> None:
         """Once per ride second: pause when the rider stops pedalling, go on when they pedal again."""
@@ -1039,13 +1058,14 @@ class Ride:
     async def _push(self) -> None:
         while True:
             await asyncio.sleep(PUSH_INTERVAL)
-            if self.clients:
-                text = json.dumps(self.state())
-                await asyncio.gather(*(self._send(ws, text) for ws in list(self.clients)))
-            watching = self.compare_clients & self.clients
-            if watching:  # comparison data only while that page is open
-                text = json.dumps(self.bench_snapshot())
-                await asyncio.gather(*(self._send(ws, text) for ws in watching))
+            with _carry_on("screen update"):
+                if self.clients:
+                    text = json.dumps(self.state())
+                    await asyncio.gather(*(self._send(ws, text) for ws in list(self.clients)))
+                watching = self.compare_clients & self.clients
+                if watching:  # comparison data only while that page is open
+                    text = json.dumps(self.bench_snapshot())
+                    await asyncio.gather(*(self._send(ws, text) for ws in watching))
 
     async def run(self) -> None:
         self._start_source()  # kept apart from the others: demo mode swaps it
@@ -1189,7 +1209,8 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
 
     def warm_up() -> None:
         try:
-            for spec in ride.workouts.list():
+            ride.store.list()  # every ride's history line (about 30 ms a ride the first time): History, Progress
+            for spec in ride.workouts.list():  # and the TRAIN home band then open at once
                 describe(spec, ride.settings.ftp)
             plan_view()
         except Exception:  # only a head start: a page still works it out itself
@@ -1985,13 +2006,18 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
         ride.clients.add(websocket)
         try:
             while True:
-                msg = await websocket.receive_json()
+                try:
+                    msg = await websocket.receive_json()
+                except ValueError:  # not JSON: ignored, the screen stays connected
+                    continue
+                if not isinstance(msg, dict):
+                    continue
                 if msg.get("cmd") == "watch_compare":  # per-browser, so handled here
                     (ride.compare_clients.add if msg.get("value") else ride.compare_clients.discard)(websocket)
                     continue
                 try:
                     ride.command(msg)
-                except (KeyError, ValueError) as e:
+                except (KeyError, ValueError, TypeError) as e:  # a command with missing or wrong values
                     await websocket.send_text(json.dumps({"type": "error", "message": str(e)}))
         except WebSocketDisconnect:
             pass

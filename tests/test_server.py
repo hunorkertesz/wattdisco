@@ -1229,3 +1229,21 @@ def test_pictures_are_saved_into_one_folder_without_asking(tmp_path):
         assert c.post("/api/pictures", content=png, headers={"X-Filename": "../evil.png"}).status_code == 400
         assert c.post("/api/pictures", content=b"#!/bin/sh", headers={"X-Filename": "wattdisco-x.png"}).status_code == 400
         assert c.get("/api/pictures/folder").json()["path"] == str(tmp_path / "pictures")
+
+
+def test_a_ride_loop_step_that_fails_is_logged_and_the_loop_goes_on(caplog):
+    import asyncio
+
+    from wattdisco.server import _carry_on
+
+    steps = []
+    for n in range(3):
+        with _carry_on("test step"):
+            steps.append(n)
+            if n == 1:
+                raise KeyError("odd value")
+    assert steps == [0, 1, 2]
+    assert sum("test step failed" in r.message for r in caplog.records) == 1
+    with pytest.raises(asyncio.CancelledError):  # stopping the app still ends the loop
+        with _carry_on("test step"):
+            raise asyncio.CancelledError

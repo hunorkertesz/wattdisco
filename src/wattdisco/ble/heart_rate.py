@@ -19,6 +19,14 @@ class HeartRateMeasurement:
 
 
 def parse_heart_rate(data: bytes | bytearray) -> HeartRateMeasurement:
+    """Raises ValueError for any packet it can't read (too short for the fields its flags announce)."""
+    try:
+        return _parse_heart_rate(data)
+    except (struct.error, IndexError) as e:
+        raise ValueError(f"malformed packet: {bytes(data).hex()}") from e
+
+
+def _parse_heart_rate(data: bytes | bytearray) -> HeartRateMeasurement:
     if len(data) < 2:
         raise ValueError(f"heart rate packet too short: {bytes(data).hex()}")
     flags = data[0]

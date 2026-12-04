@@ -190,7 +190,8 @@ class LiveSensor:
             disconnected = asyncio.Event()
             try:
                 async with BleakClient(
-                    self.ble_device, disconnected_callback=lambda _c: disconnected.set()
+                    # bound to this connection's event: a late callback from the last one can't end the next
+                    self.ble_device, disconnected_callback=lambda _c, ev=disconnected: ev.set()
                 ) as client:
                     # Subscribe to everything the device can send: all sensors are recorded,
                     # even those whose role is switched off.

@@ -24,6 +24,14 @@ class CyclingPowerMeasurement:
 
 
 def parse_cycling_power(data: bytes | bytearray) -> CyclingPowerMeasurement:
+    """Raises ValueError for any packet it can't read (too short for the fields its flags announce)."""
+    try:
+        return _parse_cycling_power(data)
+    except (struct.error, IndexError) as e:
+        raise ValueError(f"malformed packet: {bytes(data).hex()}") from e
+
+
+def _parse_cycling_power(data: bytes | bytearray) -> CyclingPowerMeasurement:
     if len(data) < 4:
         raise ValueError(f"cycling power packet too short: {bytes(data).hex()}")
     flags, watts = struct.unpack_from("<Hh", data, 0)

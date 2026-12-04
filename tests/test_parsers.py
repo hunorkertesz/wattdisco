@@ -140,3 +140,19 @@ def test_power_balance_left_share_and_one_sided():
     # 0 or 100 % (one side only) is no balance
     assert parse_cycling_power(bytes.fromhex("0100" "2c01" "00")).balance is None
     assert parse_cycling_power(bytes.fromhex("0100" "2c01" "c8")).balance is None
+
+
+def test_packets_cut_short_are_refused_cleanly():
+    import pytest
+
+    from wattdisco.ble.heart_rate import parse_heart_rate
+    from wattdisco.ble.power import parse_cycling_power
+
+    with pytest.raises(ValueError):
+        parse_cycling_power(bytes([0x20, 0x00, 0xC8, 0x00, 0x01]))  # crank data announced, 1 of 4 bytes there
+    with pytest.raises(ValueError):
+        parse_cycling_power(bytes([0x01, 0x00, 0xC8, 0x00]))  # balance announced, missing
+    with pytest.raises(ValueError):
+        parse_heart_rate(bytes([0x01, 0x48]))  # 16-bit heart rate announced, one byte there
+    with pytest.raises(ValueError):
+        parse_heart_rate(bytes([0x08, 0x48, 0x01]))  # energy announced, one byte there
