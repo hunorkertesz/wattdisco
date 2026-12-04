@@ -133,6 +133,17 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body { height: 100%; }
+/* the window's own colour under every page, so a screen change never flashes white */
+html { background: #070B0A; }
+
+/* Changing screens: the browser keeps the old screen on show until the new one is drawn, then fades across
+   quickly (cross-document view transitions: WebKit 18.2+, WebView2), instead of a blank moment. The top bar is the
+   same on both, so it seems to stay put. Where this is not supported, pages load as before. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 120ms; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
 
 body {
   margin: 0;

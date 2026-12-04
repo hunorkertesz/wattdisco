@@ -9,9 +9,10 @@ cadence and gears, as on a real road; nothing holds watts like ERG.
 Pure logic: time comes in as `now`, distance from the road, so tests never wait.
 """
 
+import functools
 import json
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
@@ -49,20 +50,24 @@ class Profile:
 
     @classmethod
     def from_segments(cls, segments: list) -> "Profile":
-        parts = [(float(m), float(g)) for m, g in segments]
+        """A profile is the same every time for the same road, so each is built once (the workout list asks for
+        every climb's on each visit)."""
+        return _profile(tuple((float(m), float(g)) for m, g in segments))
+
+    @classmethod
+    def _build(cls, parts: tuple) -> "Profile":
         if not parts or any(m <= 0 for m, _ in parts):
             raise ValueError("a climb needs segments of positive length")
         length = sum(m for m, _ in parts)
-        bounds, start = [], 0.0
+        ends, grades_in, start = [], [], 0.0
         for m, g in parts:
-            bounds.append((start, start + m, g))
             start += m
+            ends.append(start)
+            grades_in.append(g)
+        last = len(ends) - 1
 
-        def raw(d: float) -> float:
-            for lo, hi, g in bounds:
-                if d < hi:
-                    return g
-            return bounds[-1][2]
+        def raw(d: float) -> float:  # the segment's gradient at d (a binary search: climbs have hundreds)
+            return grades_in[min(last, bisect_right(ends, d))]
 
         def blended(d: float) -> float:  # average over BLEND_M: gentle changes, the same height in the end
             n = 6
@@ -110,6 +115,12 @@ class Profile:
         n = int(math.ceil(self.length / every))
         return [[round(min(self.length, i * every), 1), round(self.altitude_at(min(self.length, i * every)), 1),
                  round(self._at(self.grades, min(self.length, i * every)), 1)] for i in range(n + 1)]
+
+
+
+@functools.lru_cache(maxsize=64)
+def _profile(parts: tuple) -> Profile:
+    return Profile._build(parts)
 
 
 def trainer_grade(grade: float, difficulty: float = 1.0) -> float:

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Watt Disco – History</title>
 <link rel="stylesheet" href="/theme.css">
+<script src="/transitions.js"></script>
 <link rel="stylesheet" href="/history.css">
 </head>
 <body>
@@ -225,14 +226,17 @@ function render() {
     : "No rides yet.";
 }
 
+// the three asked for at once, not one after the other
+const json = (url) => fetch(url).then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.status))));
+const [ridesAsked, plansAsked, libAsked] = [json("/api/rides"), json("/api/plans"), json("/api/workouts")];
+for (const p of [plansAsked, libAsked]) p.catch(() => {}); // a failure is handled where each is used
 try {
-  const r = await loading(fetch("/api/rides").then(async (res) => (res.ok ? res.json() : [])));
-  rides = r;
+  rides = await loading(ridesAsked);
 } catch { rides = []; }
-try { planRides = new Set((await (await fetch("/api/plans")).json()).active?.rides ?? []); } catch { /* no plan */ }
+try { planRides = new Set((await plansAsked).active?.rides ?? []); } catch { /* no plan */ }
 let categories = [];
 try {
-  const lib = await (await fetch("/api/workouts")).json();
+  const lib = await libAsked;
   categoryOf = Object.fromEntries(lib.workouts.map((w) => [w.id, w.category ?? "custom"]));
   categoryByName = Object.fromEntries(lib.workouts.map((w) => [w.name, w.category ?? "custom"]));
   categories = lib.categories;
