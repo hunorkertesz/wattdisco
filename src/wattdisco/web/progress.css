@@ -7,7 +7,6 @@
 .prog__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; }
 .prog__title { display: flex; flex-direction: column; gap: 2px; }
 .prog__title .neon-title { font-size: clamp(28px, 4vw, 44px); }
-.prog .chip-group .chip { height: 32px; padding: 0 14px; border-radius: 16px; }
 
 .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 1.6vw, 20px); }
 .tile { min-height: 0; gap: 8px; padding: clamp(10px, 1.6vh, 16px) clamp(12px, 1.4vw, 20px); }
@@ -59,7 +58,7 @@ a.climbs__time:hover { color: var(--white); }
 .climbs .when { color: var(--muted); font-size: 11px; font-family: var(--font-mono); grid-column: 1 / -1; }
 
 /* each panel's own controls and its ⤢ button, right of the title */
-.tile__tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px 10px; flex-wrap: wrap; margin-left: auto; min-width: 0; }
+.tile__tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--gap-chips); flex-wrap: wrap; margin-left: auto; min-width: 0; }
 .tile.is-zoomed .num b { font-size: clamp(24px, 2.6vw, 36px); }
 .tile.is-zoomed .ftp { grid-template-columns: minmax(0, 2.4fr) minmax(240px, 1fr); }
 .tile.is-zoomed .ftp .chart { min-height: 0; }

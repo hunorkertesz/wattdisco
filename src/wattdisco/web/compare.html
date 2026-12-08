@@ -15,12 +15,10 @@
     padding: clamp(6px, 1.4vh, 12px) var(--gutter);
   }
   .head .neon-title { font-size: clamp(28px, 3.4vw, 40px); }
-  .head__right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .head__right { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
   .smooth, .align { display: inline-flex; align-items: center; gap: 8px; }
   .align .mono { font-size: 11px; }
-  .align .chip { height: 30px; padding: 0 12px; font-size: 12px; }
   .smooth .mono { font-size: 11px; }
-  .smooth .chip { height: 30px; padding: 0 12px; font-size: 12px; }
   .timer { display: flex; flex-direction: column; align-items: flex-end; margin-right: 8px; }
   .timer b { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .timer .rec::before {
@@ -108,7 +106,6 @@
   @media (max-height: 700px) and (min-width: 601px) {
     .head { gap: 8px; }
     .head .neon-title { font-size: 24px; }
-    .head .btn { height: 36px; padding: 0 14px; font-size: 13px; }
     .timer b { font-size: 20px; }
     .card { padding: 8px 18px; gap: 4px; }
     .cards { gap: 8px; padding-bottom: 8px; }

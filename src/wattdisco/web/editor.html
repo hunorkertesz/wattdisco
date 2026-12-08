@@ -18,8 +18,9 @@
     color: var(--pink-soft); text-shadow: var(--glow-pink);
   }
   .name:hover, .name:focus { outline: none; border-bottom-color: var(--line-strong); }
-  .pickrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .top__actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .pickrow { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
+  .top__actions { display: flex; gap: var(--gap-buttons); flex-wrap: wrap; }
+  .pickgroup { display: inline-flex; align-items: center; gap: var(--gap-chips); }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; flex: 1; min-height: 0; }
   .left { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
   .palette { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -45,17 +46,16 @@
   .totals { display: flex; gap: 12px 32px; flex-wrap: wrap; }
   .card { width: auto; gap: clamp(8px, 1.5vh, 14px); padding: clamp(12px, 2vh, 20px) 20px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .field { display: flex; flex-direction: column; gap: 6px; }
-  .field select { width: 100%; border-radius: 10px; border-color: var(--line-strong); box-shadow: none; color: var(--white); font-family: var(--font); font-size: 16px; letter-spacing: 0; text-transform: none; height: 44px; }
+  .field select { width: 100%; border-radius: var(--r-field); border-color: var(--line-strong); box-shadow: none; color: var(--white); font-family: var(--font); font-size: 16px; letter-spacing: 0; text-transform: none; height: var(--h-md); }
   .text {
-    width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px;
+    width: 100%; height: var(--h-md); padding: 0 14px; border: var(--ctl-border) solid var(--line-strong); border-radius: var(--r-field);
     background: var(--row); color: var(--white); font-size: 16px; font-variant-numeric: tabular-nums;
   }
   .text:focus, .field select:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
   .text[aria-invalid="true"] { border-color: var(--pink); box-shadow: 0 0 8px var(--pink); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .phase-title { color: var(--c, var(--yellow)); }
-  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .buttons .btn { height: 38px; }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-chips); }
   .left .totals { flex: none; align-items: center; }
   /* plain-words summary of the workout, in watts */
   .describe { margin: 0; color: var(--white); font-size: clamp(15px, 2.2vh, 18px); line-height: 1.35; }
@@ -64,7 +64,6 @@
   .scale__v { min-width: 4.5em; text-align: center; color: var(--white); }
   .top .neon-title, .name { font-size: clamp(26px, min(4vw, 5.5vh), 44px); }
   @media (max-height: 760px) and (min-width: 821px) {
-    .text, .nsel--field .nsel__button { height: 38px; }
     .add { height: 32px; padding: 0 10px; gap: 6px; font-size: 11px; letter-spacing: .06em; }
     .palette { gap: 5px; }
     .describe { font-size: 14px; }
@@ -93,18 +92,18 @@
         <input class="name" id="name" aria-label="Workout name" maxlength="80" autocomplete="off">
         <div class="pickrow">
           <span id="choose"></span>
-          <button class="btn btn--sm" type="button" id="new">+ New</button>
-          <button class="btn btn--sm" type="button" id="import" title="Workout files from Zwift (.zwo), TrainerRoad or others (.erg, .mrc)">Import</button>
+          <button class="btn" type="button" id="new">+ New</button>
+          <button class="btn" type="button" id="import" title="Workout files from Zwift (.zwo), TrainerRoad or others (.erg, .mrc)">Import</button>
           <input type="file" id="import-file" accept=".zwo,.erg,.mrc" multiple hidden>
-          <button class="btn btn--sm" type="button" id="as-text" title="See and type the workout as text, like 10m warmup, 5x(4m @105%, 3m @55%), 10m cooldown">As text</button>
-          <label class="mono" for="category">Category</label>
-          <span id="category"></span>
+          <button class="btn" type="button" id="as-text" title="See and type the workout as text, like 10m warmup, 5x(4m @105%, 3m @55%), 10m cooldown">As text</button>
+          <span class="pickgroup"><label class="mono" for="category">Category</label>
+          <span id="category"></span></span>
           <span class="mono" id="builtin-note" hidden>Built-in · saving makes your own copy</span>
         </div>
       </div>
       <div class="top__actions">
-        <button class="btn btn--sm" type="button" id="undo" title="Undo (Ctrl/⌘+Z)" disabled>↶ Undo</button>
-        <button class="btn btn--sm" type="button" id="redo" title="Redo (Shift+Ctrl/⌘+Z)" disabled>↷ Redo</button>
+        <button class="btn" type="button" id="undo" title="Undo (Ctrl/⌘+Z)" disabled>↶ Undo</button>
+        <button class="btn" type="button" id="redo" title="Redo (Shift+Ctrl/⌘+Z)" disabled>↷ Redo</button>
         <a class="btn" href="/ready.html" id="cancel">Cancel</a>
         <button class="btn btn--primary" type="button" id="save">Save workout</button>
       </div>

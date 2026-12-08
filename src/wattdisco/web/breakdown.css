@@ -8,8 +8,7 @@
 }
 .sb__head { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; }
 .sb__head .neon-title { font-size: clamp(26px, 3.2vw, 40px); }
-.sb__right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sb__right .btn { height: 38px; }
+.sb__right { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
 
 /* the verdict, in the colour of how far apart the sources are */
 .verdict-bar {
@@ -26,7 +25,7 @@
   content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 50%;
   background: var(--vc, var(--muted)); box-shadow: 0 0 8px var(--vc, transparent); vertical-align: 1px;
 }
-.src-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.src-chips { display: flex; gap: var(--gap-chips); flex-wrap: wrap; }
 .src-chip {
   display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px;
   border: 1px solid var(--line-strong); background: transparent; color: var(--white);
@@ -143,7 +142,6 @@
 /* small laptop heights */
 @media (max-height: 760px) and (min-width: 1001px) {
   .sb__head .neon-title { font-size: 24px; }
-  .sb__right .btn { height: 32px; font-size: 12px; }
   .verdict-bar { padding: 5px 12px; }
   .verdict-bar p { font-size: 13px; }
   .src-chip { height: 26px; }

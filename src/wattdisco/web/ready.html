@@ -40,7 +40,7 @@
   .kind-hint { margin: -4px 0 0; }
   .ftp-stat__v { display: flex; align-items: baseline; gap: 8px; }
   .ftp-stat__kg { color: var(--muted); font-size: 14px; }
-  .ftp-edit { width: 28px; height: 28px; font-size: 13px; align-self: center; }
+  .ftp-edit { align-self: center; }
   .ftp-form { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
   .ftp-form[hidden] { display: none; }
   .ftp-form label { display: inline-flex; align-items: center; gap: 6px; color: var(--white); font-size: 13px; }
@@ -53,9 +53,7 @@
   .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-basis: 100%; }
   .filters[hidden] { display: none; }
   .filter-label { font-size: 11px; color: var(--muted); }
-  .search { height: 32px; width: 170px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg);
-    color: var(--white); font: inherit; font-size: 13px; }
-  .search:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+  .search { width: 150px; }
   .search.is-empty { border-color: var(--warn); }
   .browse { font-size: 11px; color: var(--cyan-soft); text-decoration: none; }
   .browse:hover { text-shadow: 0 0 6px var(--cyan); }
@@ -79,7 +77,7 @@
   .stats b { font-size: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .pick { align-items: flex-start; }
   .pick__desc { font-size: 14px; color: var(--muted); line-height: 1.35; }
-  .chip-group .chip { height: 40px; padding: 0 16px; border-radius: 20px; }
+  .chip-group .chip { padding: 0 var(--pad-md); }
   .plan-next { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 14px; color: var(--white); }
   .plan-next .mono { color: var(--pink-soft); }
   .plan-next a { color: var(--cyan-soft); }
@@ -87,7 +85,7 @@
   .hint a { color: var(--cyan-soft); }
   .fav { font-size: 18px; }
   .fav[aria-pressed="true"] { color: var(--yellow); border-color: var(--yellow); box-shadow: 0 0 8px rgba(255, 201, 60, .6); }
-  .pick-workout .chip-group .chip { height: 32px; padding: 0 12px; font-size: 11px; }
+  .pick-workout .chip-group .chip { height: var(--h-sm); padding: 0 var(--pad-sm); }
   .home { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .home__item { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 14px; border-radius: 12px;
     border: 1px solid var(--line); background: var(--card); color: var(--white); text-decoration: none; }
@@ -107,12 +105,12 @@
   .countin .mono { color: var(--muted); }
   @keyframes countin { from { transform: scale(1.35); opacity: .2; } to { transform: scale(1); opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .countin b { animation: none; } }
-  .start { flex: none; height: clamp(48px, 7vh, 58px); border-radius: 29px; font-size: 18px; }
+  .start { flex: none; }
   @media (max-height: 760px) and (min-width: 601px) {
+    .kind-hint { display: none; } /* the type chips say it; room for the workout */
     .panel { padding: 10px 16px; gap: 8px; }
     .pick { padding: 9px 14px; }
     .pick__desc { font-size: 13px; }
-    .chip-group .chip { height: 34px; }
     .stats b { font-size: 22px; }
   }
   .ease { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -159,11 +157,11 @@
       <div class="pick-workout">
         <label class="mono" for="workout" id="pick-label">Workout</label>
         <span id="workout"></span>
-        <button class="btn btn--sm btn--icon fav" type="button" id="fav" aria-pressed="false" title="Favourite: listed first">☆</button>
-        <a class="btn btn--sm" id="edit" href="/editor.html">Edit</a>
+        <button class="btn btn--icon fav" type="button" id="fav" aria-pressed="false" title="Favourite: listed first">☆</button>
+        <a class="btn" id="edit" href="/editor.html">Edit</a>
         <!-- climbs: bring your own from a GPX file (only distance and gradients are kept), delete your own -->
-        <button class="btn btn--sm" type="button" id="import-gpx" hidden title="A route or ride from a .gpx file: only its distance and gradients are kept">Import GPX</button>
-        <button class="btn btn--sm" type="button" id="delete-climb" hidden>Delete</button>
+        <button class="btn" type="button" id="import-gpx" hidden title="A route or ride from a .gpx file: only its distance and gradients are kept">Import GPX</button>
+        <button class="btn" type="button" id="delete-climb" hidden>Delete</button>
         <input type="file" id="gpx-file" accept=".gpx" hidden>
         <span class="filters" id="filters">
           <span class="mono filter-label">Filter</span>
@@ -311,7 +309,7 @@
 
       <span class="mono" id="status" role="status" style="color: var(--pink)"></span>
       </div>
-      <button class="btn btn--primary start" type="button" id="start">Start workout</button>
+      <button class="btn btn--primary btn--lg start" type="button" id="start">Start workout</button>
     </section>
     <!-- 3-2-1 before the ride starts; a tap or Escape cancels -->
     <div class="countin" id="countin" hidden role="status" aria-live="assertive">

@@ -35,7 +35,7 @@
       <div class="head__right no-picture">
         <div class="cmp-pick"><span class="mono">Compare with</span><span id="compare-pick"></span></div>
         <div id="mode"></div>
-        <button class="btn btn--sm btn--icon" type="button" id="help" aria-label="What the numbers mean" title="What the numbers mean">?</button>
+        <button class="btn btn--icon" type="button" id="help" aria-label="What the numbers mean" title="What the numbers mean">?</button>
       </div>
     </div>
 
@@ -1251,7 +1251,7 @@ async function setupCompare(s) {
   try { pref = localStorage.getItem("wd.summary.compare") ?? "auto"; } catch { /* private window */ }
   const start = withRow ? `ride:${withId}`
     : pref === "none" ? "none" : pref === "avg28" && cmp.choices.some((c) => c.value === "avg28") ? "avg28" : cmp.choices[0]?.value ?? "none";
-  const picker = neonSelect({ label: "Compare with", compact: true,
+  const picker = neonSelect({ label: "Compare with",
     options: [{ value: "none", label: "Nothing" }, ...cmp.choices.map((c) => ({ value: c.value, label: c.label }))],
     value: start, onChange: (v) => chooseComparison(v, s) });
   picker.id = "compare-pick";

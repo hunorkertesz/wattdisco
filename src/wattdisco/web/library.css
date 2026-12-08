@@ -5,12 +5,8 @@
 .lib__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .lib__title { display: flex; flex-direction: column; }
 .lib__title .neon-title { font-size: clamp(28px, 4vw, 44px); }
-.lib__filters { display: flex; align-items: center; justify-content: flex-end; gap: 8px 14px; flex-wrap: wrap; }
-.lib__filters .chip { height: 30px; padding: 0 12px; font-size: 11px; }
+.lib__filters { display: flex; align-items: center; justify-content: flex-end; gap: var(--gap-chips) var(--gap-groups); flex-wrap: wrap; }
 .lib__filters .chip[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); box-shadow: 0 0 6px var(--teal), inset 0 0 6px rgba(54, 227, 196, .3); text-shadow: 0 0 6px var(--teal); }
-.search { height: 32px; width: 190px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg);
-  color: var(--white); font: inherit; font-size: 13px; }
-.search:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
 
 .lib__grid {
   flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 2px 6px 2px 2px; list-style: none;
@@ -29,7 +25,7 @@
 .wcard__facts { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
 .wcard__facts b { color: var(--white); font-family: var(--font); font-size: 15px; }
 .wcard__text { margin: 0; font-size: 11px; line-height: 1.45; color: var(--muted); letter-spacing: .04em; flex: 1; }
-.wcard__buttons { display: flex; gap: 8px; }
+.wcard__buttons { display: flex; gap: var(--gap-chips); }
 .lib__empty { margin: auto; text-transform: none; }
 
 @media (max-width: 860px) {

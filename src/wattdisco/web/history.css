@@ -7,8 +7,7 @@
 .hist__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .hist__title { display: flex; flex-direction: column; }
 .hist__title .neon-title { font-size: clamp(28px, 4vw, 48px); }
-.hist__filters { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
-.hist__filters .chip { height: 36px; padding: 0 16px; border-radius: 18px; }
+.hist__filters { display: flex; align-items: center; gap: var(--gap-chips) var(--gap-groups); flex-wrap: wrap; }
 
 /* totals for the chosen period */
 .totals {
@@ -179,32 +178,24 @@
 .week-head { display: flex; align-items: baseline; gap: 12px; padding: 10px 12px 4px; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
 .week-head b { color: var(--cyan-soft); font-size: 12px; text-transform: uppercase; letter-spacing: .12em; }
 .week-head:first-child { padding-top: 4px; }
-.search { height: 34px; width: 200px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 17px; background: var(--bg);
-  color: var(--white); font: inherit; font-size: 13px; }
-.search:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
 .type-pick .nsel__button { border-color: var(--yellow); color: var(--yellow-soft); box-shadow: 0 0 8px var(--yellow), inset 0 0 8px rgba(255, 201, 60, .3); text-shadow: 0 0 6px var(--yellow); }
 .type-pick[hidden] { display: none; }
 
 /* ⇄: compare two rides (the first one picked stays marked) */
 .col-del { gap: 6px; align-items: center; }
-.cmp-btn { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent;
+.cmp-btn { width: var(--h-sm); height: var(--h-sm); padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent;
   color: var(--cyan-soft); font-size: 14px; cursor: pointer; }
 .cmp-btn:hover, .cmp-btn.is-on { border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .cmp-btn.is-on { background: var(--cyan); color: var(--bg); }
 .ride.is-picked { outline: 1px solid var(--cyan); outline-offset: -1px; border-radius: 10px; }
 
 /* more filters: dates, a workout, tags and the order, in one line under the title */
-.hist__more { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
-.hist__more .chip { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 12px; }
-.hist__more .nsel--compact .nsel__button { height: 32px; }
+.hist__more { display: flex; align-items: center; gap: var(--gap-chips) var(--gap-groups); flex-wrap: wrap; }
 .workout-pick .nsel__button { max-width: 260px; }
 .workout-pick[hidden] { display: none; }
-.range { display: inline-flex; align-items: center; gap: 10px; }
+.range { display: inline-flex; align-items: center; gap: var(--gap-chips); }
 .range label { display: inline-flex; align-items: center; gap: 6px; }
 .range .mono { font-size: 11px; color: var(--muted); }
-.date { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg);
-  color: var(--white); font: inherit; font-size: 13px; color-scheme: dark; }
-.date:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
 .clear { margin-left: auto; padding: 4px 6px; border: 0; background: none; color: var(--cyan-soft); font-size: 11px;
   letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
 .clear:hover, .clear:focus-visible { text-shadow: 0 0 6px var(--cyan); outline: none; }
@@ -217,3 +208,4 @@
   .hist__more { gap: 8px; }
   .clear { margin-left: 0; }
 }
+.hist__filters .search { width: 240px; }

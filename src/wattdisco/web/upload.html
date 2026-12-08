@@ -25,12 +25,12 @@
   .field-row { display: flex; flex-wrap: wrap; gap: 9px 32px; }
   .account { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .text {
-    width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px;
+    width: 100%; height: var(--h-md); padding: 0 14px; border: var(--ctl-border) solid var(--line-strong); border-radius: var(--r-field);
     background: var(--row); color: var(--white); font-size: 16px;
   }
-  textarea.text { height: 76px; padding: 10px 12px; resize: vertical; }
+  textarea.text { height: 76px; padding: 10px 14px; resize: vertical; }
   .text:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
-  .chip-group .chip { height: 40px; padding: 0 16px; border-radius: 20px; }
+  .chip-group .chip { height: var(--h-md); padding: 0 var(--pad-md); }
   .row-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; }
   .hint { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   .hint code { color: var(--cyan-soft); font-family: var(--font-mono); font-size: 13px; }
@@ -41,9 +41,10 @@
   .status.is-ok { color: var(--teal); }
   .status.is-error { color: var(--pink); }
   .linkish { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
-  .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-  .footer__left, .footer__right { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .footer .btn--primary { height: 52px; padding: 0 28px; font-size: 16px; }
+  .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gap-buttons); }
+  .footer__left, .footer__right { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); align-items: center; }
+  /* as high as Strava's own 48 px button image next to them */
+  .footer .btn { height: 48px; } /* fixed: the Strava image never shrinks */
   /* Strava's own button image, unchanged and 48 px high (Strava brand guidelines) */
   .strava-connect:not([hidden]) { display: inline-flex; justify-content: center; align-items: center; border-radius: 6px; }
   .strava-connect img { display: block; width: 237px; height: 48px; }
@@ -61,11 +62,8 @@
     .head .neon-title { font-size: clamp(28px, 3.4vw, 38px); }
     .card { padding: 16px 22px; gap: 9px; }
     #form { gap: 9px; }
-    .text { height: 38px; }
     textarea.text { height: 54px; }
-    .chip-group .chip { height: 34px; }
     .hint { font-size: 13px; }
-    .footer .btn--primary { height: 46px; }
     .tagline { height: 40px; font-size: 15px; }
   }
   @media (max-height: 700px) and (min-width: 561px) {

@@ -21,14 +21,14 @@
   .sub.is-warn { color: var(--yellow); }
   .sub.is-ok { color: var(--teal); }
   .help { font-size: 13px; line-height: 1.35; color: var(--yellow-soft); max-width: 60ch; }
-  .roles { display: flex; flex-wrap: wrap; gap: 8px; }
+  .roles { display: flex; flex-wrap: wrap; gap: var(--gap-chips); }
   .info .calib { align-self: flex-start; margin-top: 3px; }
-  .row .btn { flex: none; }
+  .row .btn { flex: none; height: var(--h-sm); padding: 0 var(--pad-sm); font-size: var(--fs-sm); }
   .row--later { opacity: .6; }
   /* demo mode: try the app with simulated sensors (also what App Review uses) */
   .row--demo.is-on { border: 1.5px solid var(--teal); box-shadow: 0 0 8px rgba(54, 227, 196, .45); }
   .row--demo.is-on .lead { color: var(--teal); }
-  .footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+  .footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--gap-buttons); margin-top: 6px; }
   .footer__left { margin-right: auto; }
   .live { font-size: 18px; font-weight: 500; min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
@@ -40,16 +40,12 @@
     .list { gap: 8px; }
     .row { padding: 7px 14px; gap: 10px; }
     .info b { font-size: 16px; }
-    .row .btn { height: 36px; padding: 0 16px; font-size: 13px; }
-    .chip { height: 28px; padding: 0 11px; }
   }
   @media (max-height: 700px) and (min-width: 601px) {
     .card { padding: 12px 18px; gap: 6px; }
     .row { padding: 5px 12px; }
-    .row .btn { height: 32px; }
     .list { gap: 6px; }
     .footer { margin-top: 0; }
-    .footer .btn { height: 38px; }
   }
   @media (max-width: 600px) {
     .row { gap: 10px; }

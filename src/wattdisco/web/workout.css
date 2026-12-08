@@ -390,9 +390,9 @@
 .dock-zone { position: absolute; z-index: 3; left: 0; right: 0; height: 72px; }
 .dock-zone--top { top: 0; }
 .dock-zone--bottom { bottom: -14px; height: 70px; }
-.dock__group { display: inline-flex; align-items: center; gap: 6px; }
+.dock__group { display: inline-flex; align-items: center; gap: var(--gap-chips); }
 .adjust-label { min-width: 4.2em; text-align: center; }
-.dock__group .chip { height: 36px; padding: 0 14px; border-radius: 18px; text-decoration: none; }
+.dock__group .chip { text-decoration: none; }
 .dock kbd, .ride-over kbd {
   margin-left: 6px;
   padding: 1px 5px;
@@ -445,7 +445,7 @@
 }
 .ride-over[hidden] { display: none; }
 .ride-over__card { width: min(520px, 100%); align-items: flex-start; }
-.ride-over__actions { display: flex; flex-wrap: wrap; gap: 10px; align-self: flex-end; }
+.ride-over__actions { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); align-self: flex-end; }
 .ride-over__actions [hidden] { display: none; }
 
 /* ---------- connection banner ---------- */

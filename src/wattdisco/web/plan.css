@@ -10,7 +10,7 @@
 .plan__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .plan__title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .plan__title .neon-title { font-size: clamp(28px, 4vw, 48px); }
-.plan__actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.plan__actions { display: flex; gap: var(--gap-buttons); flex-wrap: wrap; }
 
 /* ---------- choosing a plan ---------- */
 .choices { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); }
@@ -32,7 +32,7 @@
 .facts { display: flex; gap: 8px 24px; flex-wrap: wrap; }
 .facts div { display: flex; flex-direction: column; gap: 2px; }
 .facts b { font-size: 22px; font-variant-numeric: tabular-nums; color: var(--white); }
-.choice__buttons { margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+.choice__buttons { margin-top: auto; display: flex; gap: var(--gap-chips); flex-wrap: wrap; }
 
 /* weekly training load: build weeks bright, lighter weeks dim */
 .loadbars { display: flex; align-items: flex-end; gap: 6px; height: clamp(48px, 9vh, 84px); }
@@ -107,7 +107,7 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
 .next { width: auto; min-height: 0; overflow-y: auto; border-color: var(--pink); box-shadow: 0 0 14px rgba(255, 61, 129, .45), inset 0 0 20px rgba(255, 61, 129, .08); }
 .next__name { margin: 0; font-size: clamp(22px, 2.2vw, 30px); line-height: 1.15; color: var(--white); }
 .next__text { color: var(--muted); font-size: 13px; line-height: 1.4; letter-spacing: .04em; }
-.next__buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.next__buttons { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
 .next__buttons .btn--primary { flex: 1 1 100%; }
 .tag {
   padding: 2px 8px;
@@ -180,7 +180,6 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
 .tailor { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .tailor__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tailor__row > .mono { min-width: 112px; font-size: 11px; }
-.tailor .chip-group .chip { height: 28px; padding: 0 11px; border-radius: 14px; font-size: 12px; }
 
 /* the plans of one group side by side (three or four), under the group tabs, so the chooser fits 1280 × 800 */
 .groups { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
@@ -199,7 +198,7 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
 .choice > .choice__chart { flex: 1 1 auto; min-height: 30px; display: flex; flex-direction: column; justify-content: flex-end; }
 .choice__chart .loadbars { flex: 1 1 auto; height: auto; min-height: 14px; max-height: 110px; gap: 4px; }
 .loadbars__axis { gap: 4px; }
-.choice__buttons .btn { height: 36px; padding: 0 16px; font-size: 13px; }
+.choice__buttons .btn { height: var(--h-sm); padding: 0 var(--pad-sm); font-size: var(--fs-sm); }
 .how { gap: 6px 24px; }
 .how li { font-size: 12px; line-height: 1.35; }
 .how b { font-size: 13px; }

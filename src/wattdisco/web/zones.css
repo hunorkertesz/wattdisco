@@ -20,7 +20,7 @@
   min-height: 96px;
 }
 .rider--hr { grid-template-columns: auto 1fr; }
-.rider--hr .chip-group .chip { height: 56px; padding: 0 18px; border-radius: 28px; }
+.rider--hr .chip-group .chip { height: var(--h-lg); padding: 0 var(--pad-md); }
 .wkg { display: flex; flex-direction: column; align-items: flex-end; min-width: 100px; }
 .wkg__v {
   font-size: 44px;
@@ -49,7 +49,7 @@
 .zone__pct { font-family: var(--font-mono); font-size: 13px; letter-spacing: .08em; color: var(--muted); text-align: right; }
 .zone__w { font-size: 20px; font-weight: 700; min-width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
 
-.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 6px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--gap-buttons); margin-top: 6px; }
 .status { margin-right: auto; }
 .about-link { color: var(--cyan-soft); font-size: 12px; letter-spacing: .1em; text-decoration: none; margin-right: 12px; }
 .about-link:hover, .about-link:focus-visible { text-shadow: 0 0 8px var(--cyan); }
@@ -83,15 +83,13 @@
   .card { padding: 16px 22px; gap: 9px; }
   .section { gap: 8px; }
   .rider { min-height: 80px; }
-  .input { height: 46px; font-size: 24px; }
-  .rider--hr .chip-group .chip { height: 46px; }
+  .input { font-size: 24px; }
   .wkg__v { font-size: 36px; }
   .zones { gap: 5px; }
   .zone { padding: 5px 14px; }
   .zone__name { font-size: 16px; }
   .zone__w { font-size: 17px; }
   .actions { margin-top: 0; }
-  .actions .btn { height: 38px; }
 }
 @media (max-height: 740px) and (min-width: 821px) {
   .card { gap: 6px; padding: 12px 20px; }
