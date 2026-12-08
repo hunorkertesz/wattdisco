@@ -7,6 +7,7 @@ Power load numbers (Watt Disco's own names):
   variability      weighted power / average power
   on target   |power − target| ≤ 5 % of target
   HR drift    power:HR ratio of the first half vs the second half, in %
+  HR recovery how far heart rate falls in the minute after a hard effort, bpm
 """
 
 import math
@@ -89,6 +90,65 @@ def hr_drift_pct(power: Sequence, hr: Sequence) -> float | None:
     """Positive when heart rate rose relative to power in the second half."""
     d = hr_drift(power, hr)
     return None if d is None else d["pct"]
+
+
+HRR_EFFORT = 0.85  # a hard effort: the last 60 s and the last 10 s averaged at least 85 % of FTP
+HRR_EASY = 0.70  # ... and the minute after it averaged under 70 % of FTP (easy spinning or coasting)
+HRR_SECONDS = 60
+
+
+def hr_recovery(ticks: Sequence[dict], ftp: int) -> dict | None:
+    """Heart rate recovery: how many beats per minute heart rate falls in the 60 s after a hard effort.
+
+    An effort ends where the previous 60 s and the previous 10 s both averaged at least 85 % of FTP and the next
+    10 s fall under 65 %: at the last such second that was itself at 85 % or more. It counts when the minute after it was easy (under 70 % of FTP), had no
+    pause and has heart rate. `from` is the highest heart rate within 5 s of the end, `to` the heart rate 60 s
+    after the end (3 s average), `drop30` the fall after 30 s. The ride's figure is its last such effort; every
+    effort is in `efforts`."""
+    power = [t.get("power") for t in ticks]
+    hr = [t.get("hr") for t in ticks]
+    n = len(ticks)
+
+    def avg(lo: int, hi: int) -> float | None:  # mean power of ticks lo..hi-1, a missing second as 0
+        if lo < 0 or hi > n or hi <= lo:
+            return None
+        return sum(p or 0 for p in power[lo:hi]) / (hi - lo)
+
+    def hr_at(i: int) -> float | None:
+        v = [h for h in hr[max(0, i - 1):i + 2] if h]
+        return sum(v) / len(v) if v else None
+
+    hard, easy = HRR_EFFORT * ftp, HRR_EASY * ftp
+    efforts = []
+    def ends(i: int) -> bool:
+        last60, last10, next10 = avg(i - 59, i + 1), avg(i - 9, i + 1), avg(i + 1, i + 11)
+        return next10 is not None and last60 >= hard and last10 >= hard and next10 < 0.65 * ftp
+
+    i = 59
+    while i < n - HRR_SECONDS - 1:
+        if not ends(i):
+            i += 1
+            continue
+        last = i
+        while last + 1 < n - HRR_SECONDS - 1 and ends(last + 1):
+            last += 1
+        # the effort's last hard second among those that match (a trainer eases the power down over a few seconds)
+        end = next((j for j in range(last, i - 1, -1) if (power[j] or 0) >= hard), i)
+        after = avg(end + 1, end + 1 + HRR_SECONDS)
+        paused = ticks[end + HRR_SECONDS]["t"] - ticks[end]["t"] > HRR_SECONDS + 2
+        top = [h for h in hr[max(0, end - 5):end + 6] if h]
+        to, mid = hr_at(end + HRR_SECONDS), hr_at(end + 30)
+        if after is not None and after < easy and not paused and top and to:
+            peak = max(top)
+            efforts.append({
+                "t": ticks[end]["t"], "elapsed": ticks[end].get("elapsed"), "index": ticks[end].get("index"),
+                "power": round(avg(end - 59, end + 1)), "from": peak, "to": round(to),
+                "drop": round(peak - to), "drop30": None if mid is None else round(peak - mid),
+            })
+        i = last + 11  # the next effort starts after this one has ended
+    if not efforts:
+        return None
+    return {**efforts[-1], "efforts": efforts}
 
 
 def time_in_zones(power: Sequence, ftp: int) -> list[dict]:

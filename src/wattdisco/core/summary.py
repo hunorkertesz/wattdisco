@@ -3,12 +3,12 @@
 from collections import Counter
 
 from wattdisco.config import DEFAULT_WEIGHT_KG, HR_METHODS, hr_zone_tops, hr_zones
-from wattdisco.core import hrv, stats
+from wattdisco.core import hrv, pedal, stats
 from wattdisco.core.recorder import RideData
 from wattdisco.core.speed import virtual_ride
 
 # Bump when the summary gains or changes fields, so cached summaries and .fit files are rebuilt.
-SUMMARY_VERSION = 14  # 10: left/right balance; 11: climbs (recorded distance, height); 12: climb power, W/kg, speed; 13: HR drift halves; 14: climb power by gradient
+SUMMARY_VERSION = 15  # 10: left/right balance; 11: climbs (recorded distance, height); 12: climb power, W/kg, speed; 13: HR drift halves; 14: climb power by gradient; 15: pedalling, HR recovery, torque per interval
 
 
 def build_summary(ride: RideData) -> dict:
@@ -60,10 +60,14 @@ def build_summary(ride: RideData) -> dict:
                 "end_t": group[-1]["t"],
                 "start_elapsed": first.get("elapsed"),
                 **stats.interval_stats(group),
+                "avg_torque": pedal.avg_torque(group),
                 **lap_speed,
             }
         )
     work_ticks = [t for t in ticks if (t.get("kind") or "free") not in stats.REST_KINDS]
+    hrr = stats.hr_recovery(ticks, ftp)
+    for iv in intervals:  # each work interval its own recovery, when the minute after it was easy
+        iv["hrr"] = next((e["drop"] for e in (hrr or {}).get("efforts", []) if iv["start_t"] < e["t"] <= iv["end_t"] + 3), None)
 
     return {
         "version": SUMMARY_VERSION,
@@ -95,7 +99,11 @@ def build_summary(ride: RideData) -> dict:
             "vi": stats.variability_index(wp, avg_power),
             "on_target_pct": stats.on_target_pct(power, target),
             "hr_drift_pct": stats.hr_drift_pct(power, hr),
+            "hrr": None if hrr is None else hrr["drop"],
+            "avg_torque": pedal.avg_torque(ticks),
         },
+        "hr_recovery": hrr,
+        "pedalling": pedal.pedalling(ride, ticks, intervals),
         "hr_drift": stats.hr_drift(power, hr),
         "zones": stats.time_in_zones(power, ftp),
         "hr_zones": _hr_zones(meta, hr),
@@ -106,7 +114,7 @@ def build_summary(ride: RideData) -> dict:
         "balance": _balance(ride, intervals),
         "ftp_estimate": stats.ftp_estimate(power, [t.get("kind") for t in ticks], meta["workout"].get("test"), ftp),
         "intervals": intervals,
-        "work_all": stats.interval_stats(work_ticks) if work_ticks else None,
+        "work_all": {**stats.interval_stats(work_ticks), "avg_torque": pedal.avg_torque(work_ticks)} if work_ticks else None,
         "sources": _sources(ride, span + 1),
         "workout": meta["workout"],
         "workout_id": meta.get("workout_id"),

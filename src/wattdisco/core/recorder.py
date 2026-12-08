@@ -20,6 +20,7 @@ from pathlib import Path
 
 RIDE_ID = re.compile(r"^\d{8}-\d{6}$")
 RECORDED_TOPICS = ("device", "power", "hr", "metric", "trainer")
+PEDAL_KEYS = ("peak_torque", "peak_angle", "phase_start", "phase_end")  # written only when the meter sends them
 
 
 def new_ride_id(started: datetime) -> str:
@@ -55,6 +56,9 @@ class Recorder:
         """A bus message with its time on the ride clock."""
         data = asdict(payload) if is_dataclass(payload) else dict(payload)
         data.pop("t", None)
+        for key in PEDAL_KEYS:
+            if key in data and data[key] is None:
+                del data[key]
         for key, value in data.items():
             if isinstance(value, (set, frozenset)):
                 data[key] = sorted(value)
@@ -106,6 +110,8 @@ class RideData:
     cadence: dict[str, list[tuple[float, float]]] = field(default_factory=dict)  # device -> (t, rpm), from power
     rr: dict[str, list[tuple[float, list[float]]]] = field(default_factory=dict)  # device -> (t, RR intervals in s)
     balance: dict[str, list[tuple[float, float, int]]] = field(default_factory=dict)  # device -> (t, left %, watts)
+    # device -> pedal stroke samples: {"t", "watts", "cadence", "peak_torque", "peak_angle", "phase_start", "phase_end"}
+    pedal: dict[str, list[dict]] = field(default_factory=dict)
     metrics: dict[str, list[tuple[float, float]]] = field(default_factory=dict)  # metric key -> (t, value)
     devices: dict[str, dict] = field(default_factory=dict)
     pauses: list[tuple[float, float | None]] = field(default_factory=list)  # (paused at, resumed at)
@@ -161,6 +167,10 @@ def load_ride(path: Path) -> RideData:
                     ride.cadence.setdefault(rec["device_id"], []).append((rec["t"], rec["cadence"]))
                 if rec.get("balance") is not None:
                     ride.balance.setdefault(rec["device_id"], []).append((rec["t"], rec["balance"], rec["watts"]))
+                if any(rec.get(k) is not None for k in PEDAL_KEYS):
+                    ride.pedal.setdefault(rec["device_id"], []).append(
+                        {"t": rec["t"], "watts": rec["watts"], "cadence": rec.get("cadence"),
+                         **{k: rec.get(k) for k in PEDAL_KEYS}})
             elif kind == "hr":
                 ride.hr.setdefault(rec["device_id"], []).append((rec["t"], rec["bpm"]))
                 if rec.get("rr"):

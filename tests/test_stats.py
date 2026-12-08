@@ -173,3 +173,37 @@ def test_any_ride_suggests_ftp_only_when_the_best_20_min_beats_it():
     est = stats.ftp_estimate([280] * 1800, ["threshold"] * 1800, None, 250)
     assert est["source"] == "best20" and est["ftp"] == 266
     assert stats.ftp_estimate([400] * 600, ["vo2"] * 600, None, 250) is None  # shorter than 20 min
+
+
+def _hrr_ticks(efforts, easy_after=60, ftp=200):
+    """Warm-up, then each effort: 120 s at 110 % with heart rate climbing to 170, then `easy_after` s at 50 % with
+    heart rate falling 0.5 bpm a second."""
+    ticks, t, hr = [], 0, 110.0
+    def add(power, h):
+        nonlocal t
+        t += 1
+        ticks.append({"t": t, "elapsed": t, "power": power, "hr": round(h)})
+    for _ in range(120):
+        add(120, hr)
+    for _ in range(efforts):
+        for i in range(120):
+            add(220, 140 + i / 4)
+        for i in range(easy_after):
+            add(100, 170 - i / 2)
+    return ticks
+
+
+def test_hr_recovery_is_the_fall_in_the_minute_after_a_hard_effort():
+    h = stats.hr_recovery(_hrr_ticks(1, easy_after=120), ftp=200)
+    assert h["from"] == 170 and h["to"] == 140 and h["drop"] == 30 and h["drop30"] == 14
+    assert h["power"] == 220 and len(h["efforts"]) == 1
+
+
+def test_hr_recovery_takes_the_last_effort_and_lists_each():
+    h = stats.hr_recovery(_hrr_ticks(3, easy_after=90), ftp=200)
+    assert len(h["efforts"]) == 3 and h["t"] == h["efforts"][-1]["t"]
+
+
+def test_no_hr_recovery_without_an_easy_minute_after():
+    assert stats.hr_recovery(_hrr_ticks(1, easy_after=30), ftp=200) is None  # the ride ended too soon
+    assert stats.hr_recovery([{"t": i, "power": 150, "hr": 130} for i in range(1, 600)], ftp=200) is None  # never hard

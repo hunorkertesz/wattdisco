@@ -192,6 +192,21 @@
 .lr__v b { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .lr__v small { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 .sources__more div { display: flex; flex-direction: column; }
+/* the pedal stroke in the Torque tile's popover: a crank dial with the power phase, and the numbers */
+.pedal { display: flex; align-items: center; gap: 18px; margin: 8px 0 10px; }
+.pedal__dial { width: 96px; height: 96px; flex: none; overflow: visible; }
+.pedal__dial.is-hidden { display: none; }
+.pedal__track { fill: none; stroke: var(--line-strong); stroke-width: 3; }
+.pedal__arc { fill: none; stroke: var(--cyan); stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--cyan)); }
+.pedal__top { stroke: var(--white); stroke-width: 1.5; }
+.pedal__crank { stroke: var(--muted); stroke-width: 1.5; }
+.pedal__peak { fill: var(--pink); filter: drop-shadow(0 0 3px var(--pink)); }
+.pedal__figs { display: grid; grid-template-columns: auto auto; gap: 4px 16px; margin: 0; align-items: baseline; }
+.pedal__figs > div { display: contents; }
+.pedal__figs > div[hidden] { display: none; }
+.pedal__figs dt { font-size: 11px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.pedal__figs dd { margin: 0; color: var(--muted); font-size: 13px; }
+.pedal__figs b { color: #7FE6FF; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sources__verdicts { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .sources__verdicts li {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -347,9 +362,21 @@
   .head__right { justify-content: flex-start; }
 }
 
-/* nerd: one row of eight compact tiles, a smaller title, so the dashboard keeps one screen */
+/* nerd: one row of ten compact tiles, a smaller title, so the dashboard keeps one screen */
 @media (min-width: 1000px) {
-  .stats[data-view="nerd"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .stats[data-view="nerd"] { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 10px; }
+  /* ten labels in a row: a little smaller and tighter, so "Variability" and "On target" stay whole */
+  .is-nerd .stats[data-view="nerd"] .stat { padding-left: 10px; padding-right: 8px; }
+  .is-nerd .stats[data-view="nerd"] .stat > .mono { font-size: 10px; letter-spacing: .04em; }
+  .is-nerd .stats[data-view="nerd"] .aet__label { gap: 4px; }
+  .is-nerd .stats[data-view="nerd"] .aet__label .info-btn { width: 18px; height: 18px; font-size: 10px; }
+}
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .stats[data-view="nerd"] { gap: 6px; }
+  .is-nerd .stats[data-view="nerd"] .stat { padding-left: 7px; padding-right: 5px; }
+  .is-nerd .stats[data-view="nerd"] .stat > .mono { font-size: 9px; letter-spacing: 0; }
+  .is-nerd .stats[data-view="nerd"] .aet__label { gap: 2px; }
+  .is-nerd .stats[data-view="nerd"] .aet__label .info-btn { width: 15px; height: 15px; font-size: 9px; }
 }
 @media (min-width: 601px) {
   .is-nerd .head .neon-title, .is-compare .head .neon-title { font-size: clamp(22px, 2.8vw, 34px); }
@@ -367,18 +394,20 @@
   .cmp__grid b, .cmp__o, .cmp__d { font-size: 13px; }
 }
 
-/* resizing: the eight nerd tiles stay one row down to 861 px (smaller, units shortened), below that the page scrolls */
+/* resizing: the ten nerd tiles stay one row down to 861 px (smaller, units shortened), below that the page scrolls */
 @media (min-width: 861px) and (max-width: 999px) {
-  .stats[data-view="nerd"] { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
-  .is-nerd .stat { padding: 6px 8px; }
-  .is-nerd .stat > .mono { font-size: 11px; letter-spacing: .08em; }
+  .stats[data-view="nerd"] { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px; }
+  .is-nerd .stat { padding: 6px 5px 6px 7px; }
+  .is-nerd .stats[data-view="nerd"] .stat > .mono { font-size: 9px; letter-spacing: 0; }
+  .is-nerd .stats[data-view="nerd"] .aet__label { gap: 2px; }
+  .is-nerd .stats[data-view="nerd"] .aet__label .info-btn { width: 15px; height: 15px; font-size: 9px; }
   .is-nerd .stat__v b { font-size: clamp(17px, 2.1vw, 22px); }
   .is-nerd .stat__v span { font-size: 11px; }
   .is-nerd .stat__delta { font-size: 11px; }
 }
 @media (min-width: 601px) and (max-width: 860px) {
   .page:has(main.is-nerd), .page:has(main.is-compare) { height: auto; min-height: 100dvh; }
-  .is-nerd .stats[data-view="nerd"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .is-nerd .stats[data-view="nerd"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .is-nerd .dash { flex: none; }
   .is-nerd .dash__row { flex-wrap: wrap; }
   .is-nerd .dash__row > .panel { flex: 1 1 340px; min-height: 260px; }
@@ -533,6 +562,7 @@ a.strava-chip:hover { color: var(--white); }
 .zoom-detail, .zoom-col { display: none; }
 .is-zoomed .zoom-detail { display: table; }
 .is-zoomed .zoom-col { display: table-cell; }
+.is-zoomed .zoom-col[hidden], .col-lr[hidden] { display: none; }
 .detail-table { width: 100%; margin-top: 14px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .detail-table th { padding: 6px 10px; text-align: left; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
 .detail-table td { padding: 8px 10px; font-size: 15px; color: var(--white); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -541,7 +571,7 @@ a.strava-chip:hover { color: var(--white); }
 .detail-table .bar-cell { width: 40%; }
 .share-bar { display: block; height: 8px; border-radius: 4px; background: var(--zone, var(--cyan)); box-shadow: 0 0 6px var(--zone, var(--cyan)); }
 .is-zoomed .zonebar { height: 22px; }
-.is-zoomed .intervals td, .is-zoomed .intervals th { font-size: 14px; padding: 7px 10px; }
+.is-zoomed .intervals td, .is-zoomed .intervals th { font-size: 14px; padding: 7px 8px; }
 
 /* the enlarged compare: biggest changes in words, then a card per number with both rides as bars */
 .is-zoomed .cmp-dash.zoom-detail { display: flex; }
@@ -656,7 +686,7 @@ a.strava-chip:hover { color: var(--white); }
 .panel.is-zoomed #zone-detail, .panel.is-zoomed #efforts-detail { margin-bottom: auto; }
 .panel.is-zoomed .tiz-donuts { align-items: center; justify-items: center; }
 .panel.is-zoomed.dash__intervals > .table-scroll { flex: none; max-height: calc(100% - 60px); }
-.panel.is-zoomed.dash__intervals .intervals td, .panel.is-zoomed.dash__intervals .intervals th { font-size: 14px; padding: 9px 10px; }
+.panel.is-zoomed.dash__intervals .intervals td, .panel.is-zoomed.dash__intervals .intervals th { font-size: 14px; padding: 9px 7px; }
 
 /* while the summary loads: a quiet message in the middle, not an empty page */
 .summary-loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;

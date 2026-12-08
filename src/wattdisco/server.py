@@ -41,7 +41,7 @@ from wattdisco.config import (
 )
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import Clock
-from wattdisco.core import backup, diagnostics, fit_import, workout_text
+from wattdisco.core import backup, diagnostics, fit_import, pedal, workout_text
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.climb import DIFFICULTIES, ClimbPlayer, Profile
 from wattdisco.core.climb_import import ClimbFileError, import_climb
@@ -870,6 +870,14 @@ class Ride:
         ftp = self.settings.ftp
         w_per_kg = None if snap.power is None else round(snap.power / self.settings.weight_kg, 2)
         snap.metrics.append(metric_value("w_per_kg", w_per_kg))
+        # the pedal stroke: torque from power and cadence; smoothness when the power meter sends its peak torque
+        torque = pedal.torque(snap.power_raw, snap.cadence)
+        snap.metrics.append(metric_value("torque", None if torque is None else round(torque, 1)))
+        sample = self.session.latest_power(snap.main_power_id)
+        if sample is not None and sample.peak_torque is not None:
+            stroke = pedal.torque(sample.watts, sample.cadence)
+            smooth = None if stroke is None or sample.peak_torque < stroke else round(100 * stroke / sample.peak_torque)
+            snap.metrics.append(metric_value("smoothness", smooth, sample.device_id))
         if self.road is not None:
             snap.metrics.append(metric_value("speed", round(self.road.speed * 3.6, 1)))
             snap.metrics.append(metric_value("distance", round(self.road.distance / 1000, 2)))

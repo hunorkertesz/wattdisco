@@ -20,10 +20,23 @@
         </div>
         <div class="hist__filters">
           <span id="type"></span>
-          <input class="search" id="search" type="search" placeholder="Search · name or note" aria-label="Search rides" autocomplete="off">
+          <input class="search" id="search" type="search" placeholder="Search · name, note, month" aria-label="Search rides" autocomplete="off">
           <span id="period"></span>
         </div>
       </div>
+
+      <!-- more filters: a date range, one workout (with its best rides), tags, and the order -->
+      <div class="hist__more" aria-label="More filters">
+        <span class="range" id="range" hidden>
+          <label><span class="mono">From</span><input class="date" id="from" type="date" aria-label="From date"></label>
+          <label><span class="mono">To</span><input class="date" id="to" type="date" aria-label="To date"></label>
+        </span>
+        <span id="workout-pick"></span>
+        <span id="tags"></span>
+        <span id="sort-pick"></span>
+        <button class="clear mono" id="clear" type="button" hidden>Clear filters</button>
+      </div>
+      <p class="best mono" id="best" hidden></p>
 
       <div class="totals" aria-label="Totals">
         <div class="total"><span class="mono">Rides</span><b id="t-rides">--</b></div>
@@ -63,17 +76,75 @@ const DAY = 86400e3;
 const PERIODS = [
   { value: "7", label: "7 days" },
   { value: "28", label: "28 days" },
+  { value: "90", label: "90 days" },
   { value: "all", label: "All" },
+  { value: "range", label: "Dates…" },
+];
+const TAGS = [
+  { value: "plan", label: "Plan", test: (r) => planRides.has(r.id) },
+  { value: "test", label: "FTP test", test: (r) => !!r.test },
+  { value: "note", label: "Notes", test: (r) => !!(r.note || r.rpe) },
+  { value: "upload", label: "Not on Strava", test: (r) => !["done", "duplicate", "uploading"].includes(r.strava?.state) && !!r.avg_power },
+];
+const SORTS = [
+  { value: "new", label: "Newest first" },
+  { value: "old", label: "Oldest first" },
+  { value: "wp", label: "Weighted power", key: (r) => r.wp },
+  { value: "load", label: "Training load", key: (r) => r.load },
+  { value: "on_target", label: "On target", key: (r) => r.on_target_pct },
+  { value: "hrr", label: "HR recovery", key: (r) => r.hrr },
+  { value: "duration", label: "Longest", key: (r) => r.duration },
 ];
 const pref = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
 const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 
 let period = pref("wd.history.period", "all");
+if (!PERIODS.some((p) => p.value === period)) period = "all";
+// filters for this visit (kept while going to a summary and back)
+const kept = (() => { try { return JSON.parse(sessionStorage.getItem("wd.historyFilters") ?? "{}"); } catch { return {}; } })();
+let from = kept.from ?? "", to = kept.to ?? "", workout = kept.workout ?? "all", sort = kept.sort ?? "new";
+let tags = new Set(kept.tags ?? []);
+if (kept.period === "range") period = "range"; // back from a summary: the same dates
+let typePicker = null, workoutPicker = null;
+const keepFilters = () => {
+  try { sessionStorage.setItem("wd.historyFilters", JSON.stringify({ period, from, to, workout, sort, tags: [...tags], type, search })); } catch {}
+};
 let rides = [];
 let planRides = new Set(); // rides that ticked off a session of the training plan
 
-const periodGroup = chipGroup(PERIODS, { value: period, label: "Period", onChange: (v) => { period = v; keep("wd.history.period", v); render(); } });
+const periodGroup = chipGroup(PERIODS, { value: period, label: "Period", onChange: (v) => {
+  period = v;
+  if (v !== "range") keep("wd.history.period", v);
+  render();
+  if (v === "range" && !from) $("from").focus();
+} });
 $("period").replaceWith(periodGroup);
+$("from").value = from;
+$("to").value = to;
+for (const id of ["from", "to"]) $(id).addEventListener("change", () => { from = $("from").value; to = $("to").value; render(); });
+
+// tags: each narrows the list to rides that have it (several: rides with all of them)
+const tagGroup = el("div", { class: "chip-group tag-pick", role: "group", "aria-label": "Tags" },
+  ...TAGS.map((t) => el("button", { class: "chip", type: "button", "data-value": t.value, "aria-pressed": String(tags.has(t.value)), text: t.label,
+    onclick: (e) => {
+      tags.has(t.value) ? tags.delete(t.value) : tags.add(t.value);
+      e.currentTarget.setAttribute("aria-pressed", String(tags.has(t.value)));
+      render();
+    } })));
+$("tags").replaceWith(tagGroup);
+const sortPicker = neonSelect({ label: "Order", compact: true, options: SORTS.map(({ value, label }) => ({ value, label })), value: sort,
+  onChange: (v) => { sort = v; render(); } });
+$("sort-pick").replaceWith(sortPicker);
+$("clear").addEventListener("click", () => {
+  from = to = ""; $("from").value = $("to").value = "";
+  tags = new Set(); for (const b of tagGroup.children) b.setAttribute("aria-pressed", "false");
+  workout = "all"; workoutPicker?.set?.("all");
+  sort = "new"; sortPicker.set?.("new");
+  type = "all"; typePicker?.set?.("all");
+  search = ""; $("search").value = "";
+  if (period === "range") { period = pref("wd.history.period", "all"); if (period === "range") period = "all"; periodGroup.set(period); }
+  render();
+});
 
 const num = (v, digits = 0) => (v == null ? "--" : Number(v).toFixed(digits));
 const sameYear = (d) => d.getFullYear() === new Date().getFullYear();
@@ -86,14 +157,57 @@ let categoryOf = {};
 let categoryByName = {}; // older rides keep only the workout's name
 const rideType = (r) => (r.climb ? "climb" : r.test ? "test"
   : categoryOf[String(r.workout_id ?? "").split("--")[0]] ?? categoryByName[r.name] ?? "custom");
-let type = "all";
-let search = "";
+let type = kept.type ?? "all";
+let search = kept.search ?? "";
+// the same workout: its id without a fitted length (--45m), or for older rides its name without " · 45 min"
+const workoutKey = (r) => (r.workout_id ? `id:${String(r.workout_id).replace(/--\d+m$/, "")}` : `name:${(r.name ?? "").replace(/ · \d+ min$/, "")}`);
+const workoutLabel = (r) => (r.name ?? "Ride").replace(/ · \d+ min$/, "");
+// what a search looks through: name, note, tags, the date in words and numbers
+function searchText(r) {
+  const d = new Date(r.started);
+  const date = [d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    d.toLocaleDateString("en-GB", { month: "short" }),
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`].join(" ");
+  const tagText = [r.test && "ftp test", r.climb && "climb", planRides.has(r.id) && "plan", r.rpe && `feel ${r.rpe}`].filter(Boolean).join(" ");
+  return `${r.name ?? ""} ${r.note ?? ""} ${tagText} ${date}`.toLowerCase().replace(/(\d)\s*[x×]\s*(\d)/g, "$1×$2");
+}
+function inPeriod(r) {
+  const at = new Date(r.started).getTime();
+  if (period === "range") {
+    const lo = from ? new Date(`${from}T00:00:00`).getTime() : -Infinity;
+    const hi = to ? new Date(`${to}T00:00:00`).getTime() + DAY : Infinity; // the "to" day counts whole
+    return at >= lo && at < hi;
+  }
+  return period === "all" || at >= Date.now() - Number(period) * DAY;
+}
 function visible() {
-  const since = period === "all" ? -Infinity : Date.now() - Number(period) * DAY;
   const words = searchWords(search);
-  return rides.filter((r) => new Date(r.started).getTime() >= since // the server lists real rides only
+  const list = rides.filter((r) => inPeriod(r) // the server lists real rides only
     && (type === "all" || rideType(r) === type)
-    && words.every((w) => `${r.name ?? ""} ${r.note ?? ""}`.toLowerCase().includes(w)));
+    && (workout === "all" || workoutKey(r) === workout)
+    && TAGS.every((t) => !tags.has(t.value) || t.test(r))
+    && (!words.length || words.every((w) => searchText(r).includes(w))));
+  const order = SORTS.find((x) => x.value === sort);
+  if (order?.key) list.sort((a, b) => (order.key(b) ?? -Infinity) - (order.key(a) ?? -Infinity) || (a.id < b.id ? 1 : -1));
+  else if (sort === "old") list.reverse();
+  return list;
+}
+// one workout picked: its best ride (highest weighted power) gets a star, and a line sums it up
+let bestId = null;
+function renderBest() {
+  bestId = null;
+  const all = workout === "all" ? [] : rides.filter((r) => workoutKey(r) === workout && r.wp);
+  $("best").hidden = !all.length;
+  if (!all.length) return;
+  const best = all.reduce((a, r) => (r.wp > a.wp ? r : a));
+  const last = all.reduce((a, r) => (r.id > a.id ? r : a));
+  bestId = all.length > 1 ? best.id : null;
+  const day = (r) => new Date(r.started).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  $("best").replaceChildren(
+    el("b", { text: workoutLabel(best) }), ` · ridden ${all.length} time${all.length === 1 ? "" : "s"} · best `,
+    el("a", { href: `/summary.html?ride=${best.id}`, text: `${Math.round(best.wp)} W weighted (${day(best)})` }),
+    last.id !== best.id ? ` · last ${Math.round(last.wp)} W (${day(last)})` : "",
+    all.length > 1 ? " · ★ marks the best" : "");
 }
 // Monday of the ride's week, as the key and label of its group
 function weekOf(d) {
@@ -139,6 +253,7 @@ function row(r) {
     el("span", { class: "ride__date" }, el("b", { text: dateText(d) }), el("span", { class: "mono", text: timeText(d) })),
     el("span", { class: "ride__name" },
       el("a", { class: "ride__link", href: `/summary.html?ride=${r.id}`, text: r.name || "Ride" }),
+      bestId === r.id ? el("span", { class: "tag tag--best", text: "★ Best", title: "Your highest weighted power on this workout" }) : null,
       r.test ? el("span", { class: "tag tag--test", text: "FTP test" }) : null,
       r.climb ? el("span", { class: "tag tag--climb", text: "Climb" }) : null,
       planRides.has(r.id) ? el("span", { class: "tag tag--plan", text: "Plan" }) : null,
@@ -203,25 +318,35 @@ function deleteButton(r) {
 }
 
 function render() {
+  renderBest();
   const list = visible();
   renderTotals(list);
-  // newest first, under a line per week with that week's rides, time and load
+  $("range").hidden = period !== "range";
+  const filtered = period === "range" || workout !== "all" || tags.size > 0 || sort !== "new" || type !== "all" || !!search;
+  $("clear").hidden = !filtered;
+  keepFilters();
   const items = [];
-  let current = null;
-  let group = [];
-  const flush = () => { if (current) items.push(weekHead(current, group), ...group.map(row)); };
-  for (const r of list) {
-    const w = weekOf(new Date(r.started));
-    if (!current || w.getTime() !== current.getTime()) { flush(); current = w; group = []; }
-    group.push(r);
+  if (sort === "new" || sort === "old") {
+    // by date, under a line per week with that week's rides, time and load
+    let current = null;
+    let group = [];
+    const flush = () => { if (current) items.push(weekHead(current, group), ...group.map(row)); };
+    for (const r of list) {
+      const w = weekOf(new Date(r.started));
+      if (!current || w.getTime() !== current.getTime()) { flush(); current = w; group = []; }
+      group.push(r);
+    }
+    flush();
+  } else {
+    items.push(...list.map(row)); // ranked: no week lines
   }
-  flush();
   $("rides").replaceChildren(...items);
   $("empty").hidden = list.length > 0;
   $("empty-ride").hidden = rides.length > 0;
   $("empty-demo").hidden = rides.length > 0;
   $("empty-text").textContent = !rides.length ? "No rides yet. Your first ride shows up here when it ends."
-    : type !== "all" || search ? "No ride matches. Clear the search or pick another type."
+    : type !== "all" || search || tags.size || workout !== "all" ? "No ride matches. Clear the filters or pick another type."
+    : period === "range" ? "No rides between these dates."
     : period !== "all" ? `No rides in the last ${period} days.`
     : "No rides yet.";
 }
@@ -242,12 +367,28 @@ try {
   categories = lib.categories;
 } catch { /* no type filter */ }
 const kinds = categories.filter((c) => rides.some((r) => rideType(r) === c.id));
-const typePicker = neonSelect({ label: "Ride type", compact: true,
-  options: [{ value: "all", label: "All types" }, ...kinds.map((c) => ({ value: c.id, label: c.label }))], value: "all",
+if (type !== "all" && !kinds.some((c) => c.id === type)) type = "all";
+typePicker = neonSelect({ label: "Ride type", compact: true,
+  options: [{ value: "all", label: "All types" }, ...kinds.map((c) => ({ value: c.id, label: c.label }))], value: type,
   onChange: (v) => { type = v; render(); } });
 typePicker.classList.add("type-pick");
 $("type").replaceWith(typePicker);
 typePicker.hidden = kinds.length < 2;
+// workouts ridden, most ridden first; picking one lists its rides and marks the best
+const counts = new Map();
+for (const r of rides) {
+  const k = workoutKey(r);
+  counts.set(k, { label: counts.get(k)?.label ?? workoutLabel(r), n: (counts.get(k)?.n ?? 0) + 1 });
+}
+const ridden = [...counts].sort((a, b) => b[1].n - a[1].n || a[1].label.localeCompare(b[1].label));
+if (workout !== "all" && !counts.has(workout)) workout = "all";
+workoutPicker = neonSelect({ label: "Workout", compact: true,
+  options: [{ value: "all", label: "All workouts" }, ...ridden.map(([k, w]) => ({ value: k, label: `${w.label} (${w.n})` }))], value: workout,
+  onChange: (v) => { workout = v; render(); } });
+workoutPicker.classList.add("workout-pick");
+$("workout-pick").replaceWith(workoutPicker);
+workoutPicker.hidden = ridden.length < 2;
+$("search").value = search;
 let searchTimer = 0;
 $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { search = $("search").value; render(); }, 120); });
 render();

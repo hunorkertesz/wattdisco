@@ -33,6 +33,11 @@ def ride_csv(ride: RideData, summary: dict) -> str:
         if device_id in ride.balance:
             left = [(t, b) for t, b, _ in ride.balance[device_id]]
             sensor_columns.append((f"{names[device_id]} balance left (%)", stats.per_second(left, span)))
+        for key, label in (("peak_torque", "peak torque (Nm)"), ("peak_angle", "peak torque angle (°)"),
+                           ("phase_start", "power phase start (°)"), ("phase_end", "power phase end (°)")):
+            values = [(x["t"], x[key]) for x in ride.pedal.get(device_id, []) if x.get(key) is not None]
+            if values:
+                sensor_columns.append((f"{names[device_id]} {label}", stats.per_second(values, span)))
     for device_id, samples in ride.hr.items():
         sensor_columns.append((f"{names[device_id]} heart rate (bpm)", stats.per_second(samples, span)))
     for key, samples in ride.metrics.items():

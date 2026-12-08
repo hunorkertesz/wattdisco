@@ -105,7 +105,9 @@ class RideStore:
             if summary.get("climb") else None,
             **{k: basic.get(k) for k in ("avg_power", "avg_hr", "distance_km", "work_kj", "max_hr", "avg_cadence",
                                          "avg_speed_kmh")},
-            **{k: nerd.get(k) for k in ("wp", "load", "intensity", "vi", "on_target_pct", "hr_drift_pct")},
+            **{k: nerd.get(k) for k in ("wp", "load", "intensity", "vi", "on_target_pct", "hr_drift_pct", "hrr",
+                                        "avg_torque")},
+            "smoothness": (summary.get("pedalling") or {}).get("smoothness"),
             # for comparing rides: the workout, the aerobic threshold and the left share
             "workout_id": summary.get("workout_id"),
             "aet_hr": ((summary.get("dfa") or {}).get("threshold") or {}).get("hr"),

@@ -156,3 +156,22 @@ def test_packets_cut_short_are_refused_cleanly():
         parse_heart_rate(bytes([0x01, 0x48]))  # 16-bit heart rate announced, one byte there
     with pytest.raises(ValueError):
         parse_heart_rate(bytes([0x08, 0x48, 0x01]))  # energy announced, one byte there
+
+
+def test_power_pedal_stroke_torque_angles_and_dead_spots():
+    import struct
+    flags = (1 << 5) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10)  # crank, extreme torque, extreme angles, dead spots
+    angles = 95 | (270 << 12)  # max at 95°, min at 270°
+    data = struct.pack("<Hh", flags, 250) + struct.pack("<HH", 10, 1024) + struct.pack("<hh", 32 * 75, -64) \
+        + bytes([angles & 0xFF, angles >> 8 & 0xFF, angles >> 16]) + struct.pack("<HH", 352, 214)
+    m = parse_cycling_power(data)
+    assert (m.watts, m.crank_revs, m.crank_event_time) == (250, 10, 1024)
+    assert (m.peak_torque, m.peak_angle, m.phase_start, m.phase_end) == (75.0, 95, 352, 214)
+
+
+def test_power_pedal_stroke_from_force_uses_a_172_5_mm_crank():
+    import struct
+    data = struct.pack("<Hh", 1 << 6, 250) + struct.pack("<hh", 400, -20)  # extreme force only, N
+    m = parse_cycling_power(data)
+    assert m.peak_torque == 69.0 and m.peak_angle is None and m.phase_start is None
+    assert parse_cycling_power(bytes.fromhex("0000fa00")).peak_torque is None  # most meters send none of it

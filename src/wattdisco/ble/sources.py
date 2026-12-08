@@ -161,7 +161,8 @@ class LiveSensor:
         if m.crank_revs is not None and m.crank_event_time is not None:
             cadence = self.cadence.update(m.crank_revs, m.crank_event_time, now)
         self.bus.publish("power", PowerSample(t=now, device_id=self.device.id, watts=m.watts, cadence=cadence,
-                                              balance=m.balance))
+                                              balance=m.balance, peak_torque=m.peak_torque, peak_angle=m.peak_angle,
+                                              phase_start=m.phase_start, phase_end=m.phase_end))
 
     def _on_battery(self, _char, data: bytearray) -> None:
         if data and 0 <= data[0] <= 100 and data[0] != self.device.battery:

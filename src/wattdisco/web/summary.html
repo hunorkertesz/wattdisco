@@ -113,6 +113,49 @@
             different efforts, so compare it only with rides of the same workout. Needs at least 2 minutes in each half.</p>
         </div>
       </div>
+      <div class="stat stat--hr stat--aet" data-metric="hrr">
+        <span class="mono aet__label drift__label-up" title="Heart rate recovery: how far heart rate fell in the minute after the last hard effort">HRR <span id="hrr-info-btn"></span></span>
+        <div class="stat__v"><b id="hrr">--</b><span>bpm</span></div>
+        <div class="info-text aet__pop" id="hrr-info" hidden>
+          <p><b>Heart rate recovery</b> is how many beats per minute your heart rate falls in the first minute after a
+            hard effort. The quicker it falls, the quicker your body settles after the work: it tends to grow as your
+            fitness grows, and to shrink when you are tired, ill, hot or short of sleep.</p>
+          <div class="drift__halves" id="hrr-figs"></div>
+          <p><b>How:</b> an effort is at least a minute averaging 85 % of your FTP or more, followed by an easy minute
+            (under 70 % of FTP, with no pause). The drop is the highest heart rate within 5 s of the effort's end minus
+            the heart rate 60 s later. The tile shows the ride's last effort; with ⤢ on the intervals table every work
+            interval shows its own.</p>
+          <p><b>Reading it:</b> compare it with your own earlier rides, ideally after the same kind of effort: it
+            depends on how hard and long the effort was, on the warmth of the room and on how you spin down. A bigger
+            drop than usual is a good sign. It is a training number, not a medical one.</p>
+        </div>
+      </div>
+      <div class="stat stat--cad stat--aet" data-metric="avg_torque">
+        <span class="mono aet__label drift__label-up" title="Average torque on the crank while pedalling, with your pedal stroke behind the i">Torque <span id="pedal-info-btn"></span></span>
+        <div class="stat__v"><b id="pedal-torque">--</b><span>Nm</span></div>
+        <div class="info-text aet__pop" id="pedal-info" hidden>
+          <p><b>Torque</b> is how hard you push on the cranks: your power divided by how fast the cranks turn
+            (2π × cadence ÷ 60). The same watts at a lower cadence take more torque, which is what strength workouts at
+            55–60 rpm train. It comes from power and cadence, so every ride has it.</p>
+          <div class="pedal" id="pedal">
+            <svg class="pedal__dial" id="pedal-dial" viewBox="-30 -30 60 60" role="img" aria-label="Power phase on the crank circle"></svg>
+            <dl class="pedal__figs">
+              <div><dt class="mono">Torque</dt><dd><b id="pedal-torque-2">--</b> Nm</dd></div>
+              <div id="pedal-peak-box"><dt class="mono">Peak torque</dt><dd><b id="pedal-peak">--</b> Nm</dd></div>
+              <div id="pedal-smooth-box"><dt class="mono">Smoothness</dt><dd><b id="pedal-smooth">--</b> %</dd></div>
+              <div id="pedal-phase-box"><dt class="mono">Power phase</dt><dd><b id="pedal-phase">--</b></dd></div>
+            </dl>
+          </div>
+          <p><b>Pedal smoothness</b> is the average torque of a revolution divided by its peak: 100 % would be the same
+            push all the way round. Most riders sit between 15 and 30 %; it is usually higher at a higher cadence and a
+            lower power. <b>Power phase</b> is the part of the circle where you put power in, from the crank angle where
+            it turns positive to where it turns negative (0° is the crank straight up, going forwards); the pink dot is
+            where your torque peaks. With ⤢ on the intervals table every work interval shows its torque and smoothness.</p>
+          <p>Smoothness and power phase come only from power meters that send their peak torque (or force) and the dead
+            spot angles over Bluetooth, and few do. A force is turned into torque with a 172.5 mm crank.</p>
+          <span class="mono aet__meta" id="pedal-meta"></span>
+        </div>
+      </div>
       <div class="stat stat--est" data-metric="ef" title="Weighted power ÷ average heart rate: more watts for the same heart rate means fitter"><span class="mono">W / beat</span><div class="stat__v"><b id="ef">--</b><span>W/bpm</span></div></div>
       <div class="stat stat--hr stat--aet" data-metric="aet">
         <span class="mono aet__label" title="Aerobic threshold from heart rate variability">AeT · α1 <span id="aet-info-btn"></span></span>
@@ -171,7 +214,10 @@
                 <th class="mono col-lr" scope="col" title="Left / right pedal share of the power, %">L/R</th>
                 <th class="mono zoom-col" scope="col">Time</th><th class="mono zoom-col" scope="col">Max</th>
                 <th class="mono zoom-col" scope="col">Avg HR</th><th class="mono zoom-col" scope="col">Max HR</th>
-                <th class="mono zoom-col" scope="col">Cadence</th><th class="mono zoom-col" scope="col">Speed</th>
+                <th class="mono zoom-col" scope="col">Cadence</th><th class="mono zoom-col" scope="col" title="Average torque on the crank, Nm">Nm</th>
+                <th class="mono zoom-col col-smooth" scope="col" title="Pedal smoothness: average ÷ peak torque of each revolution, %">Smooth</th>
+                <th class="mono zoom-col" scope="col" title="Heart rate recovery: how many bpm heart rate fell in the minute after the interval, when that minute was easy">HRR</th>
+                <th class="mono zoom-col" scope="col">Speed</th>
               </tr></thead>
               <tbody id="intervals"></tbody>
             </table>
@@ -463,6 +509,10 @@ function renderNerd(s) {
   const lrByIndex = Object.fromEntries((bal?.intervals ?? []).map((x) => [x.index, x]));
   const lr = (x) => (x ? `${x.left.toFixed(0)}/${x.right.toFixed(0)}` : "--");
   document.querySelectorAll(".col-lr").forEach((c) => { c.hidden = !bal; });
+  const ped = s.pedalling;
+  const smoothBy = ped?.smoothness != null ? Object.fromEntries(ped.intervals.map((x) => [x.index, x])) : null;
+  const pct = (v) => num(v);
+  document.querySelectorAll(".col-smooth").forEach((c) => { c.hidden = !smoothBy; });
   const row = (label, i, cls = "") => el("tr", { class: cls },
     el("td", { text: label }),
     el("td", { text: i.target == null ? "--" : `${i.target} W` }),
@@ -478,6 +528,9 @@ function renderNerd(s) {
     el("td", { class: "zoom-col", text: i.avg_hr == null ? "--" : num(i.avg_hr) }),
     el("td", { class: "zoom-col", text: i.max_hr == null ? "--" : num(i.max_hr) }),
     el("td", { class: "zoom-col", text: i.avg_cadence == null ? "--" : `${num(i.avg_cadence)} rpm` }),
+    el("td", { class: "zoom-col", text: num(i.avg_torque) }),
+    smoothBy ? el("td", { class: "zoom-col col-smooth", text: cls === "all" ? pct(ped.smoothness) : pct(smoothBy[i.index]?.smoothness) }) : null,
+    el("td", { class: "zoom-col", text: i.hrr == null ? "--" : `−${num(i.hrr)}` }),
     el("td", { class: "zoom-col", text: i.avg_speed == null ? "--" : `${speed(i.avg_speed * 3.6).toFixed(1)} ${speedUnit()}` }),
   );
   const rows = work.map((i, k) => row(String(k + 1), i));
@@ -500,6 +553,7 @@ function renderNerd(s) {
 
   const src = s.sources;
   $("sources").hidden = !src && !bal;
+  renderPedal(ped);
   for (const id of ["sources-names", "sources-more"]) $(id).hidden = !src;
   $("sources-diff").closest(".sources__v").hidden = !src;
   $("lr").hidden = !bal;
@@ -519,6 +573,49 @@ function renderNerd(s) {
     $("sources-lag").title = src.lag_s == null ? "" : `${src.lag_s >= 0 ? src.b_name : src.a_name} reports later`;
     $("sources-corr").textContent = num(src.correlation, 3);
   }
+}
+
+// The pedal stroke (core/pedal.py): the Torque tile on every ride; in its popover smoothness, power phase and a crank
+// dial when the power meter sent them.
+function renderPedal(p) {
+  if (!$("pedal-info").dataset.wired) {
+    $("pedal-info").dataset.wired = "1";
+    $("pedal-info-btn").replaceWith(infoButton($("pedal-info"), "Your pedal stroke: torque, smoothness and power phase"));
+  }
+  $("pedal-torque").textContent = num(p?.avg_torque);
+  $("pedal-torque-2").textContent = num(p?.avg_torque);
+  $("pedal-peak-box").hidden = p?.peak_torque == null;
+  $("pedal-peak").textContent = num(p?.peak_torque);
+  $("pedal-smooth-box").hidden = p?.smoothness == null;
+  $("pedal-smooth").textContent = num(p?.smoothness);
+  const ph = p?.phase;
+  $("pedal-phase-box").hidden = !ph;
+  $("pedal-phase").textContent = ph ? `${ph.start}° → ${ph.end}°` : "--";
+  $("pedal-meta").textContent = !p ? "No pedalling with power and cadence in this ride."
+    : p.device && (p.smoothness != null || ph) ? `Pedal stroke from ${p.device}`
+    : "This ride's power meter sent no pedal stroke data: torque only.";
+  const dial = $("pedal-dial");
+  dial.classList.toggle("is-hidden", !ph);
+  if (!ph) return;
+  // the crank seen from the drive side: 0° up, angles forwards (clockwise); the arc is the power phase
+  const at = (deg, r) => [r * Math.sin((deg * Math.PI) / 180), -r * Math.cos((deg * Math.PI) / 180)];
+  const R = 22;
+  const [x1, y1] = at(ph.start, R), [x2, y2] = at(ph.end, R);
+  const ns = "http://www.w3.org/2000/svg";
+  const make = (tag, attrs) => { const n = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const parts = [
+    make("circle", { cx: 0, cy: 0, r: R, class: "pedal__track" }),
+    make("path", { d: `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 ${ph.length > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`, class: "pedal__arc" }),
+    make("line", { x1: 0, y1: -R - 5, x2: 0, y2: -R + 3, class: "pedal__top" }),
+  ];
+  if (ph.peak != null) {
+    const [px, py] = at(ph.peak, R);
+    parts.push(make("line", { x1: 0, y1: 0, x2: px.toFixed(2), y2: py.toFixed(2), class: "pedal__crank" }),
+      make("circle", { cx: px.toFixed(2), cy: py.toFixed(2), r: 3.2, class: "pedal__peak" }));
+  }
+  const title = make("title", {});
+  title.textContent = `Power phase ${ph.start}° to ${ph.end}° (${ph.length}°)${ph.peak != null ? ` · peak torque at ${ph.peak}°` : ""}`;
+  dial.replaceChildren(title, ...parts);
 }
 
 // The sensor comparison's verdicts (core/sensor_report.py), first sentence each, under the power source difference.
@@ -696,6 +793,30 @@ function renderDrift(s) {
     el("b", { class: "drift__total drift__pct", text: `${signed(d.pct)} %` }));
 }
 
+// Heart rate recovery, with an info popover: what it is, and this ride's effort, peak and the fall after 30 and 60 s.
+function renderHrr(s) {
+  const h = s.hr_recovery;
+  $("hrr").textContent = h ? `−${h.drop}` : "--";
+  $("hrr-info-btn").replaceWith(infoButton($("hrr-info"), "What heart rate recovery means"));
+  const box = $("hrr-figs");
+  box.replaceChildren();
+  if (!h) {
+    box.append(el("span", { class: "mono drift__none", text: "No hard effort with an easy minute after it in this ride (at least a minute at 85 % of FTP, then under 70 %)." }));
+    return;
+  }
+  const at = h.elapsed == null ? "" : ` · at ${fmtClock(Math.round(h.elapsed))}`;
+  const line = (label, power, bpm, drop) => [
+    el("span", { class: "mono drift__label", text: label }), el("span", { text: power }),
+    el("span", { class: "drift__hr", text: bpm }), el("b", { text: drop })];
+  box.append(
+    ...line(`Effort end${at}`, `${h.power} W`, `${h.from} bpm`, "peak"),
+    ...(h.drop30 == null ? [] : line("After 30 s", "", `${h.from - h.drop30} bpm`, `−${h.drop30} bpm`)),
+    ...line("After 60 s", "", `${h.to} bpm`, `−${h.drop} bpm`),
+    el("span", { class: "mono drift__label drift__total", text: h.efforts.length > 1 ? `${h.efforts.length} efforts` : "Recovery" }),
+    el("b", { class: "drift__total drift__pct", text: h.efforts.length > 1
+      ? h.efforts.map((e) => `−${e.drop}`).join(" · ") + " bpm" : `−${h.drop} bpm in a minute` }));
+}
+
 // Aerobic threshold from DFA alpha 1 (core/hrv.py), with an info popover that also plots the windows.
 function renderAet(s) {
   const d = s.dfa;
@@ -792,6 +913,8 @@ const nerdHelp = helpCard("summary-nerd", {
     ["Variability", "Weighted ÷ average power. 1.00 is perfectly steady; above about 1.1 the ride was surgy."],
     ["On target", "The share of the ride within ±5 % of the target power."],
     ["HR drift", "How much your heart rate rose against power from the first half to the second. Under 5 % on a steady ride means good aerobic fitness; the i button explains more."],
+    ["HRR", "Heart rate recovery: how far your heart rate fell in the minute after the last hard effort. A bigger drop than usual is a good sign; the i button explains more."],
+    ["Torque", "How hard you push on the cranks: power ÷ crank speed. The i button shows your pedal stroke (smoothness and power phase) when your power meter sends it."],
     ["W / beat", "Weighted power ÷ average heart rate. More watts for the same heartbeats over the weeks means you are getting fitter."],
     ["AeT · α1", "Your aerobic threshold heart rate from heart rate variability; the i button explains how."],
   ],
@@ -1002,8 +1125,8 @@ function renderCompare(s) {
 // Enlarged compare: what changed most, in words, and a card per number with both rides side by side as bars.
 const CMP_GROUPS = [
   ["Power", ["avg_power", "wp", "intensity", "load", "vi", "on_target", "ef"]],
-  ["Heart rate", ["avg_hr", "max_hr", "hr_drift", "aet"]],
-  ["Ride", ["duration", "distance", "work", "avg_cadence", "balance", "climb_time", "climb_wkg", "vam", "climbed"]],
+  ["Heart rate", ["avg_hr", "max_hr", "hr_drift", "hrr", "aet"]],
+  ["Ride", ["duration", "distance", "work", "avg_cadence", "avg_torque", "smoothness", "balance", "climb_time", "climb_wkg", "vam", "climbed"]],
 ];
 const SAY = { // how a change reads in words, by metric (falls back to the label)
   avg_power: (d, a) => `${a} W ${d > 0 ? "more" : "less"} average power`,
@@ -1013,6 +1136,7 @@ const SAY = { // how a change reads in words, by metric (falls back to the label
   ef: (d) => `${d > 0 ? "more" : "fewer"} watts per heartbeat${d > 0 ? ": more power for the same effort" : ""}`,
   on_target: (d, a) => `${a} % ${d > 0 ? "more" : "less"} time on target`,
   hr_drift: (d) => `heart rate drifted ${d > 0 ? "more" : "less"} over the ride`,
+  hrr: (d, a) => `heart rate fell ${a} bpm ${d > 0 ? "more" : "less"} after the last effort`,
   load: (d, a) => `training load ${a} ${d > 0 ? "higher" : "lower"}`,
 };
 // the colour of a number, as on the summary tiles: power in the zone of its watts, heart rate pink, cadence cyan,
@@ -1020,8 +1144,8 @@ const SAY = { // how a change reads in words, by metric (falls back to the label
 function metricColor(key, v, ftp) {
   if (["avg_power", "wp"].includes(key)) return v && ftp ? effortColor(v, ftp) : "var(--cyan)";
   if (key === "intensity") return v && ftp ? effortColor(v * ftp, ftp) : "var(--cyan)";
-  if (["avg_hr", "max_hr", "hr_drift", "aet"].includes(key)) return "#FF6B7A";
-  if (["avg_cadence", "balance"].includes(key)) return "var(--cyan)";
+  if (["avg_hr", "max_hr", "hr_drift", "hrr", "aet"].includes(key)) return "#FF6B7A";
+  if (["avg_cadence", "balance", "avg_torque", "smoothness"].includes(key)) return "var(--cyan)";
   if (key === "load") return "var(--yellow)";
   if (key === "vi") return "#B44DFF";
   if (key === "on_target") return "var(--teal)";
@@ -1319,6 +1443,7 @@ if (summary) {
   feel.ready = renderFeel(summary);
   renderAet(summary);
   renderDrift(summary);
+  renderHrr(summary);
   renderHeadline(summary);
   renderStravaChip(upload);
   setupCompare(summary);

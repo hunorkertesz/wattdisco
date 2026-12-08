@@ -212,6 +212,20 @@ def test_state_has_extra_metrics_and_cadence_choice(client):
         assert state["cadence"] is not None
 
 
+def test_state_has_torque_and_smoothness_from_the_power_meter(client):
+    import math
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"cmd": "set_main_power", "device_id": "sim-pm"})
+        state = receive_until(ws, lambda m: m["main_power_id"] == "sim-pm"
+                              and any(x["key"] == "smoothness" and x["value"] for x in m["metrics"]))
+        by = {m["key"]: m for m in state["metrics"]}
+        assert by["torque"]["unit"] == "Nm" and by["torque"]["value"] > 0
+        if state["power_raw"] and state["cadence"]:
+            assert by["torque"]["value"] == pytest.approx(state["power_raw"] * 60 / (2 * math.pi * state["cadence"]), abs=0.1)
+        assert 10 <= by["smoothness"]["value"] <= 40  # the simulated meter pedals at about a quarter
+
+
 def test_ride_stop_summary_fit_delete_and_restart(client, tmp_path):
     import time
 

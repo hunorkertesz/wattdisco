@@ -10,6 +10,12 @@ class PowerSample:
     watts: int
     cadence: float | None
     balance: float | None = None  # left pedal's share of the power, % (dual-sided meters)
+    # pedal stroke, from meters that send it: peak torque of the revolution (Nm), its crank angle and the power
+    # phase (crank angles where the power turns positive and negative), degrees with 0 = crank straight up
+    peak_torque: float | None = None
+    peak_angle: int | None = None
+    phase_start: int | None = None
+    phase_end: int | None = None
 
 
 @dataclass(frozen=True)

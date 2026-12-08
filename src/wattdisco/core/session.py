@@ -181,6 +181,14 @@ class Session:
         since = self._last_data.get(device.id, self._connected_at.get(device.id))
         return since is not None and now - since > DROPOUT_SECONDS
 
+    def latest_power(self, device_id: str | None) -> PowerSample | None:
+        """The last power sample from this device, if it is not silent."""
+        sample = self._power.get(device_id) if device_id else None
+        device = self.devices.get(device_id) if device_id else None
+        if sample is None or device is None or device.state == "lost" or self._no_data(device, self.clock.now()):
+            return None
+        return sample
+
     def snapshot(self) -> SessionState:
         now = self.clock.now()
         devices: list[DeviceState] = []

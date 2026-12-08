@@ -59,10 +59,16 @@ you have in the middle of an interval.
 </p>
 <p align="center"><sub>The nerd view of a ride summary: one screen, no scrolling</sub></p>
 
-- **Eight tiles with their trend:** weighted power, intensity, training load, variability, time on target, heart rate
-  drift, watts per heartbeat and an aerobic threshold estimate, each with its change against a ride you choose.
+- **Ten tiles with their trend:** weighted power, intensity, training load, variability, time on target, heart rate
+  drift, heart rate recovery, torque, watts per heartbeat and an aerobic threshold estimate, each with its change
+  against a ride you choose.
+- **Heart rate recovery:** how far your heart rate falls in the minute after a hard effort, for the ride and for each
+  interval.
+- **Your pedal stroke:** average torque on every ride; pedal smoothness and the power phase on a crank dial when your
+  power meter sends them over Bluetooth.
 - **Power minus target** under the ride chart, so you see where you drifted off.
-- **Every interval:** target, average, difference, time on target and left/right balance.
+- **Every interval:** target, average, difference, time on target and left/right balance; enlarged also torque,
+  smoothness and heart rate recovery.
 - **Deviation from target:** share under, within and over ±5 %, mean, spread, and the longest stretch off target.
 - **Sensors:** the difference between your power sources, a one-line verdict for power and heart rate, and the way to
   the full sensor breakdown.
@@ -177,7 +183,9 @@ records every sensor you connect, compares them while you ride, and tells you in
   sources drift apart over weeks, and your best time up each climb. Every chart zooms and shows each point.
 - **Aerobic threshold from heart rate variability** (DFA α1), from the strap's RR intervals.
 - **History** of every ride, by week, with totals for 7 days, 28 days or all time, how each ride felt (1–10) and your
-  notes; filter by type or search. A deleted ride can be brought back.
+  notes. Search by name, note or month, filter by type, dates, workout or tag (plan, FTP test, notes, not on Strava),
+  and sort by load, weighted power, time on target or heart rate recovery; pick a workout to see its best ride. A deleted
+  ride can be brought back.
 - **Exports:** `.fit` (with an estimated speed and distance, so Strava draws the ride) and a per-second CSV with every sensor
   in its own columns.
 - **Pictures.** The summary, a share card, any panel or the ride screen (P) as a picture, the window exactly as you

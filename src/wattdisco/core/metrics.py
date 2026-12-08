@@ -25,6 +25,8 @@ CATALOG = {
         MetricInfo("w_per_kg", "W/kg", "", 1),
         MetricInfo("speed", "Speed (est.)", "km/h", 1),
         MetricInfo("distance", "Distance (est.)", "km", 2),
+        MetricInfo("torque", "Torque", "Nm", 0),
+        MetricInfo("smoothness", "Smoothness", "%", 0),
     )
 }
 

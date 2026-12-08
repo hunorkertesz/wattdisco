@@ -51,6 +51,7 @@ class SimRider:
     def __init__(self, workout: Workout | None = None, seed: int = 1) -> None:
         self.workout = workout or default_workout()
         self.rng = random.Random(seed)
+        self.stroke_rng = random.Random(seed + 1000)  # the pedal stroke's own, so it leaves every other value as it was
         self.hr = 75.0
         self._true_power: deque[float] = deque([0.0], maxlen=2)
         self._hr_history: deque[float] = deque([self.hr] * 4, maxlen=4)
@@ -125,12 +126,25 @@ class SimRider:
         # dual-sided: the left leg gives a little less, and a little less again as the ride goes on and in hard efforts
         balance = 49.0 - 0.6 * t / 3600 - 0.8 * max(0.0, effort - 0.9) + rng.gauss(0, 0.8)
         pm_gap = second % PM_GAP_EVERY in PM_GAP
+        # pedal stroke: the peak torque is the average torque over the smoothness (about a quarter, a little lower
+        # when hard and slow); the power phase starts just before the top and ends past the bottom
+        # (the power meter's cadence draws from rng only when it sends, as before)
+        pm_cadence = 0.0 if pm_gap else round(cadence + rng.gauss(0, 0.5), 1)
+        srng = self.stroke_rng
+        smooth = 0.25 + 0.02 * math.sin(t / 90) - 0.03 * max(0.0, effort - 0.9) + srng.gauss(0, 0.008)
+        avg_torque = pm_watts * 60 / (2 * math.pi * pm_cadence) if pm_cadence >= 30 and pm_watts > 0 else None
+        stroke = {} if avg_torque is None else {
+            "peak_torque": round(avg_torque / max(0.12, smooth), 1),
+            "peak_angle": round(100 + 6 * math.sin(t / 70) + srng.gauss(0, 2)),
+            "phase_start": round(350 + 4 * math.sin(t / 60) + srng.gauss(0, 2)) % 360,
+            "phase_end": round(212 + 8 * min(1.5, effort) + srng.gauss(0, 2)),
+        }
         arm_gap = second % ARM_GAP_EVERY in ARM_GAP
         return [
             PowerSample(t=t, device_id=TRAINER.id, watts=max(0, trainer_watts), cadence=round(cadence, 1)),
             *([] if pm_gap else [PowerSample(t=t, device_id=POWER_METER.id, watts=max(0, pm_watts),
-                                             cadence=round(cadence + rng.gauss(0, 0.5), 1),
-                                             balance=round(balance * 2) / 2 if pm_watts > 0 else None)]),
+                                             cadence=pm_cadence,
+                                             balance=round(balance * 2) / 2 if pm_watts > 0 else None, **stroke)]),
             HrSample(t=t, device_id=CHEST_STRAP.id, bpm=round(self.hr + rng.gauss(0, 0.7))),
             *([] if arm_gap else [HrSample(t=t, device_id=ARM_BAND.id, bpm=round(arm_bpm))]),
             MetricSample(t=t, device_id=CORE.id, metric="core_temp", value=round(self.core_temp + rng.gauss(0, 0.01), 2)),

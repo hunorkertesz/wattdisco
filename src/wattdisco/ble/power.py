@@ -9,6 +9,13 @@ _BALANCE_REFERENCE_LEFT = 1 << 1  # the balance is the left pedal's share (else:
 _ACCUMULATED_TORQUE = 1 << 2
 _WHEEL_REVS = 1 << 4
 _CRANK_REVS = 1 << 5
+_EXTREME_FORCE = 1 << 6  # max and min force on the pedal in a revolution, N (force-based meters)
+_EXTREME_TORQUE = 1 << 7  # max and min torque in a revolution, 1/32 Nm (torque-based meters)
+_EXTREME_ANGLES = 1 << 8  # crank angles of the max and the min, degrees (12 bits each)
+_TOP_DEAD_SPOT = 1 << 9  # crank angle where the power turns positive, degrees
+_BOTTOM_DEAD_SPOT = 1 << 10  # crank angle where the power turns negative, degrees
+
+CRANK_LENGTH_M = 0.1725  # to turn a peak force into a peak torque when the meter sends force: the common crank
 
 CRANK_TIME_UNIT = 1024  # last crank event time is in 1/1024 s
 CADENCE_TIMEOUT = 2.0  # no new crank event for this long means cadence 0
@@ -21,6 +28,11 @@ class CyclingPowerMeasurement:
     balance: float | None  # the left pedal's share of the power, % (see parse_cycling_power)
     crank_revs: int | None  # cumulative, 16-bit
     crank_event_time: int | None  # 1/1024 s, 16-bit
+    # pedal stroke data, only from meters that send it (few do over Bluetooth)
+    peak_torque: float | None = None  # highest torque in the last revolution, Nm (from force × crank length if needed)
+    peak_angle: int | None = None  # crank angle of that highest torque, degrees (0 = crank up)
+    phase_start: int | None = None  # crank angle where the power turns positive (top dead spot), degrees
+    phase_end: int | None = None  # crank angle where the power turns negative (bottom dead spot), degrees
 
 
 def parse_cycling_power(data: bytes | bytearray) -> CyclingPowerMeasurement:
@@ -52,9 +64,33 @@ def _parse_cycling_power(data: bytes | bytearray) -> CyclingPowerMeasurement:
     crank_revs = crank_time = None
     if flags & _CRANK_REVS:
         crank_revs, crank_time = struct.unpack_from("<HH", data, i)
+        i += 4
 
+    peak_torque = peak_angle = phase_start = phase_end = None
+    if flags & _EXTREME_FORCE:
+        force = struct.unpack_from("<h", data, i)[0]
+        peak_torque = force * CRANK_LENGTH_M if force > 0 else None
+        i += 4
+    if flags & _EXTREME_TORQUE:
+        torque = struct.unpack_from("<h", data, i)[0] / 32
+        peak_torque = torque if torque > 0 else None
+        i += 4
+    if flags & _EXTREME_ANGLES:
+        packed = data[i] | data[i + 1] << 8 | data[i + 2] << 16
+        peak_angle = packed & 0xFFF  # the max's angle; the min's is in the upper 12 bits
+        i += 3
+    if flags & _TOP_DEAD_SPOT:
+        phase_start = struct.unpack_from("<H", data, i)[0]
+        i += 2
+    if flags & _BOTTOM_DEAD_SPOT:
+        phase_end = struct.unpack_from("<H", data, i)[0]
+        i += 2
+
+    angle = lambda a: a if a is not None and 0 <= a < 360 else None  # noqa: E731 - out of range: not sent
     return CyclingPowerMeasurement(
-        watts=watts, balance=balance, crank_revs=crank_revs, crank_event_time=crank_time
+        watts=watts, balance=balance, crank_revs=crank_revs, crank_event_time=crank_time,
+        peak_torque=None if peak_torque is None else round(peak_torque, 1),
+        peak_angle=angle(peak_angle), phase_start=angle(phase_start), phase_end=angle(phase_end),
     )
 
 

@@ -192,3 +192,28 @@
 .cmp-btn:hover, .cmp-btn.is-on { border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .cmp-btn.is-on { background: var(--cyan); color: var(--bg); }
 .ride.is-picked { outline: 1px solid var(--cyan); outline-offset: -1px; border-radius: 10px; }
+
+/* more filters: dates, a workout, tags and the order, in one line under the title */
+.hist__more { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.hist__more .chip { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 12px; }
+.hist__more .nsel--compact .nsel__button { height: 32px; }
+.workout-pick .nsel__button { max-width: 260px; }
+.workout-pick[hidden] { display: none; }
+.range { display: inline-flex; align-items: center; gap: 10px; }
+.range label { display: inline-flex; align-items: center; gap: 6px; }
+.range .mono { font-size: 11px; color: var(--muted); }
+.date { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg);
+  color: var(--white); font: inherit; font-size: 13px; color-scheme: dark; }
+.date:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+.clear { margin-left: auto; padding: 4px 6px; border: 0; background: none; color: var(--cyan-soft); font-size: 11px;
+  letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+.clear:hover, .clear:focus-visible { text-shadow: 0 0 6px var(--cyan); outline: none; }
+.best { margin: 0; padding: 0 8px; font-size: 12px; color: var(--muted); }
+.best b { color: var(--white); }
+.best a { color: var(--yellow-soft); text-decoration: none; }
+.best a:hover { text-shadow: 0 0 6px var(--yellow); }
+.tag--best { border-color: var(--yellow); color: var(--yellow); }
+@media (max-width: 600px) {
+  .hist__more { gap: 8px; }
+  .clear { margin-left: 0; }
+}
