@@ -379,6 +379,7 @@ body.clean { background: var(--clean-bg); }
 /* a bigger choice (view switches, ride options): as high as the regular buttons */
 .chip--lg { height: var(--h-md); padding: 0 var(--pad-md); }
 .chip-group { display: inline-flex; gap: var(--gap-chips); flex-wrap: wrap; }
+.chip-group[hidden] { display: none; }
 /* A switch between a few options (the sensor breakdown's tabs): one frame, the chosen one filled, so it reads
    as "pick one of these", apart from the filters and toggles. */
 .segmented { gap: 0; padding: 3px; border: var(--ctl-border) solid var(--cyan); border-radius: 999px; box-shadow: 0 0 8px rgba(61, 217, 255, .45); }

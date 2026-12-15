@@ -706,6 +706,11 @@ function renderVerdict() {
 function render() {
   draws.power = [];
   draws.hr = [];
+  // only one kind has two sources or more: show that one, without the Power / Heart rate switch
+  const can = (kind) => (report[kind]?.sources?.length ?? 0) >= 2;
+  const only = can("power") !== can("hr") ? (can("power") ? "power" : "hr") : null;
+  tabs.hidden = !!only;
+  if (only && tab !== only) { tab = only; tabs.set(tab); }
   const label = report.started ? new Date(report.started).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : rideId;
   $("sub").textContent = `${report.name} · ${label}${report.sim ? " · simulated" : ""}`;
   $("csv").href = `/api/rides/${rideId}/compare.csv${refQuery()}`;
@@ -750,7 +755,7 @@ tabs.classList.add("segmented");
 $("tabs").replaceWith(tabs);
 addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "1" || e.key === "2") { tab = e.key === "1" ? "power" : "hr"; tabs.set(tab); showTab(); }
+  if ((e.key === "1" || e.key === "2") && !tabs.hidden) { tab = e.key === "1" ? "power" : "hr"; tabs.set(tab); showTab(); }
 });
 let resizeTimer = 0;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 80); });
