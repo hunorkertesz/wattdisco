@@ -1641,7 +1641,7 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
 
     @app.get("/api/progress")
     async def get_progress():
-        """Fitness, fatigue and form, the power curve, FTP history and the power sources over weeks."""
+        """Fitness, fatigue and form, the power curve, records, FTP history and the power sources over weeks."""
         def build() -> dict:
             rows = ride.store.list(exclude=ride.ride_id)
             today = date.today()
@@ -1654,6 +1654,7 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
                 "sensors": progress.sensor_trend(rows),
                 "cp": progress.critical_power(rows, ride.settings.ftp, today),
                 "climbs": progress.best_climbs(rows),
+                "records": progress.records(rows),
                 "weight_kg": ride.settings.weight_kg,
                 "ftp_now": ride.settings.ftp,
                 "rides": len(rows),  # real rides: none yet, and the screen explains what will show

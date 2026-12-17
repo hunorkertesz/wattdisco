@@ -872,13 +872,57 @@ function drawAet(canvas, d) {
   }
 }
 
+// Progress across real rides (best ever and the records timeline), fetched once; none for a simulated ride.
+let progressOnce = null;
+const progressData = (s) => (s.sim ? Promise.resolve(null)
+  : (progressOnce ??= fetch("/api/progress").then((r) => r.json()).catch(() => null)));
+const shortDay = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// The records this ride set over an earlier one (not the very first ride of a duration), by seconds.
+function newRecords(s, prog) {
+  return Object.fromEntries(Object.values(prog?.records ?? {}).flat()
+    .filter((e) => e.ride === s.id && e.previous != null).map((e) => [String(e.seconds), e]));
+}
+
+// A new record gets a small celebration, once per ride and only for a ride of the last two days (an old ride
+// opened from History for the first time shows its ★ and nothing more).
+const CELEBRATED = "wd.celebratedRecords";
+function celebrate(s, records) {
+  const list = Object.values(records);
+  if (!list.length || Date.now() - new Date(s.started).getTime() > 2 * 86400e3) return;
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(CELEBRATED) ?? "[]"); } catch { /* private window */ }
+  if (seen.includes(s.id)) return;
+  try { localStorage.setItem(CELEBRATED, JSON.stringify([...seen, s.id].slice(-50))); } catch { /* private window */ }
+  const LABEL = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min" };
+  const card = el("div", { class: "celebrate", role: "status" },
+    el("div", { class: "celebrate__burst", "aria-hidden": "true" }, ...Array.from({ length: 14 }, (_, i) => el("i", { style: `--i:${i}` }))),
+    el("span", { class: "celebrate__title", text: list.length === 1 ? "★ New record" : `★ ${list.length} new records` }),
+    el("ul", { class: "celebrate__list" }, ...list.sort((a, b) => a.seconds - b.seconds).map((e) =>
+      el("li", { style: `--zone:${effortColor(e.watts, s.ftp)}` },
+        el("span", { class: "mono", text: LABEL[e.seconds] }),
+        el("b", { text: `${Math.round(e.watts)} W` }),
+        el("small", { text: `+${Math.round(e.watts - e.previous)} W · was ${Math.round(e.previous)} W, ${shortDay(e.previous_date)}` })))),
+    el("a", { class: "celebrate__more mono", href: "/progress.html", text: "All your records ›" }));
+  const close = () => { card.classList.add("is-leaving"); setTimeout(() => card.remove(), 400); };
+  card.addEventListener("click", (e) => { if (!e.target.closest("a")) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, { once: true });
+  setTimeout(close, 9000);
+  document.body.append(card);
+}
+
 async function renderEfforts(s) {
   const bests = s.bests ?? {};
-  let curve = [];
-  if (!s.sim) {
-    try { curve = (await (await fetch("/api/progress")).json()).curve.all; } catch { /* no records shown */ }
-  }
+  const prog = await progressData(s);
+  const curve = prog?.curve?.all ?? [];
   const record = new Set(curve.filter((p) => p.ride === s.id).map((p) => String(p.seconds)));
+  const fresh = newRecords(s, prog);
+  const recordTitle = (sec) => {
+    const e = fresh[String(sec)];
+    if (e) return `New record: +${Math.round(e.watts - e.previous)} W over ${Math.round(e.previous)} W (${shortDay(e.previous_date)})`;
+    return record.has(String(sec)) ? "Your best ever for this duration" : "";
+  };
+  celebrate(s, fresh);
   const LABEL = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min" };
   const dur = (sec) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
   const kg = s.weight_kg;
@@ -887,7 +931,7 @@ async function renderEfforts(s) {
     el("tbody", {}, ...Object.keys(bests).map(Number).sort((a, b) => a - b).map((sec) => {
       const w = bests[String(sec)];
       return el("tr", { style: w && s.ftp ? `--zone:${effortColor(w, s.ftp)}` : "" },
-        el("td", { text: `${dur(sec)}${record.has(String(sec)) ? " ★" : ""}`, title: record.has(String(sec)) ? "Your best ever for this duration" : "" }),
+        el("td", { text: `${dur(sec)}${record.has(String(sec)) ? " ★" : ""}`, title: recordTitle(sec) }),
         el("td", { class: "effort-w", text: w ? `${Math.round(w)} W` : "--" }),
         el("td", { text: w && kg ? (w / kg).toFixed(2) : "--" }),
         el("td", { text: w && s.ftp ? `${Math.round((w / s.ftp) * 100)} %` : "--" }),
@@ -896,7 +940,7 @@ async function renderEfforts(s) {
   $("efforts").replaceChildren(...[5, 60, 300, 1200].map((sec) => {
     const w = bests[String(sec)];
     const best = record.has(String(sec));
-    return el("div", { class: `effort${best ? " effort--best" : ""}`, title: best ? "Your best ever for this duration" : "",
+    return el("div", { class: `effort${best ? " effort--best" : ""}${fresh[String(sec)] ? " effort--new" : ""}`, title: recordTitle(sec),
       style: w && s.ftp ? `--zone:${effortColor(w, s.ftp)}` : "" },
       el("span", { class: "mono", text: `${LABEL[sec]}${best ? " ★" : ""}` }),
       el("b", { text: w ? String(Math.round(w)) : "--" }, w ? el("span", { text: " W" }) : null));
@@ -997,7 +1041,7 @@ async function renderHeadline(s) {
   } catch { /* no comparison */ }
   if (!s.sim) {
     try {
-      const curve = (await (await fetch("/api/progress")).json()).curve.all;
+      const curve = (await progressData(s)).curve.all;
       const LABEL = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min" };
       const bests = curve.filter((p) => p.ride === s.id && LABEL[p.seconds]).map((p) => LABEL[p.seconds]);
       if (bests.length) parts.push(`new best ${bests.join(", ")} ★`);

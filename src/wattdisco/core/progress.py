@@ -10,7 +10,7 @@ Every day counts, days without a ride as 0. Each day is a calendar day in local 
 
 from datetime import date, datetime, timedelta
 
-from wattdisco.core.stats import CURVE_SECONDS
+from wattdisco.core.stats import CURVE_SECONDS, KEY_EFFORTS
 
 FITNESS_DAYS = 42
 FATIGUE_DAYS = 7
@@ -67,6 +67,24 @@ def power_curve(rows: list[dict], since: date | None = None) -> list[dict]:
                 best[seconds] = {"seconds": int(seconds), "watts": watts, "ride": r["id"], "date": r["started"],
                                  "name": r.get("name")}
     return [best[str(s)] for s in CURVE_SECONDS if str(s) in best]
+
+
+def records(rows: list[dict]) -> dict[str, list[dict]]:
+    """Every personal record for 5 s, 1 min, 5 min and 20 min, oldest first: each time a ride beat the best
+    before it, with that best (None for the first ride). Keyed by seconds as a string, like a ride's bests.
+    A ride that only equals the record sets none."""
+    out: dict[str, list[dict]] = {str(s): [] for s in KEY_EFFORTS}
+    for r in sorted(real_rides(rows), key=lambda r: r["started"]):
+        for s in KEY_EFFORTS:
+            watts = (r.get("bests") or {}).get(str(s))
+            if not watts:
+                continue
+            line = out[str(s)]
+            before = line[-1] if line else None
+            if before is None or watts > before["watts"]:
+                line.append({"seconds": s, "watts": watts, "ride": r["id"], "date": r["started"], "name": r.get("name"),
+                             "previous": before and before["watts"], "previous_date": before and before["date"]})
+    return out
 
 
 # Critical power from the power curve. The 2-parameter model: the work you can do in t seconds is

@@ -46,10 +46,13 @@
         <section class="panel tile" aria-labelledby="curve-title">
           <div class="tile__head">
             <span class="mono panel__title" id="curve-title">Power curve</span>
+            <span id="curve-view"></span>
             <span id="curve-range"></span>
           </div>
           <div class="nums" id="efforts"></div>
           <canvas class="chart" id="curve-chart" role="img" aria-label="Best average power for each duration"></canvas>
+          <!-- every record for 5 s, 1 min, 5 min and 20 min, newest first (core/progress.py records) -->
+          <div class="records" id="records" hidden></div>
         </section>
 
         <!-- FTP history -->

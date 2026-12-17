@@ -114,3 +114,21 @@ a.climbs__time:hover { color: var(--white); }
 .ftp-empty { margin: 0; }
 .ftp-empty[hidden] { display: none; }
 .empty .link { display: inline-block; margin-top: 4px; }
+
+/* records timeline: one column per duration, a step line of how the record climbed, then every record newest first */
+.records { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.records[hidden] { display: none; }
+.rec { --zone: var(--cyan); min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.rec__head { color: var(--white); white-space: nowrap; }
+.rec__spark { width: 100%; height: 40px; display: block; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--zone) 60%, transparent)); }
+.rec__list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0 4px 0 0; list-style: none; display: flex; flex-direction: column; gap: 4px; scrollbar-color: var(--line-strong) transparent; }
+.rec__list li { --zone: var(--cyan); display: flex; flex-direction: column; gap: 1px; padding: 5px 8px; min-width: 0; background: var(--row); border: 1px solid var(--line); border-left: 3px solid var(--zone); border-radius: 10px; }
+.rec__list li:first-child { box-shadow: inset 0 0 0 1px rgba(255, 201, 60, .45); }
+.rec__list a { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; text-decoration: none; }
+.rec__list b { font-size: 15px; color: color-mix(in srgb, var(--zone) 60%, var(--white)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec__list a:hover b { text-shadow: 0 0 8px var(--zone); }
+.rec__gain { font-family: var(--font-mono); font-size: 11px; color: var(--teal); white-space: nowrap; }
+.rec__gain--first { color: var(--muted); }
+.rec__list .when { color: var(--muted); font-size: 11px; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec__none { margin: 8px 0; font-size: 11px; }
+@media (max-width: 900px) { .records { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rec__list { max-height: 220px; } }

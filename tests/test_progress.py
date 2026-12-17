@@ -42,6 +42,21 @@ def test_power_curve_all_and_recent():
     assert recent == {5: 700, 60: 420}
 
 
+
+def test_records_timeline():
+    rows = [row("2026-11-20", bests={"5": 700, "60": 420}), row("2026-10-01", bests={"5": 900, "60": 400, "1200": 250}),
+            row("2026-11-21", bests={"5": 1200, "60": 500}, sim=True), row("2026-12-01", bests={"5": 950, "60": 420}),
+            row("2026-12-02", bests={}, load=0)]
+    rec = progress.records(rows)
+    assert list(rec) == ["5", "60", "300", "1200"] and rec["300"] == []
+    assert [e["watts"] for e in rec["5"]] == [900, 950]  # 700 was no record, the simulated 1200 does not count
+    assert rec["5"][0]["previous"] is None and rec["5"][1]["previous"] == 900
+    assert rec["5"][1]["previous_date"] == "2026-10-01T18:00:00+00:00" and rec["5"][1]["ride"] == "20261201-180000"
+    assert [e["watts"] for e in rec["60"]] == [400, 420]  # the second 420 only equals it
+    assert rec["60"][1]["ride"] == "20261120-180000"
+    assert progress.records([]) == {"5": [], "60": [], "300": [], "1200": []}
+
+
 def test_sensor_trend_keeps_one_direction():
     def src(a, b, diff, pct, lag=1.0):
         return {"a_id": a, "a_name": a.upper(), "b_id": b, "b_name": b.upper(), "mean_diff": diff,

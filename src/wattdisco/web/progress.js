@@ -1,5 +1,5 @@
 // Progress across rides: fitness / fatigue / form, power curve, FTP history, power sources over weeks.
-import { chipGroup, criticalPowerLine, el, infoButton, loading, renderStrip, zoomButton } from "/components.js";
+import { chipGroup, criticalPowerLine, effortColor, el, infoButton, loading, renderStrip, zoomButton } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "progress" });
@@ -292,10 +292,18 @@ let curveRange = pref("wd.progress.curve", "all");
 const curveGroup = chipGroup(CURVE_RANGES, { value: curveRange, label: "Power curve period",
   onChange: (v) => { curveRange = v; keep("wd.progress.curve", v); drawCurve(); } });
 $("curve-range").replaceWith(curveGroup);
+// The panel shows the curve or the records timeline (each time a best 5 s, 1 min, 5 min or 20 min was beaten).
+let curveView = pref("wd.progress.curveView", "curve");
+$("curve-view").replaceWith(chipGroup([{ value: "curve", label: "Curve" }, { value: "records", label: "Records" }],
+  { value: curveView, label: "Power curve or records", onChange: (v) => { curveView = v; keep("wd.progress.curveView", v); drawCurve(); } }));
 const TICKS = [1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600];
 const TICK_LABEL = { 1: "1s", 5: "5s", 15: "15s", 30: "30s", 60: "1m", 120: "2m", 180: "3m", 300: "5m", 600: "10m", 1200: "20m", 1800: "30m", 3600: "60m" };
 let curveHover = null;
 function drawCurve() {
+  const showRecords = curveView === "records";
+  for (const node of [$("efforts"), $("curve-chart").closest(".chart-box") ?? $("curve-chart"), curveGroup]) node.hidden = showRecords;
+  $("records").hidden = !showRecords;
+  if (showRecords) { tip($("curve-chart"), null); drawRecords(); return; }
   const points = data.curve[curveRange] ?? [];
   const allTime = data.curve.all ?? [];
   const bySec = Object.fromEntries(points.map((p) => [p.seconds, p]));
@@ -352,6 +360,49 @@ function drawCurve() {
   canvas.style.cursor = hp ? "pointer" : "";
   canvas.onclick = () => { if (canvas.dataset.dragged) { delete canvas.dataset.dragged; return; } if (hp) location.href = `/summary.html?ride=${encodeURIComponent(hp.ride)}`; };
   onHover(canvas, () => points.map((p) => lx(p.seconds)), (i) => { if (i !== curveHover) { curveHover = i; drawCurve(); } });
+}
+
+// ---------- records timeline ----------
+const NS = "http://www.w3.org/2000/svg";
+const svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+// How the record climbed: a step line from the first record to today, a dot at each new one.
+function recordSpark(line) {
+  const W = 200, H = 40, pad = 4;
+  const ts = line.map((e) => at(e.date));
+  const t0 = ts[0], t1 = Math.max(today, ts.at(-1)) || t0 + DAY;
+  const ws = line.map((e) => e.watts);
+  const lo = Math.min(...ws), hi = Math.max(...ws);
+  const x = (t) => pad + ((t - t0) / Math.max(DAY, t1 - t0)) * (W - 2 * pad);
+  const y = (w) => (hi === lo ? H / 2 : H - pad - ((w - lo) / (hi - lo)) * (H - 2 * pad));
+  let d = `M${x(ts[0])},${y(ws[0])}`;
+  for (let i = 1; i < line.length; i++) d += ` H${x(ts[i])} V${y(ws[i])}`;
+  d += ` H${x(t1)}`;
+  const color = effortColor(ws.at(-1), data.ftp_now);
+  const s = svg("svg", { class: "rec__spark", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+  s.append(svg("path", { d, fill: "none", stroke: color, "stroke-width": "2", "vector-effect": "non-scaling-stroke" }));
+  for (let i = 0; i < line.length; i++) s.append(svg("circle", { cx: x(ts[i]), cy: y(ws[i]), r: "2.5", fill: color }));
+  return s;
+}
+function drawRecords() {
+  const rec = data.records ?? {};
+  const kg = data.weight_kg;
+  $("records").replaceChildren(...[5, 60, 300, 1200].map((sec) => {
+    const line = rec[String(sec)] ?? [];
+    const now = line.at(-1);
+    return el("section", { class: "rec", style: now ? `--zone:${effortColor(now.watts, data.ftp_now)}` : "" },
+      el("div", { class: "rec__head mono", text: dur(sec),
+        title: line.length ? `${line.length} record${line.length === 1 ? "" : "s"} since ${dayText(line[0].date)}` : "" }),
+      line.length ? recordSpark(line) : null,
+      line.length ? el("ol", { class: "rec__list", "aria-label": `Your ${dur(sec)} records, newest first` }, ...line.slice().reverse().map((e) =>
+        el("li", { style: `--zone:${effortColor(e.watts, data.ftp_now)}` },
+          el("a", { href: `/summary.html?ride=${encodeURIComponent(e.ride)}`,
+            title: `${e.name ?? "Ride"}${kg ? ` · ${(e.watts / kg).toFixed(1)} W/kg` : ""}${e.previous != null ? ` · was ${Math.round(e.previous)} W` : ""} · click to open` },
+            el("b", { text: `${Math.round(e.watts)} W` }),
+            e.previous != null ? el("span", { class: "rec__gain", text: `+${Math.round(e.watts - e.previous)} W` })
+              : el("span", { class: "rec__gain rec__gain--first", text: "first" })),
+          el("span", { class: "when", text: new Date(e.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" }) }))))
+        : el("p", { class: "empty mono rec__none", text: "No ride long enough yet" }));
+  }));
 }
 
 // ---------- FTP history ----------

@@ -718,3 +718,44 @@ a.strava-chip:hover { color: var(--white); }
 .share-card__frame { position: relative; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .share-card__chart { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
 .picture-menu .nsel__button { height: var(--h-md); }
+
+/* a new record: the tile glows once, and a card celebrates it (once per ride, click or Escape to close) */
+.effort--new { animation: effort-new 1.6s ease-out 2; }
+@keyframes effort-new { 40% { box-shadow: inset 0 0 0 1px var(--yellow), 0 0 22px rgba(255, 201, 60, .7); } }
+.celebrate {
+  position: fixed; z-index: 80; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 26px 14px; min-width: min(360px, 90vw);
+  background: color-mix(in srgb, var(--yellow) 7%, var(--card)); border: 1.5px solid var(--yellow); border-radius: 18px;
+  box-shadow: 0 0 28px rgba(255, 201, 60, .45), 0 12px 40px rgba(0, 0, 0, .6); cursor: pointer;
+  animation: celebrate-in .45s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.celebrate.is-leaving { animation: celebrate-out .4s ease-in both; }
+@keyframes celebrate-in { from { opacity: 0; transform: translate(-50%, calc(-50% - 14px)) scale(.9); } }
+@keyframes celebrate-out { to { opacity: 0; transform: translate(-50%, calc(-50% - 10px)) scale(.96); } }
+.celebrate__title { font-family: var(--font); font-weight: 700; font-size: 24px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--yellow-soft); text-shadow: 0 0 10px rgba(255, 201, 60, .8); }
+.celebrate__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.celebrate__list li { --zone: var(--cyan); display: grid; grid-template-columns: 56px auto 1fr; align-items: baseline; gap: 10px;
+  padding: 6px 10px; border-left: 3px solid var(--zone); border-radius: 10px; background: var(--row); }
+.celebrate__list .mono { font-size: 11px; color: var(--white); }
+.celebrate__list b { font-size: 20px; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--zone) 60%, var(--white));
+  text-shadow: 0 0 10px color-mix(in srgb, var(--zone) 60%, transparent); white-space: nowrap; }
+.celebrate__list small { font-family: var(--font-mono); font-size: 11px; color: var(--teal); white-space: nowrap; }
+.celebrate__more { font-size: 11px; color: var(--cyan-soft); text-decoration: none; }
+.celebrate__more:hover { text-shadow: 0 0 6px var(--cyan); }
+/* neon sparks flying out from the card's middle */
+.celebrate__burst { position: absolute; inset: 0; pointer-events: none; }
+.celebrate__burst i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--c, var(--yellow)); box-shadow: 0 0 8px var(--c, var(--yellow)); opacity: 0;
+  --a: calc(var(--i) * 360deg / 14); animation: spark 1.1s ease-out .15s both; }
+.celebrate__burst i:nth-child(3n) { --c: var(--pink); }
+.celebrate__burst i:nth-child(3n + 1) { --c: var(--cyan); }
+@keyframes spark {
+  0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(clamp(160px, 24vw, 260px)) scale(.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebrate, .celebrate.is-leaving, .effort--new { animation: none; }
+  .celebrate__burst { display: none; }
+}
+@media (max-width: 600px) { .celebrate__list li { grid-template-columns: 48px auto; } .celebrate__list small { grid-column: 1 / -1; white-space: normal; } }
