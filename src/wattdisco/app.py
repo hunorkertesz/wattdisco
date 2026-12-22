@@ -272,6 +272,14 @@ def ask_save_path(window, name: str) -> str | None:
     return chosen or None
 
 
+def version_check(sim: bool):
+    """The once-a-day look for a newer version; never with simulated sensors (tests, development)."""
+    from wattdisco import __version__
+    from wattdisco.core.updates import Updates
+
+    return None if sim else Updates(DATA_DIR / "update.json", __version__)
+
+
 def run_window(sim: bool = False, speed: float = 1.0, scan_seconds: float = 10.0, smoothing: str = "3s",
                fullscreen: bool = False) -> int:
     import uvicorn
@@ -279,7 +287,7 @@ def run_window(sim: bool = False, speed: float = 1.0, scan_seconds: float = 10.0
 
     ride = build_ride(sim, speed, scan_seconds, smoothing)
     port = free_port(APP_PORT)
-    server = uvicorn.Server(uvicorn.Config(create_app(ride, warm=True, local_only=True), host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(create_app(ride, warm=True, local_only=True, updates=version_check(sim)), host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, name="wattdisco-server", daemon=True)
     thread.start()
     deadline = time.monotonic() + START_TIMEOUT

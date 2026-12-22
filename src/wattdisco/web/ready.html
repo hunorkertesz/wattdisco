@@ -94,7 +94,8 @@
   .home__item b { font-size: clamp(15px, 2.2vh, 19px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .home__item small { font-family: var(--font-mono); font-size: 11px; line-height: 1.35; color: var(--muted); } /* wraps, never cut */
   #home-form b { color: var(--form-color, var(--white)); }
-  @media (max-height: 700px) and (min-width: 601px) { .home { display: none; } }
+  @media (max-height: 700px) and (min-width: 601px), (min-width: 601px) and (max-width: 860px) { .home { display: none; } }
+  .sensor-sum, .filter-toggle { display: none; }
   .resume-card { border-color: var(--yellow); box-shadow: 0 0 12px rgba(255, 201, 60, .4); }
   .resume-card .panel__title { color: var(--yellow-soft); }
   .resume-card__actions { display: flex; gap: var(--gap-buttons); flex-wrap: wrap; justify-content: flex-end; }
@@ -121,8 +122,36 @@
   @media (max-height: 700px) and (max-width: 1100px) and (min-width: 601px) {
     .pick__desc { display: none; }
   }
+  /* small windows: the workout and Start stay in view, the rest folds. Sensors become one line (a quiet one
+     keeps its own), the filters wait behind a button, and the numbers move closer together. */
+  @media (min-width: 601px) and (max-width: 860px), (min-width: 601px) and (max-height: 700px) {
+    .sensor-sum { display: inline-flex; }
+    .sensor-pill:not(.is-quiet):not(.sensor-sum) { display: none; }
+    #title + #desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .stats { gap: 8px 20px; }
+    .stats b { font-size: 20px; }
+    .stats .mono { font-size: 11px; }
+    #pick-label { display: none; }
+    .pick-workout { flex-wrap: nowrap; }
+    .pick-workout > .nsel { flex: 0 1 auto; min-width: 0; }
+    .pick-workout > .btn { flex: none; }
+    .pick-workout:not(.is-filtering) .filters { display: none; }
+    .pick-workout.is-filtering { flex-wrap: wrap; }
+    .filter-toggle:not([hidden]) { display: inline-flex; height: var(--h-md); }
+    .filter-toggle[aria-expanded="true"] { border-color: var(--teal); color: var(--teal); }
+  }
+  @media (min-width: 601px) and (max-width: 760px) {
+    .page main { grid-template-columns: minmax(0, 1fr) 268px; gap: 16px; }
+    .pick-workout { flex-wrap: wrap; }
+    .pick-workout > .nsel { flex: 1 0 100%; }
+    .pick-workout > .nsel .nsel__button { width: 100%; justify-content: space-between; }
+  }
   .notice { padding: 12px 16px; border: 1.5px solid var(--yellow); border-radius: 12px; color: var(--yellow-soft); box-shadow: 0 0 8px rgba(255, 201, 60, .4); }
-  .notice a { color: var(--cyan-soft); }
+  .notice a:not(.btn) { color: var(--cyan-soft); }
+  .notice--row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gap-chips) var(--gap-buttons); font-size: 14px; line-height: 1.4; }
+  .notice--row > span:first-child { flex: 1 1 240px; }
+  .notice--row[hidden] { display: none; }
+  .notice__btns { display: flex; gap: var(--gap-chips); }
   .notice--demo { border-color: var(--teal); color: var(--white); box-shadow: 0 0 8px rgba(54, 227, 196, .4); }
   [hidden] { display: none !important; }
   @media (max-width: 600px) {
@@ -157,6 +186,7 @@
         <button class="btn" type="button" id="import-gpx" hidden title="A route or ride from a .gpx file: only its distance and gradients are kept">Import GPX</button>
         <button class="btn" type="button" id="delete-climb" hidden>Delete</button>
         <input type="file" id="gpx-file" accept=".gpx" hidden>
+        <button class="btn btn--sm filter-toggle" type="button" id="filter-toggle" aria-controls="filters" aria-expanded="false">Filter</button>
         <span class="filters" id="filters">
           <span class="mono filter-label">Filter</span>
           <span id="length"></span>
@@ -214,6 +244,11 @@
         history and progress · <a href="/connect.html">use my own devices</a></div>
       <div class="notice" id="no-sensors" hidden>No sensors connected · <a href="/connect.html">connect devices</a></div>
       <div class="notice" id="low-battery" hidden></div>
+      <!-- two power sources that moved apart over the last rides (core/progress.py sensor_drift) -->
+      <div class="notice notice--row" id="sensor-drift" hidden><span></span><span class="notice__btns">
+        <a class="btn btn--sm" href="/progress.html">See the rides</a><button class="btn btn--sm" type="button">Not now</button></span></div>
+      <div class="notice notice--demo notice--row" id="new-version" hidden><span></span><span class="notice__btns">
+        <a class="btn btn--sm" target="_blank" rel="noopener">What's new</a><button class="btn btn--sm" type="button">Not now</button></span></div>
 
       <div class="panel options-sum" id="options-sum">
         <div class="options-sum__head">
@@ -313,7 +348,7 @@
 </div>
 
 <script type="module">
-import { LENGTHS, LOW_BATTERY, chipGroup, el, fmtClock, neonSelect, renderDeviceChips, renderStrip, setZoneTops, workoutOptions } from "/components.js";
+import { LENGTHS, LOW_BATTERY, chipGroup, driftText, el, fmtClock, neonSelect, renderDeviceChips, renderStrip, setZoneTops, workoutOptions } from "/components.js";
 import { drawClimbProfile, drawWorkoutPreview } from "/charts.js";
 import { CLIMB_CREDIT } from "/road.js";
 import { KG_PER_LB, distance as inDistance, distanceUnit, imperial, setUnits, weight as inWeight, weightUnit } from "/units.js";
@@ -359,6 +394,25 @@ fetch("/api/home").then((r) => r.json()).then((h) => {
     $("home-last").href = `/summary.html?ride=${h.last.id}`;
   } else set("home-last", "--", "No rides yet");
   $("home").hidden = false;
+  // "Not now" keeps the sensor warning away until the pair has been ridden three more times (per browser)
+  const d = h.sensors;
+  const later = Number(localStorage.getItem("wd.drift") ?? 0);
+  if (d && (d.count >= later || d.count < later - 3)) {
+    notice("sensor-drift", driftText(d), () => localStorage.setItem("wd.drift", String(d.count + 3)));
+  }
+}).catch(() => {});
+
+function notice(id, text, later) {
+  $(id).querySelector("span").textContent = text;
+  $(id).querySelector("button").onclick = () => { $(id).hidden = true; later(); };
+  $(id).hidden = false;
+}
+
+// A newer version of the downloaded app (core/updates.py); the App Store takes care of its own.
+fetch("/api/update").then((r) => r.json()).then((u) => {
+  if (!u.available || localStorage.getItem("wd.update") === u.available) return;
+  $("new-version").querySelector("a").href = u.url;
+  notice("new-version", `Watt Disco ${u.available} is out. You have ${u.current}.`, () => localStorage.setItem("wd.update", u.available));
 }).catch(() => {});
 const pickWorkout = (id) => { picker.set?.(id); choose(id); };
 
@@ -404,7 +458,7 @@ function showKind() {
   const changed = k !== kind;
   kind = k;
   kindGroup.set(k);
-  lengthGroup.hidden = typePicker.hidden = $("filters").hidden = k !== "workout"; // a few climbs: no filters; just riding: nothing to pick
+  lengthGroup.hidden = typePicker.hidden = $("filters").hidden = $("filter-toggle").hidden = k !== "workout"; // a few climbs: no filters; just riding: nothing to pick
   document.querySelector(".pick-workout").classList.toggle("is-open-ride", k === "ride");
   $("pick-label").textContent = k === "climb" ? "Climb" : "Workout";
   $("kind-hint").textContent = KIND_HINT[k];
@@ -430,6 +484,10 @@ const lengthGroup = chipGroup(LENGTHS.map(({ value, label }) => ({ value, label 
   onChange: (v) => { length = v; try { localStorage.setItem("wd.length", v); } catch {} picker.setOptions(options()); },
 });
 $("length").replaceWith(lengthGroup);
+$("filter-toggle").onclick = () => { // small windows only
+  const open = document.querySelector(".pick-workout").classList.toggle("is-filtering");
+  $("filter-toggle").setAttribute("aria-expanded", String(open));
+};
 const typePicker = neonSelect({
   label: "Workout type", compact: true,
   options: [{ value: "all", label: "All types" }, ...types.map((c) => ({ value: c.id, label: c.label }))],
@@ -738,6 +796,8 @@ function renderSensorCheck(devices) {
     return el("span", { class: `sensor-pill${quiet ? " is-quiet" : ""}` }, el("i"), d.name,
       el("b", { text: quiet ? hint : parts.join(" · ") || "connected" }));
   }));
+  const fine = shown.filter((d) => !d.no_data && d.state !== "lost").length; // small windows: one line for all of them
+  if (fine) $("sensor-pills").prepend(el("span", { class: "sensor-pill sensor-sum" }, el("i"), el("b", { text: `${fine} connected` })));
 }
 
 function render(store) {

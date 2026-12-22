@@ -432,6 +432,15 @@ export function phaseWatts(phase) {
   return phase.watts_end == null ? `${phase.watts} W` : `${phase.watts}–${phase.watts_end} W`;
 }
 
+// Two power sources that read further apart, or closer, than they used to (core/progress.py sensor_drift).
+export function driftText(d) {
+  const pct = (v) => `${Math.abs(v).toFixed(1)} % ${v < 0 ? "below" : "above"}`;
+  const what = d.kind === "moved"
+    ? `Your power sources have shifted: ${d.a_name} read ${pct(d.now_pct)} ${d.b_name} on the last ${d.rides} rides, and ${pct(d.usual_pct)} before.`
+    : `Your power sources are far apart: ${d.a_name} read ${pct(d.now_pct)} ${d.b_name} on the last ${d.rides} rides.`;
+  return `${what} Do a zero offset on the power meter, and calibrate the trainer once it is warm (Devices).`;
+}
+
 // An "i" button that shows and hides an explanation (how a number is calculated).
 // `panel` is the element to show; it gets hidden at first. Returns the button.
 export function infoButton(panel, label) {

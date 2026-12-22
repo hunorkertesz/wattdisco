@@ -292,8 +292,9 @@ the log, to paste into an [issue](https://github.com/hunorkertesz/wattdisco/issu
 
 ### Privacy
 
-No account, no analytics, no ads, no crash reports, no update checks: nothing leaves your computer until you
-connect Strava. Then the app uploads the rides you choose straight to Strava, and only the sign-in goes through
+No account, no analytics, no ads, no crash reports: your rides never leave your computer until you
+connect Strava. (Once a day the app asks GitHub whether there is a new version; you can turn that off on the About
+screen.) Then the app uploads the rides you choose straight to Strava, and only the sign-in goes through
 the Watt Disco relay, which stores and logs nothing. Heart rate and the rest of your rides stay local unless you
 upload them. Delete the folder above and everything is gone. The details, including the relay and Cloudflare,
 are in [`PRIVACY.md`](PRIVACY.md).

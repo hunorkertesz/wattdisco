@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -117,3 +117,39 @@ def test_critical_power_well_under_ftp_is_not_trusted():
     bests = {s: 230 + 12000 / s for s in (180, 300, 600, 1200)}  # a clean line, but 18 % under the FTP
     cp = progress.critical_power(cp_rows(bests), ftp=280, today=date(2026, 11, 21))
     assert cp["status"] == "below_ftp" and cp["cp"] == 230 and "not all-out" in cp["message"]
+
+
+def drift_rows(pcts, start="2026-11-01", seconds=3000):
+    first = datetime.fromisoformat(start)
+    return [row((first + timedelta(days=2 * i)).date().isoformat(), sources={
+        "a_id": "kickr", "a_name": "KICKR", "b_id": "pm", "b_name": "PM", "mean_diff": 2 * p, "mean_diff_pct": p,
+        "lag_s": 1.0, "correlation": 0.99, "seconds": seconds}) for i, p in enumerate(pcts)]
+
+
+def drift(rows, serviced=None):
+    return progress.sensor_drift(progress.sensor_trend(rows), serviced)
+
+
+def test_sensor_drift():
+    steady = [-2.0, -2.4, -1.8, -2.2, -2.1]
+    d = drift(drift_rows([*steady, -4.0, -4.4, -4.2]))
+    assert (d["kind"], d["now_pct"], d["usual_pct"], d["count"]) == ("moved", -4.2, -2.1, 8)
+    assert drift(drift_rows([*steady, -2.6, -3.0, -2.8])) is None  # the usual spread
+    assert drift(drift_rows([*steady, -1.0, -6.0, -6.0])) is None  # not every one of them
+    assert drift(drift_rows([*steady, -4.0, -4.4])) is None  # too few rides to say
+    assert drift(drift_rows([*steady, -4.0, -4.4, -4.2], seconds=300)) is None  # too short to say
+    assert drift(drift_rows([-6.0, -5.5, -5.8]))["kind"] == "apart"
+    assert drift([]) is None
+
+
+def test_sensor_drift_goes_away_after_a_zero_offset():
+    rows = drift_rows([-2.0, -2.4, -1.8, -2.2, -2.1, -4.0, -4.4, -4.2])
+    assert drift(rows, {"pm": "2026-10-01T10:00:00+00:00"})["kind"] == "moved"
+    assert drift(rows, {"pm": "2026-11-20T10:00:00+00:00"}) is None
+
+
+def test_sensor_drift_on_a_real_series():
+    """A trainer and a power meter over 14 rides: they wander by a point, then move apart at the end."""
+    series = [-2.2, -2.6, -3.2, -3.7, -3.9, -4.8, -4.0, -3.5, -2.9, -2.6, -4.1, -3.9, -4.7, -4.2]
+    told = [n for n in range(1, len(series) + 1) if drift(drift_rows(series[:n]))]
+    assert told == [13, 14]

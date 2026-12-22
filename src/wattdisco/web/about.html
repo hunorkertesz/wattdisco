@@ -12,6 +12,8 @@
   .card { width: min(880px, 100%); gap: 14px; }
   .about-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .about-head .tag { color: var(--muted); }
+  .update { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-chips) var(--gap-buttons); margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+  .update[hidden] { display: none; }
   .facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
   .fact { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--row); }
   .fact h2 { margin: 0 0 6px; font-family: var(--font-mono); font-size: 12px; font-weight: 400; letter-spacing: .12em; color: var(--cyan-soft); text-transform: uppercase; }
@@ -40,6 +42,9 @@
         <div>
           <h1 class="neon-title">About</h1>
           <span class="mono tag" id="version">Watt Disco</span>
+          <p class="update" id="update" hidden><span id="update-text" role="status"></span>
+            <a id="update-link" target="_blank" rel="noopener" hidden>What's new</a>
+            <button class="btn btn--sm" type="button" id="update-on"></button></p>
         </div>
       </div>
 
@@ -109,6 +114,24 @@ try {
     ? "No other code: everything else is Watt Disco's own."
     : 'The Mac and Windows app also includes Python and open-source Python libraries, each under its own licence: <a href="https://github.com/hunorkertesz/wattdisco/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">the full list</a>. Their licence texts are inside the app.';
 } catch { /* the page still reads without its version */ }
+
+// ---------- new versions (only the downloaded app looks for them; core/updates.py) ----------
+function showUpdate(u) {
+  document.getElementById("update").hidden = !u.supported;
+  if (!u.supported) return;
+  document.getElementById("update-text").textContent = !u.on ? "Not looking for new versions."
+    : u.available ? `Version ${u.available} is out.` : "Looks for a new version once a day.";
+  const link = document.getElementById("update-link");
+  link.hidden = !u.available;
+  if (u.available) link.href = u.url;
+  const button = document.getElementById("update-on");
+  button.textContent = u.on ? "Turn off" : "Turn on";
+  button.onclick = async () => {
+    const r = await fetch("/api/update", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !u.on }) });
+    if (r.ok) showUpdate(await r.json());
+  };
+}
+fetch("/api/update").then((r) => r.json()).then(showUpdate).catch(() => {});
 
 // ---------- your data: back up, restore, the folder ----------
 const status = (text) => { document.getElementById("data-status").textContent = text; };

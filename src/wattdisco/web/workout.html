@@ -71,6 +71,13 @@
         <button class="btn btn--sm btn--icon btn--pink" type="button" id="harder" aria-label="Harder by 5 W" title="Harder by 5 W (↑)">+</button>
         <button class="btn btn--sm btn--pink" type="button" id="skip">Skip <kbd>S</kbd></button>
       </div>
+      <!-- this phase and everything after it, in % of the plan; never for an FTP test -->
+      <div class="dock__group" id="workout-group" role="group" aria-label="Whole workout">
+        <span class="zoom-label">WORKOUT</span>
+        <button class="btn btn--sm btn--icon btn--pink" type="button" id="workout-easier" aria-label="Rest of the workout easier by 2 %" title="Rest of the workout easier by 2 % (Shift ↓)">−</button>
+        <span class="zoom-label adjust-label" id="intensity-label" role="status">100 %</span>
+        <button class="btn btn--sm btn--icon btn--pink" type="button" id="workout-harder" aria-label="Rest of the workout harder by 2 %" title="Rest of the workout harder by 2 % (Shift ↑)">+</button>
+      </div>
       <button class="btn btn--sm btn--warn" type="button" id="pause">Pause <kbd>Space</kbd></button>
       <button class="btn btn--sm btn--danger" type="button" id="end-ride">End ride</button>
     </nav>
@@ -253,6 +260,7 @@ const nerdHelp = helpCard("workout-nerd", {
     ["Average pills", "Power and heart rate averaged over the last 30 s; tap the pill to pick 1, 5 or 10 minutes."],
     ["Cadence bar", "The line moves left or right of the mark as you pedal slower or faster than this phase's cadence target."],
     ["Interval − / +", "This interval only, 5 W easier or harder (↓ / ↑ keys). Skip goes to the next phase (S, tap twice)."],
+    ["Workout − / +", "This interval and everything after it, 2 % easier or harder (Shift ↓ / Shift ↑). What you have ridden stays."],
   ],
   note: "Shown once. The ? button in the top controls brings it back.",
 });
@@ -377,6 +385,10 @@ holdToConfirm($("paused-end"), end);
 const adjust = (steps) => live.send({ cmd: "adjust_phase", steps });
 $("harder").onclick = () => adjust(1);
 $("easier").onclick = () => adjust(-1);
+// Both modes: this phase and all that follow, 2 % at a time (the server keeps it between 70 and 130 %).
+const adjustWorkout = (steps) => live.send({ cmd: "adjust_workout", steps });
+$("workout-harder").onclick = () => adjustWorkout(1);
+$("workout-easier").onclick = () => adjustWorkout(-1);
 confirmTwice($("skip"), { label: "Skip", confirm: "Tap again to skip", busy: "Skipping…",
   action: () => live.send({ cmd: "skip_phase" }) });
 
@@ -397,6 +409,8 @@ const dock = setupDock({
     "=": zoomIn,
     "-": zoomOut,
     f: () => $("zoom-fit").click(),
+    "shift+arrowup": () => $("workout-group").hidden || $("workout-harder").disabled || adjustWorkout(1),
+    "shift+arrowdown": () => $("workout-group").hidden || $("workout-easier").disabled || adjustWorkout(-1),
     arrowup: () => !nerd || $("harder").disabled || adjust(1),
     arrowdown: () => !nerd || $("easier").disabled || adjust(-1),
     s: () => !nerd || $("skip").disabled || $("skip").click(), // twice to skip, like the button
@@ -542,15 +556,13 @@ function renderUpcoming(store, w) {
   const phases = store.workout?.phases ?? [];
   const ftp = store.settings?.ftp ?? store.workout?.ftp;
   const next = w.done ? [] : phases.slice(w.index + 1, w.index + 1 + UPCOMING);
-  const key = `${w.index}|${ftp}|${JSON.stringify(w.adjustments ?? {})}`;
+  const key = `${w.index}|${ftp}|${JSON.stringify([w.adjustments, w.intensities])}`;
   const box = $("upcoming");
   if (box.dataset.key === key) return; // only redrawn when the phase or the targets change
   box.dataset.key = key;
   const total = next.reduce((a, p) => a + p.seconds, 0);
   box.replaceChildren(...next.map((p, i) => {
-    const add = Number(w.adjustments?.[String(w.index + 1 + i)] ?? 0);
-    const watts = p.watts + add;
-    const end = p.watts_end == null ? null : p.watts_end + add;
+    const { watts, watts_end: end } = ridden(p, w.index + 1 + i, w);
     const zone = zoneOf(Math.max(watts, end ?? watts), ftp);
     return el("span", { class: "upcoming__b", title: `${label(p.kind)} · ${fmtDuration(p.seconds)}`,
       style: `flex: ${Math.max(0.6, p.seconds / total * UPCOMING)}; --z: ${zoneColor(zone)}` },
@@ -699,6 +711,9 @@ function renderTarget(s, w) {
   document.querySelector(".target-label").textContent = `Target${adjusted}`;
   $("adjust-label").textContent = `${w.adjust > 0 ? "+" : w.adjust < 0 ? "−" : "±"}${Math.abs(w.adjust ?? 0)} W`;
   for (const id of ["harder", "easier", "skip"]) $(id).disabled = w.done || !s.ride.active;
+  $("intensity-label").textContent = `${w.intensity ?? 100} %`;
+  $("workout-harder").disabled = w.done || !s.ride.active || w.intensity >= 130;
+  $("workout-easier").disabled = w.done || !s.ride.active || w.intensity <= 70;
   if (w.done || w.target == null) {
     $("target").textContent = "--";
     $("target-diff").classList.remove("target-diff--value");
@@ -891,6 +906,7 @@ function render(store) {
   if (!helpShown) { helpShown = true; if (nerd) help().maybeOpen(); }
   $("app").classList.toggle("is-climb", climbing);
   $("interval-group").hidden = climbing || openRide; // a road (or no workout) has no interval to make harder or skip
+  $("workout-group").hidden = climbing || openRide || !!store.workout.test;
   $("app").classList.toggle("is-open-ride", openRide);
   $("open-stats").hidden = !openRide;
   $("ring").style.display = openRide ? "none" : "";
@@ -935,7 +951,7 @@ function render(store) {
   }
   const openSpan = Math.max(20 * 60, Math.ceil((w.elapsed + 5 * 60) / 600) * 600); // just riding: the axis grows with the ride
   const nowX = drawWorkoutChart($("chart"), {
-    workout: openRide ? { ...store.workout, phases: [], seconds: openSpan } : adjustedWorkout(store.workout, w.adjustments),
+    workout: openRide ? { ...store.workout, phases: [], seconds: openSpan } : adjustedWorkout(store.workout, w),
     history: store.history,
     t: w.elapsed,
     span: zoom.fit ? null : zoom.span,
@@ -951,12 +967,16 @@ function render(store) {
   }
 }
 
-// The workout as it is being ridden: phases the rider made harder or easier drawn at their new power.
-function adjustedWorkout(workout, adjustments) {
-  if (!adjustments || !Object.keys(adjustments).length) return workout;
-  const at = (watts, i) => Math.max(20, watts + (adjustments[i] ?? 0));
-  return { ...workout, phases: workout.phases.map((p, i) => adjustments[i] == null ? p
-    : { ...p, watts: at(p.watts, i), watts_end: p.watts_end == null ? null : at(p.watts_end, i) }) };
+// The workout as it is being ridden: phases the rider made harder or easier (W for one, % for the rest) at their new power.
+function ridden(phase, i, w) {
+  const pct = w.intensities?.[i] ?? 100, add = w.adjustments?.[i] ?? 0;
+  if (pct === 100 && !add) return phase;
+  const at = (watts) => (watts == null ? null : Math.max(20, Math.round(watts * pct / 100) + add));
+  return { ...phase, watts: at(phase.watts), watts_end: at(phase.watts_end) };
+}
+function adjustedWorkout(workout, w) {
+  const changed = Object.keys(w.adjustments ?? {}).length || Object.keys(w.intensities ?? {}).length;
+  return changed ? { ...workout, phases: workout.phases.map((p, i) => ridden(p, i, w)) } : workout;
 }
 
 function renderRide(s, w) {

@@ -84,13 +84,14 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     """Server only, for development in a normal browser."""
     import uvicorn
 
-    from wattdisco.app import build_ride
+    from wattdisco.app import build_ride, version_check
     from wattdisco.server import create_app
 
     _log_to_file()
     ride = build_ride(args.sim, args.speed, args.timeout, args.smoothing)
     print(f"Watt Disco on http://{args.host}:{args.port}  ({'simulated sensors' if args.sim else 'Bluetooth'})")
-    uvicorn.run(create_app(ride, warm=True, local_only=args.host in ("127.0.0.1", "localhost", "::1")), host=args.host, port=args.port, log_level="warning")
+    app = create_app(ride, warm=True, local_only=args.host in ("127.0.0.1", "localhost", "::1"), updates=version_check(args.sim))
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 
 

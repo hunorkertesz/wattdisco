@@ -54,6 +54,7 @@ from wattdisco.core.recorder import RECORDED_TOPICS, RIDE_ID, Recorder, ended, l
 from wattdisco.core.rides import RideStore
 from wattdisco.core.session import Session
 from wattdisco.core.speed import FlatRoad
+from wattdisco.core.updates import Updates
 from wattdisco.core.sources import SensorSource
 from wattdisco.core.workout import MODES, OpenRidePlayer, Position, WorkoutPlayer
 from wattdisco.core.workout_import import WorkoutFileError, import_workout
@@ -181,7 +182,8 @@ def workout_dict(workout: Workout) -> dict:
 
 
 def workout_payload(pos: Position, power: int | None, ftp: int, mode: str, erg: str = "off",
-                    adjustments: dict[int, int] | None = None, ease: bool = False) -> dict:
+                    adjustments: dict[int, int] | None = None, ease: bool = False,
+                    intensities: dict[int, int] | None = None) -> dict:
     """Player position plus what the screen needs: target zone, distance to the target,
     and the rider's changes to phases (W by phase index) so the chart can draw them."""
     diff = None if power is None or pos.target is None else power - pos.target
@@ -194,6 +196,7 @@ def workout_payload(pos: Position, power: int | None, ftp: int, mode: str, erg: 
         "diff": diff,
         "on_target": None if diff is None else abs(diff) <= ON_TARGET_BAND * pos.target,
         "adjustments": {str(i): w for i, w in (adjustments or {}).items()},
+        "intensities": {str(i): pct for i, pct in (intensities or {}).items()},  # % of the plan, where not 100
     }
 
 
@@ -537,6 +540,9 @@ class Ride:
         else:
             mode = next((t["mode"] for t in reversed(data.ticks) if t.get("mode") in MODES), "erg")
             self.player = WorkoutPlayer(self.workout, mode=mode, start=now - info["elapsed"], ease=bool(data.meta.get("erg_ease")))
+            at = self.player.position(now)
+            if data.ticks and not at.done and not self.workout.test:  # as hard or easy as the rider had made it
+                self.player.set_intensity(at.index, data.ticks[-1].get("intensity", 100))
             self.road = FlatRoad(weight)
         self.history = [(round(t.get("elapsed", t["t"])), t.get("power"), t.get("hr")) for t in data.ticks]
         self._recent_power = deque((t.get("power") for t in data.ticks), maxlen=AVG_WINDOWS[-1])
@@ -850,6 +856,11 @@ class Ride:
         self._calibration_task = asyncio.create_task(run())
         return self._calibration
 
+    def serviced(self) -> dict[str, str]:
+        """When each known device was last zeroed or calibrated, whichever is later."""
+        dates = {i: [d[k] for k in ("zeroed_at", "calibrated_at") if d.get(k)] for i, d in dict(self.known.devices).items()}
+        return {i: max(ds) for i, ds in dates.items() if ds}
+
     async def zero_offset(self, device_id: str) -> dict:
         offset = await self.source.zero_offset(device_id)
         at = datetime.now(timezone.utc).isoformat()
@@ -905,7 +916,8 @@ class Ride:
             "power_zone": None if snap.power is None else zone_of(snap.power, ftp),
             "hr_zone": None if snap.hr is None else hr_zone_of(snap.hr, self.settings.hr_tops),
             "workout": (workout := workout_payload(self.player.position(snap.t), snap.power, ftp, self.player.mode,
-                                                 self.player.erg_state, self.player.adjustments, self.player.ease)),
+                                                 self.player.erg_state, self.player.adjustments, self.player.ease,
+                                                 self.player.intensities)),
             "climb": self.player.climb_state() if isinstance(self.player, ClimbPlayer) else None,
             "nerd": self.nerd(workout) if self.active else None,
             "point": self.history[-1] if self.history else None,
@@ -1008,6 +1020,9 @@ class Ride:
         elif cmd == "adjust_phase":
             self.player.adjust_phase(self.clock.now(), int(msg["steps"]))
             self._tick()
+        elif cmd == "adjust_workout":
+            self.player.adjust_workout(self.clock.now(), int(msg["steps"]))
+            self._tick()
         else:
             raise ValueError(f"unknown command {cmd!r}")
 
@@ -1089,6 +1104,7 @@ class Ride:
                 "kind": pos.kind,
                 "target": pos.target,
                 "mode": self.player.mode,
+                **({"intensity": pos.intensity} if pos.intensity != 100 else {}),  # the rider's own, for a continued ride
                 "main_power_id": snap.main_power_id,
                 "main_hr_id": snap.main_hr_id,
                 "main_cadence_id": snap.main_cadence_id,
@@ -1212,6 +1228,10 @@ class DemoIn(BaseModel):
     on: bool
 
 
+class UpdateIn(BaseModel):
+    on: bool
+
+
 class AutoConnectIn(BaseModel):
     enabled: bool
 
@@ -1293,7 +1313,7 @@ class SameSiteOnly:
         await self.app(scope, receive, send)
 
 
-def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> FastAPI:
+def create_app(ride: Ride, warm: bool = False, local_only: bool = False, updates: Updates | None = None) -> FastAPI:
     """`warm`: work out the workout and plan numbers in the background at start, so the first visit to
     Ready, the plans or the editor does not wait for them (the app and `serve` do; tests need not).
     `local_only`: the server listens on this computer only, so refuse any other host name (SameSiteOnly)."""
@@ -1500,6 +1520,18 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
     async def about():
         """The About screen: which app this is and its version."""
         return {"version": __version__, "app": "desktop"}
+
+    @app.get("/api/update")
+    async def get_update():
+        """A newer version, if there is one (core/updates.py). Off with simulated sensors and in tests."""
+        return {"supported": False, "available": None} if updates is None else await asyncio.to_thread(updates.status)
+
+    @app.put("/api/update")
+    async def put_update(body: UpdateIn):
+        if updates is None:
+            raise HTTPException(status_code=404, detail="this app doesn't look for new versions")
+        await asyncio.to_thread(updates.set_on, body.on)
+        return await asyncio.to_thread(updates.status)
 
     # ---------- backup and restore (core/backup.py) ----------
 
@@ -1728,7 +1760,8 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
                           "90": progress.power_curve(rows, today - timedelta(days=90)),
                           "28": progress.power_curve(rows, today - timedelta(days=28))},
                 "ftp": ride.ftp_entries(),
-                "sensors": progress.sensor_trend(rows),
+                "sensors": (trend := progress.sensor_trend(rows)),
+                "drift": progress.sensor_drift(trend, ride.serviced()),
                 "cp": progress.critical_power(rows, ride.settings.ftp, today),
                 "climbs": progress.best_climbs(rows),
                 "records": progress.records(rows),
@@ -1762,6 +1795,7 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
                 "form": progress.fitness(rows, today)["now"],
                 "last": last and {k: last.get(k) for k in ("id", "name", "started", "duration", "load", "avg_power")},
                 "plan": plan,
+                "sensors": progress.sensor_drift(progress.sensor_trend(rows), ride.serviced()),
             }
 
         return await asyncio.to_thread(build)

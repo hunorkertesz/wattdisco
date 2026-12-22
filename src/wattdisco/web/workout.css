@@ -559,7 +559,30 @@
 #ghost-btn[hidden] { display: none; } /* the ghost only rides along on a climb */
 /* End ride sits apart from Pause, so a hand reaching for Pause never lands on it */
 #end-ride { margin-left: clamp(16px, 3vw, 40px); }
-@media (max-width: 760px) { .dock { column-gap: var(--gap-chips); } .dock kbd { display: none; } } /* half a screen: the ride controls stay on one row */
+/* half a screen: each dock stays on one row. No key hints, the view you are in gives way to the others,
+   and the interval and workout names sit over their values. */
+@media (max-width: 960px) { .dock kbd { display: none; } }
+@media (min-width: 601px) and (max-width: 960px) {
+  .dock { column-gap: var(--gap-chips); }
+  .dock [data-view][aria-pressed="true"] { display: none; }
+  .dock #zoom-label { display: none; } /* the chart's own axis says it */
+  .dock:not(.dock--bottom) .chip, .dock:not(.dock--bottom) .btn:not(.btn--icon), .dock:not(.dock--bottom) .nsel__button { padding: 0 10px; font-size: 12px; letter-spacing: .04em; gap: 6px; }
+  .is-nerd .dock #interval-group:not([hidden]), .dock #workout-group:not([hidden]) {
+    display: inline-grid !important; grid-template-rows: auto auto; grid-auto-flow: column; column-gap: var(--gap-chips); }
+  .dock--bottom .dock__group > .btn { grid-row: 1 / 3; }
+  .dock--bottom .dock__group > .zoom-label { grid-column: 2; min-width: 0; font-size: 10px; line-height: 1.2; text-align: center; }
+  .dock--bottom .dock__group > .adjust-label { font-size: 13px; }
+  .dock--bottom .dock__group > .btn:nth-of-type(1) { grid-column: 1; }
+  .dock--bottom .dock__group > .btn:nth-of-type(2) { grid-column: 3; }
+  .dock--bottom .dock__group > .btn:nth-of-type(3) { grid-column: 4; }
+}
+.dock > [hidden] { display: none !important; }
+@media (min-width: 601px) and (max-width: 760px) { /* both rings and their labels stay inside the window */
+  .ring { width: 84px; }
+  .dock #picture { display: none; } /* P still takes it */
+  .nerd-target, .nerd-cadence { gap: 8px; }
+  .src-label { max-width: 84px; font-size: 10px; letter-spacing: 0; overflow-wrap: anywhere; }
+}
 
 /* the next phases at a glance, under NEXT: blocks in their zone colour with their watts */
 .upcoming { display: flex; gap: 3px; width: min(15em, 100%); min-height: 0; }

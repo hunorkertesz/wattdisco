@@ -3,9 +3,10 @@
 Watt Disco is built so that your training data stays with you. This page explains what the app keeps, what
 leaves your computer, and when.
 
-**Short version:** no account, no analytics, no ads, no crash reports, no update checks. Your rides stay in a
-folder on your computer. Something leaves it only when you connect Strava, and then only to Strava (and, for the
-sign-in, through the Watt Disco relay described below).
+**Short version:** no account, no analytics, no ads, no crash reports. Your rides stay in a folder on your computer.
+They leave it only when you connect Strava, and then only to Strava (the sign-in goes through the Watt Disco relay
+described below). Once a day the app asks GitHub whether there is a new version; that request says nothing about
+you or your rides, and you can turn it off.
 
 ## Who is responsible
 
@@ -27,6 +28,7 @@ Everything is in your own app folder (macOS `~/Library/Application Support/Watt 
 | Your devices: their names and Bluetooth or ANT+ ids, roles, last zero offset, when the trainer was last calibrated | Reconnecting them next time |
 | The Strava sign-in (`strava_tokens.json`, readable only by your user account; in the iPhone, iPad and Mac App Store app it is in the Keychain instead) | Uploading rides |
 | Pictures you take (**Picture** on the ride screen, **Save picture** on the summary, an enlarged panel, the sensor breakdown): PNG files of what was on screen, saved straight into your Pictures folder (`Pictures/Watt Disco`) without asking; on iPhone and iPad in the app's own Pictures folder, which the Files app shows under Watt Disco | Adding to a Strava activity or sharing yourself; the app never sends them anywhere |
+| The look for new versions (`update.json`): on or off, the newest version and when it was last asked | Asking at most once a day |
 | Backups you make (**Back up…** on the About screen): one .zip, saved where you choose, with your rides, workouts, settings, FTP history and plan. The Strava sign-in and your devices are never in it. Before a **Restore…**, the data as it was is saved in `backups/` | Keeping your data, or moving it to another computer |
 | Deleted rides, in `deleted/`, for 7 days | So a delete can be undone; after that they are removed for good |
 | A log of what the app did (`logs/`, at most about 4 MB): app start, devices found, connected or lost, trainer problems, rides started and ended, failed uploads. No sensor values, sign-ins or anything you type | Finding a problem. **Copy diagnostics** on the Devices screen shows it with the app and system versions and your device names; it is only copied for you to paste into a bug report, never sent by the app |
@@ -34,8 +36,8 @@ Everything is in your own app folder (macOS `~/Library/Application Support/Watt 
 Heart rate counts as health data. It never leaves your computer unless you upload a ride to Strava.
 
 The app's screen is a local web page served on `127.0.0.1`, which only your own computer can reach. Requests
-from other websites open in your browser are refused. Fonts and images are bundled with the app; nothing is
-loaded from the internet. Bluetooth and ANT+ only talk to your sensors.
+from other websites open in your browser are refused. Fonts and images are bundled with the app; no
+page loads anything from the internet. Bluetooth and ANT+ only talk to your sensors.
 
 **To delete everything:** quit the app and delete the folder above. To delete one ride: the × in History (or
 Discard on its summary); it is gone for good after 7 days, or at once if you also empty `deleted/`.
@@ -74,6 +76,17 @@ withdraw the access on Strava when you disconnect:
 - **Why (GDPR):** to provide the Strava connection you asked for (Art. 6(1)(b) GDPR).
 - **Without the relay:** if you use your own Strava API keys (see the README), the app talks to Strava directly and
   the relay is not used at all.
+
+## Looking for a new version (Mac and Windows download only)
+
+- **What happens:** at most once a day, when the Ready or About screen opens, the app asks GitHub for the project's
+  latest release and shows a notice if it is newer than yours. Nothing is downloaded or installed.
+- **What is sent:** a plain request with the name "WattDisco". No version, no id, nothing about you or your rides.
+- **GitHub:** like any web service, GitHub (GitHub, Inc., USA) sees your IP address and the time of the request. See
+  [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Why (GDPR):** so you hear about fixes to an app that does not update itself (legitimate interest, Art. 6(1)(f) GDPR).
+- **Turning it off:** Zones → About → **Turn off**. The app then never asks.
+- The iPhone, iPad and Mac App Store app never asks: the App Store updates it.
 
 ## Your rights
 

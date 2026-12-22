@@ -230,6 +230,9 @@ class ClimbPlayer(WorkoutPlayer):
     def adjust_phase(self, now: float, steps: int) -> int:
         return 0  # a climb has no target to adjust
 
+    def adjust_workout(self, now: float, steps: int) -> int:
+        return 100
+
     def skip_phase(self, now: float) -> None:
         return None  # nothing to skip on a road
 

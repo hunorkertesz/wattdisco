@@ -47,7 +47,7 @@ export function setupDock({ app, docks, keys = {} }) {
       for (const e of entries) close(e, !e.pinned());
       return;
     }
-    const action = keys[key];
+    const action = (ev.shiftKey && keys[`shift+${key}`]) || keys[key];
     if (action) {
       if (key === "space" && ev.target.closest?.("button, a")) return; // Space on a focused button presses it
       ev.preventDefault();

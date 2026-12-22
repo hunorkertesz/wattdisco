@@ -1,5 +1,5 @@
 // Progress across rides: fitness / fatigue / form, power curve, FTP history, power sources over weeks.
-import { chipGroup, criticalPowerLine, effortColor, el, infoButton, loading, renderStrip, zoomButton } from "/components.js";
+import { chipGroup, criticalPowerLine, driftText, effortColor, el, infoButton, loading, renderStrip, zoomButton } from "/components.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "progress" });
@@ -468,6 +468,8 @@ function drawSources() {
   $("src-empty").hidden = pairs.length > 0;
   $("src-chart").hidden = !pairs.length;
   $("src-nums").hidden = !pairs.length;
+  $("src-drift").hidden = !data.drift;
+  if (data.drift) $("src-drift").textContent = driftText(data.drift);
   if (!pairs.length) { $("src-pair").replaceChildren(); return; }
   if (pairs.length > 1 && !$("src-pair").firstChild) {
     $("src-pair").replaceChildren(chipGroup(pairs.map((p, i) => ({ value: String(i), label: `${p.a_name} · ${p.b_name}` })),

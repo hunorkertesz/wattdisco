@@ -206,6 +206,16 @@ def test_adjust_phase(client):
         assert state["workout"]["target"] >= before["target"] + 5  # warm-up ramps up too
 
 
+def test_adjust_workout(client):
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        receive_until(ws, lambda m: m["workout"]["target"] is not None)
+        ws.send_json({"cmd": "adjust_workout", "steps": -5})
+        state = receive_until(ws, lambda m: m["workout"]["intensity"] == 90)
+        i, n = state["workout"]["index"], len(WORKOUT.phases)
+        assert state["workout"]["intensities"] == {str(k): 90 for k in range(i, n)}
+
+
 def test_state_has_extra_metrics_and_cadence_choice(client):
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
@@ -1393,3 +1403,28 @@ def test_settings_changed_at_the_same_moment_are_all_kept(client, tmp_path):
         assert (s.ftp, s.weight_kg, s.strava_private, s.favourites, s.sound) == (280, 68.0, False, ["vo2-5x3"], False)
     assert [e["ftp"] for e in ride.ftp_history.load()][-1] == 280
     assert client.put("/api/settings", json={"ftp": 5}).status_code == 400
+
+
+def test_a_continued_ride_keeps_its_intensity(tmp_path):
+    ride_id = _crashed_ride(tmp_path / "rides")
+    path = tmp_path / "rides" / f"{ride_id}.jsonl"
+    lines = path.read_text().splitlines()
+    lines[-2] = json.dumps({**json.loads(lines[-2]), "intensity": 90})
+    path.write_text("\n".join(lines))
+    ride = Ride(SimSource(WORKOUT), WORKOUT, Clock(speed=20), data_dir=tmp_path, autostart=False)
+    with TestClient(create_app(ride)) as c:
+        c.post("/api/ride/continue")
+        assert c.get("/api/state").json()["workout"]["intensity"] == 90
+
+
+def test_update_check_is_off_unless_given(client, tmp_path):
+    from wattdisco.core.updates import Updates
+
+    assert client.get("/api/update").json() == {"supported": False, "available": None}
+    assert client.put("/api/update", json={"on": False}).status_code == 404
+    ride = Ride(SimSource(WORKOUT), WORKOUT, Clock(speed=20), data_dir=tmp_path / "u", autostart=False)
+    updates = Updates(tmp_path / "update.json", "1.0.0", lambda: "v1.1.0")
+    with TestClient(create_app(ride, updates=updates)) as c:
+        assert c.get("/api/update").json()["available"] == "1.1.0"
+        off = c.put("/api/update", json={"on": False}).json()
+        assert off["on"] is False and off["available"] is None

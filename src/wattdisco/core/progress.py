@@ -8,6 +8,7 @@ Fitness, fatigue and form follow the usual impulse-response model of training lo
 Every day counts, days without a ride as 0. Each day is a calendar day in local time.
 """
 
+import statistics
 from datetime import date, datetime, timedelta
 
 from wattdisco.core.stats import CURVE_SECONDS, KEY_EFFORTS
@@ -179,6 +180,44 @@ def sensor_trend(rows: list[dict]) -> list[dict]:
                     "trend_pct_per_week": None if (t := _slope_per_week(points)) is None else round(t, 2),
                     "mean_lag_s": round(sum(lags) / len(lags), 2) if lags else None})
     return sorted(out, key=lambda p: -p["count"])
+
+
+DRIFT_FIRST = 5  # rides after the last zero offset or calibration that say what is usual for a pair
+DRIFT_RECENT = 3  # the rides compared with them
+DRIFT_PCT = 1.0  # points the difference must have moved
+APART_PCT = 5.0  # sources this far apart need a check either way (sensor_report.POWER_CHECK_PCT)
+DRIFT_MIN_S = 600  # shorter comparisons say too little
+
+
+def sensor_drift(pairs: list[dict], serviced: dict[str, str] | None = None) -> dict | None:
+    """Has a pair of power sources (`sensor_trend`) moved apart? For the pair ridden last, or None.
+
+    `serviced` is when each device was last zeroed or calibrated: only rides after that count, so the
+    warning goes away once the rider has done something about it. "moved": the last rides differ from
+    the first ones by DRIFT_PCT points or more, every one of them to the same side. "apart": the last
+    rides all differ by more than APART_PCT.
+    """
+    if not pairs:
+        return None
+    pair = max(pairs, key=lambda p: p["rides"][-1]["date"])
+    since = [datetime.fromisoformat(d) for k in ("a_id", "b_id") if (d := (serviced or {}).get(pair[k]))]
+    rides = [r for r in pair["rides"] if r["diff_pct"] is not None and (r["seconds"] or 0) >= DRIFT_MIN_S
+             and all(datetime.fromisoformat(r["date"]) > s for s in since)]
+    recent = [r["diff_pct"] for r in rides[-DRIFT_RECENT:]]
+    if len(recent) < DRIFT_RECENT:
+        return None
+    now = sum(recent) / len(recent)
+    first = [r["diff_pct"] for r in rides[:-DRIFT_RECENT][:DRIFT_FIRST]]
+    usual = statistics.median(first) if len(first) == DRIFT_FIRST else None
+    if usual is not None and abs(now - usual) >= DRIFT_PCT and (all(x > usual for x in recent) or all(x < usual for x in recent)):
+        kind = "moved"
+    elif min(recent) > APART_PCT or max(recent) < -APART_PCT:
+        kind = "apart"
+    else:
+        return None
+    return {"kind": kind, "a_name": pair["a_name"], "b_name": pair["b_name"], "now_pct": round(now, 1),
+            "usual_pct": None if usual is None else round(usual, 1), "rides": len(recent), "count": pair["count"],
+            "last": rides[-1]["ride"]}
 
 
 def best_climbs(rows: list[dict]) -> list[dict]:

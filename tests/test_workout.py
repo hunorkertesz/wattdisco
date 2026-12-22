@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from wattdisco.core.workout import WorkoutPlayer
@@ -212,3 +214,31 @@ def test_erg_follows_an_adjusted_target():
     assert player.command(70).watts == 225
     player.adjust_phase(71, +1)
     assert player.command(72).watts == 230
+
+
+def test_whole_workout_harder_or_easier_from_here_on():
+    player = WorkoutPlayer(WORKOUT)
+    assert player.adjust_workout(70, +5) == 110
+    assert player.position(0).target == 100  # already ridden: as it was
+    p = player.position(70)
+    assert p.target == round(225 * 1.1) and p.intensity == 110
+    assert p.next.watts == round(125 * 1.1)  # the next phase is announced at its new power
+    assert WORKOUT.phases[2].watts == 125  # the workout itself is untouched
+    player.adjust_phase(70, +1)  # both together: the percentage first, then the watts
+    assert player.position(70).target == round(225 * 1.1) + 5
+    player.adjust_workout(200, -5)
+    assert player.position(200).target == 125 and player.position(70).intensity == 110
+    assert player.adjust_workout(200, +100) == 130 and player.adjust_workout(200, -100) == 70
+    assert player.adjust_workout(10_000, +1) == 100  # done
+
+
+def test_an_ftp_test_keeps_its_steps():
+    test = replace(WORKOUT, test="ramp")
+    assert WorkoutPlayer(test).adjust_workout(70, +5) == 100
+
+
+def test_erg_follows_the_whole_workout_adjustment():
+    player = WorkoutPlayer(WORKOUT)
+    assert player.command(70).watts == 225
+    player.adjust_workout(71, -5)
+    assert player.command(72).watts == 203  # 202.5, half up
