@@ -1,0 +1,34 @@
+# Runs the whole test suite on every push and pull request (simulated sensors, no hardware).
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]  # what the apps are built on
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      WATTDISCO_DATA: ${{ github.workspace }}/ci-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run pytest -q
+      - run: uvx ruff@0.14.0 check --select E9,F src tests
