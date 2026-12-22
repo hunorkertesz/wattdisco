@@ -219,9 +219,69 @@ function rangeFrom(first) {
 }
 const at = (iso) => new Date(new Date(iso).toDateString()).getTime(); // local midnight
 
+// ---------- time in zones per week ----------
+const EFFORT = [["Easy", "Zones 1 and 2", [0, 1], "#1FFF8A"], ["Medium", "Zones 3 and 4: tempo and sweet spot", [2, 3], "#FFC93C"], ["Hard", "Zones 5 and 6: threshold and above", [4, 5], "#FF2D55"]];
+const hours = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")}` : `${Math.round(s / 60)} min`);
+let fitView = pref("wd.progress.fitView", "fitness"), weekHover = null;
+$("fit-view").replaceWith(chipGroup([{ value: "fitness", label: "Fitness" }, { value: "zones", label: "Zones" }],
+  { value: fitView, label: "Fitness, or time in zones per week", onChange: (v) => { fitView = v; keep("wd.progress.fitView", v); drawFitness(); } }));
+function drawWeeks() {
+  const all = (data.weeks ?? []).map((k) => ({ ...k, t: at(`${k.week}T00:00`), parts: EFFORT.map(([, , z]) => z.reduce((a, i) => a + (k.seconds[i] ?? 0), 0)) }));
+  const from = all.length ? rangeFrom(all[0].t) - 6 * DAY : 0;
+  const weeks = all.filter((k) => k.t >= from);
+  const last = weeks.slice(-4);
+  const sums = EFFORT.map((_, i) => last.reduce((a, k) => a + k.parts[i], 0));
+  const total = sums.reduce((a, b) => a + b, 0);
+  $("zone-nums").replaceChildren(...EFFORT.map(([name, title, , color], i) => el("div", { class: "num", title },
+    el("span", { class: "mono", text: name }), el("b", { style: `color:${color}`, text: total ? `${Math.round((100 * sums[i]) / total)} %` : "--" }),
+    el("small", { text: total ? hours(sums[i]) : "" }))), el("div", { class: "num num--note" }, el("small", { text: last.length < 2 ? "this week" : `last ${last.length} weeks` })));
+  const canvas = $("zone-chart");
+  const { ctx, w, h } = fit(canvas);
+  const left = 40, right = w - 8, top = 8, bottom = h - 22;
+  if (!weeks.length) {
+    font(ctx, 11); ctx.fillStyle = C.muted; ctx.textAlign = "center";
+    ctx.fillText("Your weeks show up after your first ride", w / 2, h / 2);
+    return;
+  }
+  const most = Math.max(1, ...weeks.map((k) => k.parts.reduce((a, b) => a + b, 0) / 3600));
+  const y = yAxis(ctx, { left, top, right, bottom, min: 0, max: most, unit: " h", lines: 4 });
+  const slot = Math.min(90, (right - left) / weeks.length), bw = Math.max(2, slot * 0.66);
+  const mid = (i) => left + (i + 0.5) * slot;
+  const every = Math.ceil(64 / slot);
+  font(ctx); ctx.textBaseline = "top";
+  weeks.forEach((k, i) => {
+    let base = 0;
+    ctx.globalAlpha = weekHover == null || weekHover === i ? 0.9 : 0.45;
+    k.parts.forEach((sec, p) => {
+      if (!sec) return;
+      ctx.fillStyle = EFFORT[p][3];
+      ctx.fillRect(mid(i) - bw / 2, y((base + sec) / 3600), bw, Math.max(1, y(base / 3600) - y((base + sec) / 3600) - 1));
+      base += sec;
+    });
+    ctx.globalAlpha = 1;
+    if ((weeks.length - 1 - i) % every === 0) {
+      ctx.fillStyle = C.muted; ctx.textAlign = i === weeks.length - 1 && mid(i) > right - 28 ? "right" : "center";
+      ctx.fillText(dayText(k.t), ctx.textAlign === "right" ? right + 6 : Math.max(left + 14, mid(i)), bottom + 6);
+    }
+  });
+  const k = weeks[weekHover];
+  if (k) {
+    const sum = k.parts.reduce((a, b) => a + b, 0);
+    tip(canvas, [`Week of ${dayText(k.t)}`, `${k.rides} ride${k.rides === 1 ? "" : "s"} · ${hours(sum)}`,
+      ...EFFORT.map(([name], i) => `${name} ${hours(k.parts[i])}${sum ? ` · ${Math.round((100 * k.parts[i]) / sum)} %` : ""}`)], mid(weekHover), y(sum / 3600));
+  } else tip(canvas, null);
+  onHover(canvas, () => weeks.map((_, i) => mid(i)), (i) => { if (i !== weekHover) { weekHover = i; drawWeeks(); } });
+}
+
 // ---------- fitness ----------
 let fitHover = null;
 function drawFitness() {
+  const zones = fitView === "zones";
+  for (const node of [$("fit-nums"), $("fit-chart").closest(".chart-box") ?? $("fit-chart"), $("fit-readout")]) node.hidden = zones;
+  for (const id of ["zone-nums", "zone-box"]) $(id).hidden = !zones;
+  $("fit-title").textContent = zones ? "Time in zones per week" : "Fitness · fatigue · form";
+  $("fit-title").parentElement.querySelector(".info-btn").hidden = zones; // it explains fitness, fatigue and form
+  if (zones) { drawWeeks(); return; }
   const now = data.fitness.now;
   $("fit-now").textContent = now ? now.fitness.toFixed(0) : "--";
   $("fat-now").textContent = now ? now.fatigue.toFixed(0) : "--";
@@ -294,15 +354,18 @@ const curveGroup = chipGroup(CURVE_RANGES, { value: curveRange, label: "Power cu
 $("curve-range").replaceWith(curveGroup);
 // The panel shows the curve or the records timeline (each time a best 5 s, 1 min, 5 min or 20 min was beaten).
 let curveView = pref("wd.progress.curveView", "curve");
-$("curve-view").replaceWith(chipGroup([{ value: "curve", label: "Curve" }, { value: "records", label: "Records" }],
-  { value: curveView, label: "Power curve or records", onChange: (v) => { curveView = v; keep("wd.progress.curveView", v); drawCurve(); } }));
+$("curve-view").replaceWith(chipGroup([{ value: "curve", label: "Curve" }, { value: "records", label: "Records" }, { value: "tired", label: "Tired" }],
+  { value: curveView, label: "Power curve, records or power when tired", onChange: (v) => { curveView = v; keep("wd.progress.curveView", v); drawCurve(); } }));
 const TICKS = [1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600];
 const TICK_LABEL = { 1: "1s", 5: "5s", 15: "15s", 30: "30s", 60: "1m", 120: "2m", 180: "3m", 300: "5m", 600: "10m", 1200: "20m", 1800: "30m", 3600: "60m" };
 let curveHover = null;
 function drawCurve() {
-  const showRecords = curveView === "records";
-  for (const node of [$("efforts"), $("curve-chart").closest(".chart-box") ?? $("curve-chart"), curveGroup]) node.hidden = showRecords;
+  const showRecords = curveView === "records", showTired = curveView === "tired";
+  for (const node of [$("efforts"), $("curve-chart").closest(".chart-box") ?? $("curve-chart")]) node.hidden = showRecords || showTired;
+  curveGroup.hidden = showRecords;
   $("records").hidden = !showRecords;
+  $("tired").hidden = !showTired;
+  if (showTired) { tip($("curve-chart"), null); drawTired(); return; }
   if (showRecords) { tip($("curve-chart"), null); drawRecords(); return; }
   const points = data.curve[curveRange] ?? [];
   const allTime = data.curve.all ?? [];
@@ -403,6 +466,27 @@ function drawRecords() {
           el("span", { class: "when", text: new Date(e.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" }) }))))
         : el("p", { class: "empty mono rec__none", text: "No ride long enough yet" }));
   }));
+}
+
+// ---------- power when tired ----------
+// The best 1, 5 and 20 min of any moment, and after 10, 20 and 30 kJ of work per kg: the share that was left.
+function drawTired() {
+  const lines = data.tired?.[curveRange] ?? [];
+  const levels = ["10", "20", "30"].filter((level) => lines.some((l) => l.after[level]));
+  const kj = (level) => Math.round((Number(level) * data.weight_kg) / 10) * 10;
+  const bar = (label, p, pct) => el("div", { class: "tired__row" },
+    el("span", { class: "mono", text: label }),
+    el("span", { class: "tired__track" }, p ? el("span", { class: "tired__bar", style: `width:${Math.min(100, pct ?? 100)}%;--zone:${effortColor(p.watts, data.ftp_now)}` }) : null),
+    p ? el("a", { href: `/summary.html?ride=${encodeURIComponent(p.ride)}`, title: `${p.name ?? "Ride"} · ${dayText(p.date)} · click to open`, text: `${Math.round(p.watts)} W` }) : el("span", { class: "tired__none", text: "--" }),
+    el("b", { text: p && pct != null ? `${pct} %` : "" }));
+  $("tired").replaceChildren(
+    el("p", { class: "tired__say", text: lines.length
+      ? `What is left of your best power late in a ride, after ${levels.map(kj).join(", ").replace(/, (\d+)$/, " and $1")} kJ of work (${levels.join(", ").replace(/, (\d+)$/, " and $1")} kJ per kg).`
+      : `Your power late in long rides shows here: it needs an effort after ${kj(10)} kJ of work (about ${hours(Math.round((kj(10) * 1000) / (data.ftp_now * 0.65) / 60) * 60)} of easy riding).` }),
+    ...(lines.length ? [el("div", { class: "tired__cols" }, ...lines.map((l) => el("section", { class: "tired__col" },
+      el("span", { class: "mono tired__head", text: dur(l.seconds) }), bar("Fresh", l.fresh),
+      ...levels.map((level) => bar(`${kj(level)} kJ`, l.after[level], l.after[level]?.pct)))))] : []),
+    ...(lines.length ? [el("p", { class: "tired__say tired__note", text: "Only as good as the efforts you made late in a ride: a rider who never pushed there shows a low number." })] : []));
 }
 
 // ---------- FTP history ----------

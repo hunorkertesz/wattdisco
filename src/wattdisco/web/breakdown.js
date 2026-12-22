@@ -99,7 +99,7 @@ function drawRide(canvas, { t, values, colors, avg, shade = [], unit }) {
   let lo = Math.min(...all);
   let hi = Math.max(...all);
   const pad = Math.max(3, (hi - lo) * 0.08);
-  lo = Math.floor((lo - pad) / 5) * 5;
+  lo = lo >= 0 ? Math.max(0, Math.floor((lo - pad) / 5) * 5) : Math.floor((lo - pad) / 5) * 5; // never under 0 W
   hi = Math.ceil((hi + pad) / 5) * 5;
   const padL = 38;
   const padR = 8;

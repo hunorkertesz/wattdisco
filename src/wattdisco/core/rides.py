@@ -13,7 +13,7 @@ import os
 import time
 from pathlib import Path
 
-from wattdisco.core import fit_import
+from wattdisco.core import effort, fit_import
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.files import write_atomic
 from wattdisco.core.recorder import RIDE_ID, load_ride, ride_path
@@ -135,6 +135,8 @@ class RideStore:
             "aet_hr": ((summary.get("dfa") or {}).get("threshold") or {}).get("hr"),
             "balance_left": (summary.get("balance") or {}).get("left"),
             "bests": summary.get("bests") or {},
+            "zone_seconds": [z["seconds"] for z in summary.get("zones") or []],
+            "tired": summary.get("tired") or {},
             "sources": _source_row(summary.get("sources")),
             "ftp_estimate": summary.get("ftp_estimate"),
             "strava": {"state": upload["state"], "url": upload.get("url"), "message": upload.get("message")}
@@ -173,6 +175,11 @@ class RideStore:
     def csv(self, ride_id: str) -> str:
         """The whole ride, one row per second, every sensor in its own columns."""
         return ride_csv(load_ride(self.path(ride_id)), self.summary(ride_id))
+
+    def reserve(self, ride_id: str, rows) -> dict:
+        """How close the ride came to empty (core/effort.py). Not kept: it follows the rides around it."""
+        summary = self.summary(ride_id)
+        return effort.reserve(load_ride(self.path(ride_id)).ticks, rows, summary["ftp"], summary["started"])
 
     def _with_import(self, ride_id: str):
         """The ride with a .fit file imported for the sensor comparison (if any) as one more source."""

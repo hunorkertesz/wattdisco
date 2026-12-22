@@ -70,6 +70,53 @@ def power_curve(rows: list[dict], since: date | None = None) -> list[dict]:
     return [best[str(s)] for s in CURVE_SECONDS if str(s) in best]
 
 
+def zone_weeks(rows: list[dict], today: date | None = None) -> list[dict]:
+    """Seconds in each power zone per calendar week (Monday first), from the first ride's week to this one.
+    Weeks without a ride are there too, all at 0."""
+    weeks: dict[date, dict] = {}
+    for r in real_rides(rows):
+        zones = r.get("zone_seconds")
+        if not zones:
+            continue
+        day = _day(r)
+        week = weeks.setdefault(day - timedelta(days=day.weekday()), {"seconds": [0] * len(zones), "rides": 0})
+        week["seconds"] = [a + b for a, b in zip(week["seconds"], zones)]
+        week["rides"] += 1
+    if not weeks:
+        return []
+    today = today or date.today()
+    monday, end = min(weeks), max(today - timedelta(days=today.weekday()), max(weeks))
+    blank = [0] * len(weeks[monday]["seconds"])
+    out = []
+    while monday <= end:
+        out.append({"week": monday.isoformat(), **weeks.get(monday, {"seconds": blank, "rides": 0})})
+        monday += timedelta(days=7)
+    return out
+
+
+def tired_curve(rows: list[dict], since: date | None = None) -> list[dict]:
+    """Best 1, 5 and 20 min fresh (any moment of a ride) and after 10, 20 and 30 kJ/kg of work (core/effort.py
+    tired_bests), with the share that was left. One line per duration that has a tired best."""
+    fresh = {p["seconds"]: p for p in power_curve(rows, since)}
+    best: dict[tuple[str, str], dict] = {}
+    for r in real_rides(rows):
+        if since and _day(r) < since:
+            continue
+        for level, bests in (r.get("tired") or {}).items():
+            for seconds, watts in bests.items():
+                key = (seconds, level)
+                if key not in best or watts > best[key]["watts"]:
+                    best[key] = {"watts": watts, "ride": r["id"], "date": r["started"], "name": r.get("name")}
+    out = []
+    for s in ("60", "300", "1200"):
+        f = fresh.get(int(s))
+        after = {level: {**b, "pct": round(100 * b["watts"] / f["watts"])}
+                 for level in ("10", "20", "30") if f and (b := best.get((s, level)))}
+        if after:
+            out.append({"seconds": int(s), "fresh": f, "after": after})
+    return out
+
+
 def records(rows: list[dict]) -> dict[str, list[dict]]:
     """Every personal record for 5 s, 1 min, 5 min and 20 min, oldest first: each time a ride beat the best
     before it, with that best (None for the first ride). Keyed by seconds as a string, like a ride's bests.

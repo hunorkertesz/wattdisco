@@ -6,7 +6,7 @@ Power load numbers (Watt Disco's own names):
   training load    hours × intensity² × 100 (1 h at FTP = 100)
   variability      weighted power / average power
   on target   |power − target| ≤ 5 % of target
-  HR drift    power:HR ratio of the first half vs the second half, in %
+  HR drift    power:HR ratio of the first half vs the second half of the steady part, in %
   HR recovery how far heart rate falls in the minute after a hard effort, bpm
 """
 
@@ -17,7 +17,10 @@ from wattdisco.config import HR_ZONE_NAMES, ZONE_NAMES, hr_zone_of, zone_of
 
 ON_TARGET_BAND = 0.05
 WEIGHTED_WINDOW = 30
-MIN_DRIFT_HALF = 120  # seconds of data needed in each half for HR drift
+MIN_DRIFT_HALF = 600  # seconds of data needed in each half for HR drift
+DRIFT_SETTLE_S = 120  # heart rate settles after the warm-up before the steady part starts
+DRIFT_NO_WARMUP_S = 300  # ... and a ride without a warm-up gives its first 5 minutes to it
+DRIFT_MAX_VI = 1.05  # above this the ride was intervals, and its halves hold different efforts
 MIN_OVERLAP = 30  # seconds two power sources must overlap to be compared
 MAX_LAG_S = 5  # lags between two sources are looked for up to this far
 REST_KINDS = {"warmup", "cooldown", "recovery", "free"}
@@ -70,13 +73,27 @@ def on_target_pct(power: Sequence, target: Sequence, band: float = ON_TARGET_BAN
     return 100 * sum(abs(p - t) <= band * t for p, t in pairs) / len(pairs)
 
 
-def hr_drift(power: Sequence, hr: Sequence) -> dict | None:
-    """Power and heart rate in each half of the seconds that have both, and how much the watts per beat fell.
+def steady_part(kinds: Sequence[str | None]) -> tuple[int, int]:
+    """Where the ride between warm-up and cool-down starts and ends, as positions in `kinds` (the phase kind of
+    each second), with time for the heart rate to settle."""
+    n = len(kinds)
+    warm = next((i for i, k in enumerate(kinds) if k != "warmup"), n)
+    end = n
+    while end > warm and kinds[end - 1] == "cooldown":
+        end -= 1
+    return min(end, warm + DRIFT_SETTLE_S if warm else DRIFT_NO_WARMUP_S), end
 
-    `pct` is positive when heart rate rose relative to power in the second half."""
-    pairs = [(p, h) for p, h in zip(power, hr) if p and h]
+
+def hr_drift(power: Sequence, hr: Sequence, kinds: Sequence[str | None]) -> dict | None:
+    """Power and heart rate in each half of the ride's steady part, and how much the watts per beat fell.
+
+    `pct` is positive when heart rate rose relative to power in the second half. The warm-up and the cool-down are
+    left out: they would show a drift that is not there. None under 20 minutes, and for intervals."""
+    lo, hi = steady_part(kinds)
+    vi = variability_index(weighted_power(power[lo:hi]), mean(power[lo:hi]))
+    pairs = [(p, h) for p, h in zip(power[lo:hi], hr[lo:hi]) if p and h]
     half = len(pairs) // 2
-    if half < MIN_DRIFT_HALF:
+    if half < MIN_DRIFT_HALF or vi is None or vi > DRIFT_MAX_VI:
         return None
     halves = []
     for part in (pairs[:half], pairs[half:]):
@@ -86,9 +103,9 @@ def hr_drift(power: Sequence, hr: Sequence) -> dict | None:
     return {"pct": (r1 - r2) / r1 * 100, "first": halves[0], "second": halves[1]}
 
 
-def hr_drift_pct(power: Sequence, hr: Sequence) -> float | None:
-    """Positive when heart rate rose relative to power in the second half."""
-    d = hr_drift(power, hr)
+def hr_drift_pct(power: Sequence, hr: Sequence, kinds: Sequence[str | None]) -> float | None:
+    """Positive when heart rate rose relative to power in the second half of the steady part."""
+    d = hr_drift(power, hr, kinds)
     return None if d is None else d["pct"]
 
 

@@ -47,15 +47,31 @@ def test_on_target():
 
 
 def test_hr_drift():
-    power = [200] * 600
-    hr = [140] * 300 + [147] * 300  # HR up 5 % at the same power
-    assert stats.hr_drift_pct(power, hr) == pytest.approx(100 * (1 - 140 / 147), abs=0.01)
-    assert stats.hr_drift_pct([200] * 100, [140] * 100) is None  # too short
-    d = stats.hr_drift(power, hr)
-    assert d["pct"] == pytest.approx(stats.hr_drift_pct(power, hr))
-    assert d["first"]["ratio"] == pytest.approx(d["first"]["power"] / d["first"]["hr"])
-    assert d["first"]["seconds"] + d["second"]["seconds"] == sum(1 for p, h in zip(power, hr) if p and h)
-    assert stats.hr_drift([200] * 100, [140] * 100) is None
+    kinds = ["warmup"] * 600 + ["endurance"] * 1320 + ["cooldown"] * 300
+    power = [150] * 600 + [200] * 1320 + [100] * 300
+    hr = [100] * 720 + [140] * 600 + [147] * 600 + [135] * 300  # HR up 5 % at the same power in the steady part
+    d = stats.hr_drift(power, hr, kinds)
+    assert d["pct"] == pytest.approx(100 * (1 - 140 / 147), abs=0.01) == stats.hr_drift_pct(power, hr, kinds)
+    assert d["first"]["ratio"] == pytest.approx(200 / 140) and d["first"]["seconds"] == d["second"]["seconds"] == 600
+    assert stats.hr_drift(power[:1800], hr, kinds) is None  # under 20 minutes of steady riding
+    # a ride without a warm-up: its first 5 minutes settle; without heart rate, none
+    assert stats.hr_drift([200] * 1500, [90] * 300 + [140] * 1200, ["free"] * 1500)["pct"] == pytest.approx(0)
+    assert stats.hr_drift([200] * 1500, [None] * 1500, ["free"] * 1500) is None
+
+
+def test_hr_drift_is_zero_without_drift_and_none_for_intervals():
+    """Heart rate that only follows power has no drift: warm-up and cool-down must not make one."""
+    from wattdisco.core.workouts import BUILTIN, to_workout
+    for wid, steady in (("endurance-45", True), ("endurance-90", True), ("tempo-45", True), ("sweet-spot-4x8", False), ("vo2-5x3", False)):
+        workout = to_workout(BUILTIN[wid], 240)
+        power = [workout.target_at(t) for t in range(workout.seconds)]
+        kinds = [p.kind for p in workout.phases for _ in range(p.seconds)]
+        beats, hr = 80.0, []
+        for p in power:
+            beats += (70 + 0.36 * p - beats) / 45
+            hr.append(beats)
+        pct = stats.hr_drift_pct(power, hr, kinds)
+        assert (abs(pct) < 0.5) if steady else pct is None, (wid, pct)
 
 
 def test_time_in_zones():

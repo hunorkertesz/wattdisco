@@ -272,6 +272,11 @@ def test_ride_stop_summary_fit_delete_and_restart(client, tmp_path):
     assert client.get("/api/rides").json() == []  # simulated: not in the history
     [line] = client.get("/api/rides?include_sim=true").json()
     assert line["id"] == ride_id and line["sim"] is True and line["test"] is None and line["strava"] is None
+    assert summary["found"] == [] and "cadence" in summary["series"]
+    assert client.get(f"/api/rides/{ride_id}/reserve").json()["status"] == "few"  # no bests yet: no critical power
+    assert client.get("/api/rides/20200101-000000/reserve").status_code == 404
+    progress = client.get("/api/progress").json()
+    assert progress["weeks"] == [] and progress["tired"] == {"all": [], "90": [], "28": []}
     assert line["avg_power"] == summary["basic"]["avg_power"] and line["load"] == summary["nerd"]["load"]
     assert line["duration"] == summary["duration"] and line["ftp"] == summary["ftp"]
     assert "series" not in line  # the history gets headline numbers only

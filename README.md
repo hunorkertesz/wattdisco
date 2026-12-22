@@ -184,9 +184,12 @@ records every sensor you connect, compares them while you ride, and tells you in
 **Analyse**
 - **Ride summary** in three views: the basics, a nerd dashboard, and a side-by-side **compare** with the last time you
   rode the same workout (or any earlier ride, or your 28-day average). A one-line verdict on top, any panel full
-  window with more detail, and every second's numbers where you point on the chart.
+  window with more detail, and every second's numbers where you point on the chart; drag across it to measure a part.
+- **What a ride did**, in a few plain sentences from fixed rules: how hard it was, whether your intervals held, and what
+  it did to your fitness. Plus your energy reserve above critical power (an estimate), the efforts found in a free ride,
+  cadence against power, and the same workout over time.
 - **Progress.** Fitness, fatigue and form, your power curve and every record you set (5 s, 1 min, 5 min, 20 min, with a
-  small celebration after a ride that sets one), FTP history, critical power and W′, how your two power
+  small celebration after a ride that sets one), your power when tired, time in zones per week, FTP history, critical power and W′, how your two power
   sources drift apart over weeks, and your best time up each climb. Every chart zooms and shows each point.
 - **Aerobic threshold from heart rate variability** (DFA α1), from the strap's RR intervals.
 - **History** of every ride, by week, with totals for 7 days, 28 days or all time, how each ride felt (1–10) and your

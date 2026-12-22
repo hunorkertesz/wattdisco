@@ -36,6 +36,7 @@ export const METRICS = [
   { key: "distance", label: "Distance (est.)", get unit() { return distanceUnit(); }, digits: 1,
     s: (s) => distance(s.basic.distance_km), r: (r) => distance(r.distance_km) },
   { key: "work", label: "Work", unit: "kJ", digits: 0, s: (s) => s.basic.work_kj, r: (r) => r.work_kj },
+  { key: "energy", label: "Energy (est.)", unit: "kcal", digits: 0, tileOnly: true, s: (s) => s.basic.work_kj, r: (r) => r.work_kj },
   // a climb (empty for workouts, so they never show there): faster to the top is better
   { key: "climb_time", label: "Time to the top", unit: "", fmt: dur, better: "down",
     s: (s) => (s.climb?.top ? s.climb.seconds : null), r: (r) => (r.climb_time?.top ? r.climb_time.seconds : null) },
@@ -45,6 +46,7 @@ export const METRICS = [
     s: (s) => s.climb?.vam, r: (r) => r.climb_time?.vam },
   { key: "climbed", label: "Climbed", unit: "m", digits: 0, s: (s) => s.climb?.climbed, r: (r) => r.climb_time?.climbed },
 ];
+export const COMPARED = METRICS.filter((m) => !m.tileOnly); // energy is the work again, in other words
 export const METRIC = Object.fromEntries(METRICS.map((m) => [m.key, m]));
 
 export function fmtMetric(m, v, withUnit = true) {
@@ -159,12 +161,12 @@ export function drawSparkline(canvas, values, color = C.cyan) {
 // Best efforts of two rides (or a ride and an average) on one log-time axis.
 const CURVE = [1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600];
 const CURVE_LABEL = { 1: "1s", 5: "5s", 15: "15s", 60: "1m", 300: "5m", 1200: "20m", 3600: "60m" };
-export function drawCurves(canvas, mine, other) {
+export function drawCurves(canvas, mine, other, ever = null) {
   const { ctx, w, h } = fit(canvas);
   const left = 38, right = w - 8, top = 8, bottom = h - 18;
   const pts = (b) => CURVE.filter((s) => b?.[String(s)] != null).map((s) => [s, b[String(s)]]);
-  const a = pts(mine), o = pts(other);
-  const all = [...a, ...o].map(([, v]) => v);
+  const a = pts(mine), o = pts(other), e = pts(ever);
+  const all = [...a, ...o, ...e].map(([, v]) => v);
   if (!all.length) return;
   const lo = Math.max(0, Math.floor((Math.min(...all) - 20) / 50) * 50), hi = Math.ceil((Math.max(...all) + 10) / 50) * 50;
   const x = (s) => left + (Math.log(s) / Math.log(3600)) * (right - left);
@@ -178,7 +180,10 @@ export function drawCurves(canvas, mine, other) {
     ctx.fillText(String(Math.round(v)), left - 5, y(v));
   }
   ctx.textAlign = "center"; ctx.textBaseline = "top";
-  for (const [s, l] of Object.entries(CURVE_LABEL)) ctx.fillText(l, x(Number(s)), bottom + 4);
+  for (const [s, l] of Object.entries(CURVE_LABEL)) {
+    ctx.textAlign = Number(s) === 3600 ? "right" : Number(s) === 1 ? "left" : "center";
+    ctx.fillText(l, ctx.textAlign === "right" ? w - 2 : x(Number(s)), bottom + 4);
+  }
   // this ride's curve over a cyan glow that fades to the axis
   if (a.length > 1) {
     const g = ctx.createLinearGradient(0, top, 0, bottom);
@@ -188,6 +193,7 @@ export function drawCurves(canvas, mine, other) {
     ctx.lineTo(x(a.at(-1)[0]), bottom); ctx.lineTo(x(a[0][0]), bottom); ctx.closePath();
     ctx.fillStyle = g; ctx.fill();
   }
+  line(ctx, e.map(([s, v]) => [x(s), y(v)]), C.yellow, 1.4, [2, 4]);
   line(ctx, o.map(([s, v]) => [x(s), y(v)]), C.pink, 1.6, [5, 4], 4);
   line(ctx, a.map(([s, v]) => [x(s), y(v)]), C.cyan, 2.4, null, 8);
   canvas._geo = { left, right, w }; // for a readout: the pointer's duration is exp of its share of log(3600)

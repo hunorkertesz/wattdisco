@@ -29,7 +29,7 @@ from wattdisco.core import hrv, stats
 from wattdisco.core.recorder import RideData
 from wattdisco.core.summary import _hr_zones, _left_share
 
-REPORT_VERSION = 5  # 5: a reading a little late is not missing; 2: ftp and started, for the breakdown page; 3: heart rate response to half the rise; 4: without cadence lock
+REPORT_VERSION = 6  # 6: heart rate drift of the steady part; 5: a reading a little late is not missing; 2: ftp and started, for the breakdown page; 3: heart rate response to half the rise; 4: without cadence lock
 LABELS = "ABC"
 MAX_SOURCES = len(LABELS)
 
@@ -559,7 +559,7 @@ def hr_report(r: _Ride, reference: str | None, main_power: list | None) -> dict 
             "id": d, "label": LABELS[i], "name": ride.device_name(d),
             "avg": _r(avg), "max": stats.maximum(series[i]),
             "zones": _hr_zones(ride.meta, series[i])["zones"],
-            "drift_pct": _r(stats.hr_drift_pct(main_power, series[i])) if main_power else None,
+            "drift_pct": _r(stats.hr_drift_pct(main_power, series[i], r.kinds)) if main_power else None,
             "watts_per_beat": _r(wp / avg, 2) if wp and avg else None,
             "rr": _rr(ride, d),
             "cadence_lock": lock,

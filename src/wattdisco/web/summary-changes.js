@@ -1,8 +1,9 @@
 // The summary against another ride: the change on each tile, the Compare view, and the charts with their read-outs.
 import { drawSummaryChart, drawTargetDiffChart } from "/charts.js";
 import { effortColor, el, fmtClock, neonSelect } from "/components.js";
-import { $, num, signed } from "/summary-base.js";
-import { METRIC, METRICS, averageMetrics, comparisonChoices, delta, drawCurves, drawOverlay, drawSparkline, fmtMetric, metricsOfRow, metricsOfSummary, trendOf } from "/summary-compare.js";
+import { $, num, rideRows, signed } from "/summary-base.js";
+import { drawInsights } from "/summary-insights.js";
+import { COMPARED, METRIC, averageMetrics, comparisonChoices, delta, drawCurves, drawOverlay, drawSparkline, fmtMetric, metricsOfRow, metricsOfSummary, trendOf } from "/summary-compare.js";
 import { speed, speedUnit } from "/units.js";
 
 // The power curve's difference at each duration, this ride minus the other, as bars either side of zero.
@@ -63,7 +64,7 @@ function renderCompare(s) {
   $("cmp-grid").replaceChildren(
     el("span", { class: "mono cmp__h" }), el("span", { class: "mono cmp__h", text: "This ride" }),
     el("span", { class: "mono cmp__h", text: c ? compareLabel() : "--" }), el("span", { class: "mono cmp__h", text: "Change" }),
-    ...METRICS.flatMap((m) => {
+    ...COMPARED.flatMap((m) => {
       const mine = cmp.mine[m.key], other = cmp.other?.[m.key];
       if (mine == null && other == null) return [];
       const ch = delta(m, mine, other);
@@ -141,7 +142,7 @@ function metricColor(key, v, ftp) {
 function renderCompareDash(c) {
   const box = $("cmp-dash");
   if (!c || !cmp.other) { box.replaceChildren(el("p", { class: "mono cmp-dash__none", text: "Pick a ride to compare with (Compare with, at the top)." })); return; }
-  const rows = METRICS.map((m) => {
+  const rows = COMPARED.map((m) => {
     const mine = cmp.mine[m.key], other = cmp.other[m.key];
     if (mine == null || other == null) return null;
     const ch = delta(m, mine, other);
@@ -224,7 +225,7 @@ async function chooseComparison(value, s) {
 
 export async function setupCompare(s) {
   cmp.mine = metricsOfSummary(s);
-  try { cmp.rows = await (await fetch("/api/rides")).json(); } catch { cmp.rows = []; }
+  cmp.rows = await rideRows();
   cmp.choices = comparisonChoices(s, cmp.rows);
   // opened from History's ⇄ (summary.html?ride=…&with=…): that ride, even when it is not among the usual choices
   const withId = WITH_ID;
@@ -249,7 +250,7 @@ export async function setupCompare(s) {
 // estimated speed). The chart spans the canvas width, so the second is the pointer's share of the ride.
 // A readout on any chart of this page: a line where the pointer is and a box with `rows(share, canvas)`, where share
 // is the pointer's place across the canvas (0 left … 1 right); rows returns null outside the data.
-function chartReadout(canvas, rows) {
+export function chartReadout(canvas, rows) {
   if (canvas.dataset.readout) return;
   canvas.dataset.readout = "1";
   const panel = canvas.closest(".panel");
@@ -324,7 +325,7 @@ function rideReadout(canvas, s) {
   const avg10 = (i) => { const v = ser.power.slice(Math.max(0, i - 9), i + 1).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const hide = () => { line.hidden = box.hidden = true; };
   canvas.addEventListener("pointermove", (e) => {
-    if (!n) return;
+    if (!n || e.buttons) return hide(); // dragging measures a section
     const r = canvas.getBoundingClientRect();
     const f = (e.clientX - r.left) / r.width;
     if (f < 0 || f > 1) return hide();
@@ -345,6 +346,70 @@ function rideReadout(canvas, s) {
     box.style.top = `${Math.max(4, r.top - pr.top + 6)}px`;
   });
   canvas.addEventListener("pointerleave", hide);
+  measure(canvas, s, panel, at);
+}
+
+// Drag across a ride chart: that part of the ride in numbers, until a click, Escape or the next drag.
+function measure(canvas, s, panel, at) {
+  const ser = s.series;
+  const n = ser.elapsed.length;
+  const band = el("div", { class: "ride-sel", hidden: true });
+  const box = el("div", { class: "ride-tip ride-tip--sel", role: "status", hidden: true });
+  panel.append(band, box);
+  canvas.style.touchAction = "pan-y"; // a finger moves the page up and down, and measures sideways
+  canvas.title = "Drag to measure a part of the ride";
+  let from = null, shown = null;
+  const clear = () => { band.hidden = box.hidden = true; shown = null; };
+  const share = (e) => { const r = canvas.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  const place = () => {
+    const [f0, f1] = shown;
+    const r = canvas.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+    const left = r.left - pr.left + f0 * r.width, top = r.top - pr.top + panel.scrollTop;
+    Object.assign(band.style, { left: `${left}px`, top: `${top}px`, width: `${(f1 - f0) * r.width}px`, height: `${r.height}px` });
+    box.style.left = `${Math.min(Math.max(6, left + ((f1 - f0) * r.width - box.offsetWidth) / 2), pr.width - box.offsetWidth - 6)}px`;
+    box.style.top = `${top + 6}px`;
+  };
+  const show = (f0, f1) => {
+    const end = Math.max(60, ser.elapsed[n - 1]);
+    const i0 = at(f0 * end), i1 = at(f1 * end) + 1;
+    if (i1 - i0 < 5) return clear();
+    const mean = (list) => { const v = (list ?? []).slice(i0, i1).filter((q) => q != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const power = mean(ser.power), hr = mean(ser.hr);
+    const pedalled = (ser.cadence ?? []).map((c) => c || null); // standing still is not a cadence
+    const rpm = mean(pedalled);
+    shown = [f0, f1];
+    box.replaceChildren(el("b", { text: `${fmtClock(Math.round(ser.elapsed[i1 - 1] - ser.elapsed[i0]))} · from ${fmtClock(Math.round(ser.elapsed[i0]))}` }),
+      ...[power == null ? "Power --" : `Average ${Math.round(power)} W${s.weight_kg ? ` · ${(power / s.weight_kg).toFixed(2)} W/kg` : ""}`,
+        i1 - i0 >= 300 ? `Weighted ${Math.round(weighted(ser.power.slice(i0, i1)))} W` : null,
+        hr == null ? null : `Heart rate ${Math.round(hr)} bpm${power ? ` · ${(power / hr).toFixed(2)} W/beat` : ""}`,
+        rpm == null ? null : `Cadence ${Math.round(rpm)} rpm`,
+        power == null ? null : `Work ${Math.round((power * (i1 - i0)) / 1000)} kJ`].filter(Boolean).map((text) => el("span", { text })));
+    band.hidden = box.hidden = false;
+    place();
+  };
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button > 0) return;
+    from = share(e);
+    clear();
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* not every pointer */ }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (from == null || !e.buttons) return;
+    const to = share(e);
+    if (Math.abs(to - from) * canvas.clientWidth > 4) show(Math.min(from, to), Math.max(from, to));
+  });
+  for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, () => { from = null; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shown) { clear(); e.preventDefault(); } }, true);
+  new ResizeObserver(() => { if (shown) place(); }).observe(canvas);
+}
+// weighted power of a stretch, as core/stats.py: the 4th-power mean of its 30 s averages
+function weighted(power) {
+  let sum = 0, total = 0, count = 0;
+  power.forEach((p, i) => {
+    sum += (p ?? 0) - (i >= 30 ? power[i - 30] ?? 0 : 0);
+    if (i >= 29) { total += (sum / 30) ** 4; count++; }
+  });
+  return count ? (total / count) ** 0.25 : 0;
 }
 
 export function drawCharts(s) {
@@ -353,4 +418,5 @@ export function drawCharts(s) {
   if (!$("diff-chart").closest("[hidden]")) drawTargetDiffChart($("diff-chart"), s);
   for (const id of ["ride-chart", "nerd-chart", "diff-chart"]) if (s.series?.elapsed?.length) rideReadout($(id), s);
   if (cmp.mine) { decorateTiles(s); renderCompare(s); }
+  drawInsights(s);
 }

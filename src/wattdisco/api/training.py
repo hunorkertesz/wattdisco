@@ -65,6 +65,10 @@ def add_routes(app: FastAPI, ride: Ride) -> None:
                 "cp": progress.critical_power(rows, ride.settings.ftp, today),
                 "climbs": progress.best_climbs(rows),
                 "records": progress.records(rows),
+                "weeks": progress.zone_weeks(rows, today),
+                "tired": {"all": progress.tired_curve(rows),
+                          "90": progress.tired_curve(rows, today - timedelta(days=90)),
+                          "28": progress.tired_curve(rows, today - timedelta(days=28))},
                 "weight_kg": ride.settings.weight_kg,
                 "ftp_now": ride.settings.ftp,
                 "rides": len(rows),  # real rides: none yet, and the screen explains what will show

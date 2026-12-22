@@ -1,10 +1,12 @@
 // The ride summary screen: loads the ride, draws the basic view and puts the other parts together.
 import { drawSummaryChart } from "/charts.js";
 import { chipGroup, effortColor, el, fmtClock, getZoneTops, neonSelect, renderStrip, savePicture, saveScreen, zoneColor, zoomButton } from "/components.js";
-import { $, LABEL, accent, duration, num, progressData, shortDay } from "/summary-base.js";
+import { $, accent, duration, num, progressData, rideRows, shortDay } from "/summary-base.js";
 import { drawCharts, setupCompare } from "/summary-changes.js";
 import { askAfterRide, feel, openFeelPop, renderFeel, showFeelAsk, skippedToday } from "/summary-feel.js";
+import { renderDid, renderFade, setupBests, setupCadence, setupReserve } from "/summary-insights.js";
 import { nerdHelp, renderAet, renderDrift, renderHrr, renderNerd, renderSensorVerdicts } from "/summary-nerd.js";
+import { drawTrend, setupTrend } from "/summary-trend.js";
 import { distance, distanceUnit, imperial, speed, speedUnit } from "/units.js";
 
 renderStrip($("strip"), { active: "train" });
@@ -30,6 +32,7 @@ function renderBasic(s) {
   $("avg-cad").textContent = num(s.basic.avg_cadence);
   $("avg-speed").textContent = num(speed(s.basic.avg_speed_kmh), 1);
   $("distance").textContent = num(distance(s.basic.distance_km), 1);
+  $("energy").textContent = num(s.basic.work_kj);
   $("speed-unit").textContent = speedUnit();
   $("distance-unit").textContent = distanceUnit();
   accent("avg_power", s.basic.avg_power, s.ftp);
@@ -216,7 +219,8 @@ function celebrate(s, records) {
 
 async function renderEfforts(s) {
   const bests = s.bests ?? {};
-  const prog = await progressData(s);
+  const [prog, until] = await Promise.all([progressData(s), setupBests(s)]);
+  const share = (best, sec) => (bests[sec] && best?.[sec] ? Math.round((100 * bests[sec]) / best[sec]) : null);
   const curve = prog?.curve?.all ?? [];
   const record = new Set(curve.filter((p) => p.ride === s.id).map((p) => String(p.seconds)));
   const fresh = newRecords(s, prog);
@@ -230,7 +234,7 @@ async function renderEfforts(s) {
   const dur = (sec) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
   const kg = s.weight_kg;
   $("efforts-detail").replaceChildren(
-    el("thead", {}, el("tr", {}, ...["Duration", "Power", "W/kg", "% FTP", ""].map((t) => el("th", { class: "mono", scope: "col", text: t })))),
+    el("thead", {}, el("tr", {}, ...["Duration", "Power", "W/kg", "% FTP", ...(until ? ["90 d best", "", "Best ever", ""] : [])].map((t) => el("th", { class: "mono", scope: "col", text: t })))),
     el("tbody", {}, ...Object.keys(bests).map(Number).sort((a, b) => a - b).map((sec) => {
       const w = bests[String(sec)];
       return el("tr", { style: w && s.ftp ? `--zone:${effortColor(w, s.ftp)}` : "" },
@@ -238,15 +242,20 @@ async function renderEfforts(s) {
         el("td", { class: "effort-w", text: w ? `${Math.round(w)} W` : "--" }),
         el("td", { text: w && kg ? (w / kg).toFixed(2) : "--" }),
         el("td", { text: w && s.ftp ? `${Math.round((w / s.ftp) * 100)} %` : "--" }),
-        el("td", { class: "bar-cell" }, el("span", { class: "share-bar", style: `width:${w && s.ftp ? Math.min(100, (w / s.ftp) * 50) : 0}%` })));
+        ...(until ? [until.best90, until.ever].flatMap((best) => [
+          el("td", { class: "muted", text: best[sec] ? `${Math.round(best[sec])} W` : "--" }),
+          el("td", { class: share(best, sec) === 100 ? "is-good" : "", text: share(best, sec) == null ? "" : `${share(best, sec)} %` })]) : []));
     })));
+  $("efforts-note").hidden = !until;
   $("efforts").replaceChildren(...[5, 60, 300, 1200].map((sec) => {
     const w = bests[String(sec)];
     const best = record.has(String(sec));
     return el("div", { class: `effort${best ? " effort--best" : ""}${fresh[String(sec)] ? " effort--new" : ""}`, title: recordTitle(sec),
       style: w && s.ftp ? `--zone:${effortColor(w, s.ftp)}` : "" },
       el("span", { class: "mono", text: `${LABEL[sec]}${best ? " ★" : ""}` }),
-      el("b", { text: w ? String(Math.round(w)) : "--" }, w ? el("span", { text: " W" }) : null));
+      el("b", { text: w ? String(Math.round(w)) : "--" }, w ? el("span", { text: " W" }) : null),
+      share(until?.best90, sec) == null ? null : el("small", { text: `${share(until.best90, sec)} %`,
+        title: `Your best ${LABEL[sec]} of the 90 days up to this ride: ${Math.round(until.best90[sec])} W` }));
   }));
 }
 
@@ -262,7 +271,7 @@ async function renderHeadline(s) {
   if (onTarget != null && !s.workout?.open && !s.climb && !s.workout?.test) parts.push(`${Math.round(onTarget)} % on target`);
   const avg = s.basic?.avg_power;
   try {
-    const rows = await (await fetch("/api/rides")).json();
+    const rows = await rideRows();
     const before = rows.filter((r) => r.workout_id === s.workout_id && r.id !== s.id && r.started < s.started && r.avg_power != null)
       .sort((a, b) => (a.started < b.started ? 1 : -1))[0];
     if (before && avg != null) {
@@ -341,6 +350,11 @@ try {
 const summary = await load();
 $("loading").hidden = true;
 if (summary) {
+  // the wanted view alone from the first moment, not all four while the numbers arrive
+  const VIEWS = ["basic", "nerd", "compare", "trend"];
+  const fromHash = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "basic";
+  for (const node of document.querySelectorAll("[data-view]")) node.hidden = node.dataset.view !== fromHash;
+  for (const v of VIEWS.slice(1)) $("main").classList.toggle(`is-${v}`, v === fromHash);
   $("main").hidden = false;
   const started = new Date(summary.started);
   const day = started.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -386,20 +400,26 @@ if (summary) {
   renderDrift(summary);
   renderHrr(summary);
   renderHeadline(summary);
+  renderDid(summary);
+  renderFade(summary);
+  setupReserve(summary);
+  setupCadence(summary);
+  setupTrend(summary);
   renderStravaChip(upload);
   setupCompare(summary);
 
-  const VIEWS = ["basic", "nerd", "compare"];
-  const fromHash = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "basic";
   const setView = (v) => {
     for (const node of document.querySelectorAll("[data-view]")) node.hidden = node.dataset.view !== v;
     $("main").classList.toggle("is-nerd", v === "nerd");
     $("main").classList.toggle("is-compare", v === "compare");
+    $("main").classList.toggle("is-trend", v === "trend");
     if (v === "nerd") nerdHelp.maybeOpen();
     history.replaceState(null, "", `${location.pathname}?ride=${summary.id}${v === "basic" ? "" : `#${v}`}`);
     drawCharts(summary);
+    drawTrend(summary);
   };
-  const mode = chipGroup([{ value: "basic", label: "Basic" }, { value: "nerd", label: "Nerd" }, { value: "compare", label: "Compare" }],
+  const mode = chipGroup([{ value: "basic", label: "Basic" }, { value: "nerd", label: "Nerd" }, { value: "compare", label: "Compare" },
+    { value: "trend", label: "Trend" }],
     { value: fromHash, label: "Summary view", onChange: setView });
   $("mode").replaceWith(mode);
   setView(fromHash);
@@ -413,13 +433,15 @@ if (summary) {
     } });
   pictureMenu.classList.add("picture-menu");
   $("save-picture").replaceWith(pictureMenu);
-  new ResizeObserver(() => drawCharts(summary)).observe($("main"));
+  new ResizeObserver(() => { drawCharts(summary); drawTrend(summary); }).observe($("main"));
+  const redraw = new ResizeObserver(() => drawCharts(summary)); // the charts also move when texts above them arrive
+  for (const id of ["ride-chart", "nerd-chart", "iv-chart", "cad-chart", "reserve-chart", "efforts-chart"]) redraw.observe($(id));
 
   // Every panel of the three views can fill the whole window (⤢), and "‹ Back" or Escape puts it back.
   // only the panels that show more when they are big: charts with a readout, and panels with an enlarged detail
   for (const panel of $("main").querySelectorAll("section.panel[data-zoom]")) {
     const title = panel.querySelector(".panel__title");
-    const label = () => (title ? title.childNodes[0]?.textContent.trim().toLowerCase() : "the ride chart"); // titles change with the ride compared
+    const label = () => panel.dataset.label ?? (title ? title.childNodes[0]?.textContent.trim().toLowerCase() : "the ride chart"); // titles change with the ride compared
     panel.classList.add("can-zoom");
     panel.append(zoomButton(panel, { label, onChange: () => drawCharts(summary), picture: `wattdisco-${summary.id}` }));
   }

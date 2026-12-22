@@ -47,6 +47,14 @@ def add_routes(app: FastAPI, ride: Ride) -> None:
     async def ride_summary(ride_id: str):
         return await asyncio.to_thread(ride.store.summary, finished_ride(ride, ride_id))
 
+    @app.get("/api/rides/{ride_id}/reserve")
+    async def ride_reserve(ride_id: str):
+        """How close the ride came to empty (W' balance), with the critical power the rider had then; or why not."""
+        def build() -> dict:
+            return ride.store.reserve(ride_id, ride.store.list(exclude=ride.ride_id))
+        finished_ride(ride, ride_id)
+        return await asyncio.to_thread(build)
+
     @app.get("/api/rides/{ride_id}/compare")
     async def finished_compare(ride_id: str, power: str | None = None, hr: str | None = None):
         """A finished ride's sensor comparison; `power` / `hr` pick the reference source."""

@@ -26,6 +26,20 @@ function renderByGrade(s) {
   )) : [el("tr", {}, el("td", { colspan: "7", class: "mono", text: "No gradients recorded on this ride." }))]));
 }
 
+// The hard efforts of a ride without a workout, in the order they came.
+function renderFound(s) {
+  const list = s.found ?? [];
+  $("found").replaceChildren(...(list.length ? list.map((e, k) => el("tr", {},
+    el("td", { text: String(k + 1) }), el("td", { text: e.start_elapsed == null ? "--" : fmtClock(Math.round(e.start_elapsed)) }),
+    el("td", { text: duration(e.seconds) }),
+    el("td", { style: `color:${zoneColor(zoneOf(e.avg_power, s.ftp))}`, text: `${num(e.avg_power)} W` }),
+    el("td", { text: s.ftp ? `${Math.round((100 * e.avg_power) / s.ftp)} %` : "--" }),
+    el("td", { text: num(e.avg_hr) }), el("td", { text: num(e.avg_cadence) }),
+    el("td", { class: "zoom-col", text: `${num(e.max_power)} W` }), el("td", { class: "zoom-col", text: num(e.max_hr) }),
+    el("td", { class: "zoom-col", text: num(e.avg_torque) }), el("td", { class: "zoom-col", text: e.hrr == null ? "--" : `−${num(e.hrr)}` }),
+  )) : [el("tr", {}, el("td", { colspan: "7", class: "mono", text: "No effort of 30 s or more at 85 % of your FTP." }))]));
+}
+
 export function renderNerd(s) {
   const n = s.nerd;
   $("wp").textContent = num(n.wp);
@@ -41,8 +55,13 @@ export function renderNerd(s) {
   renderByGrade(s);
   const work = s.intervals.filter((i) => i.work);
   const kinds = [...new Set(work.map((i) => LABEL[i.kind] ?? i.kind))];
-  $("intervals-title").textContent =
-    `Power vs target · ${kinds.length === 1 ? `${kinds[0]} intervals` : "intervals"} (±5 % = on target)`;
+  const found = !work.length; // no workout intervals: the hard efforts found in the power
+  $("intervals-title").textContent = found ? "Efforts found" : `${kinds.length === 1 ? `${kinds[0]} intervals` : "Intervals"} · power vs target`;
+  $("intervals-title").title = found ? "Where the ride held 85 % of your FTP or more for 30 s or longer" : "±5 % counts as on target";
+  $("iv-speed").textContent = speedUnit();
+  $("intervals-table").hidden = found;
+  $("found-table").hidden = !found;
+  if (found) renderFound(s);
   const bal = s.balance;
   const lrByIndex = Object.fromEntries((bal?.intervals ?? []).map((x) => [x.index, x]));
   const lr = (x) => (x ? `${x.left.toFixed(0)}/${x.right.toFixed(0)}` : "--");
@@ -69,11 +88,11 @@ export function renderNerd(s) {
     el("td", { class: "zoom-col", text: num(i.avg_torque) }),
     smoothBy ? el("td", { class: "zoom-col col-smooth", text: cls === "all" ? pct(ped.smoothness) : pct(smoothBy[i.index]?.smoothness) }) : null,
     el("td", { class: "zoom-col", text: i.hrr == null ? "--" : `−${num(i.hrr)}` }),
-    el("td", { class: "zoom-col", text: i.avg_speed == null ? "--" : `${speed(i.avg_speed * 3.6).toFixed(1)} ${speedUnit()}` }),
+    el("td", { class: "zoom-col col-reserve", hidden: true, ...(cls === "all" ? {} : { "data-index": i.index }) }),
+    el("td", { class: "zoom-col", text: i.avg_speed == null ? "--" : speed(i.avg_speed * 3.6).toFixed(1) }),
   );
   const rows = work.map((i, k) => row(String(k + 1), i));
   if (s.work_all && work.length > 1) rows.push(row("ALL", s.work_all, "all"));
-  if (!rows.length) rows.push(el("tr", {}, el("td", { colspan: bal ? 7 : 6, class: "mono", text: "No work intervals in this ride" })));
   $("intervals").replaceChildren(...rows);
 
   renderZoneTimes($("tiz-power"), s.zones, s.duration);
@@ -100,8 +119,8 @@ export function renderNerd(s) {
     $("lr-title").title = bal.device;
     $("lr-left").style.width = `${bal.left}%`;
     $("lr-v").textContent = `${bal.left.toFixed(1)} / ${bal.right.toFixed(1)}`;
-    $("lr-halves").textContent = bal.drift == null ? "" : ` left ${bal.first_half_left.toFixed(1)} → ${bal.second_half_left.toFixed(1)} %`;
-    $("lr-halves").title = "Left pedal share in the first and the second half of the ride";
+    $("lr-halves").textContent = bal.drift == null ? "" : ` ${bal.first_half_left.toFixed(1)} → ${bal.second_half_left.toFixed(1)}`;
+    $("lr").title = bal.drift == null ? "" : `Left pedal share, first and second half of the ride: ${bal.first_half_left.toFixed(1)} → ${bal.second_half_left.toFixed(1)} %`;
   }
   if (src) {
     $("sources-names").textContent = `${src.a_name} − ${src.b_name}`;
@@ -212,6 +231,8 @@ function renderZoneTimes(list, zones, total, range) {
 
 function renderDeviation(d) {
   $("deviation").classList.toggle("is-empty", !d);
+  $("dev-none").hidden = !!d;
+  $("diff-title").hidden = $("diff-chart").hidden = !d; // no target, no strip: the ride chart gets the room
   if (!d) return;
   $("dev-band").replaceChildren(
     el("span", { class: "is-below", style: `flex: ${d.below_pct}` }),
@@ -237,7 +258,7 @@ export function renderDrift(s) {
   const box = $("drift-halves");
   box.replaceChildren();
   if (!d) {
-    box.append(el("span", { class: "mono drift__none", text: "This ride doesn't have 2 minutes of power and heart rate in each half." }));
+    box.append(el("span", { class: "mono drift__none", text: "Not shown for this ride: it needs 20 minutes of steady riding with power and heart rate, without intervals." }));
     return;
   }
   const row = (label, h) => [
@@ -339,10 +360,12 @@ export const nerdHelp = helpCard("summary-nerd", {
     ["Load", "Hours × intensity² × 100: one hour at FTP is 100. Adds up into fitness and fatigue on Progress."],
     ["Variability", "Weighted ÷ average power. 1.00 is perfectly steady; above about 1.1 the ride was surgy."],
     ["On target", "The share of the ride within ±5 % of the target power."],
-    ["HR drift", "How much your heart rate rose against power from the first half to the second. Under 5 % on a steady ride means good aerobic fitness; the i button explains more."],
+    ["HR drift", "How much your heart rate rose against power from the first half of the steady part to the second. Under 5 % means good aerobic fitness; interval rides show none."],
     ["HRR", "Heart rate recovery: how far your heart rate fell in the minute after the last hard effort. A bigger drop than usual is a good sign; the i button explains more."],
     ["Torque", "How hard you push on the cranks: power ÷ crank speed. The i button shows your pedal stroke (smoothness and power phase) when your power meter sends it."],
     ["W / beat", "Weighted power ÷ average heart rate. More watts for the same heartbeats over the weeks means you are getting fitter."],
+    ["Reserve", "How much of the energy above your critical power was left (an estimate). Near 0 % you were empty. It needs all-out efforts in your history."],
+    ["Measure", "Drag across the ride chart to get the numbers of any part of the ride."],
     ["AeT · α1", "Your aerobic threshold heart rate from heart rate variability; the i button explains how."],
   ],
   note: "Each tile shows the change against the ride in Compare with, and a line of your recent rides.",

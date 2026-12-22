@@ -879,7 +879,7 @@ body.clean { background: var(--clean-bg); }
 /* ---------- an enlarged panel (components.js zoomButton) ---------- */
 .zoom-btn { height: var(--h-sm); flex: none; }
 /* an enlarged panel: Picture next to "‹ Back" (saves the panel as a PNG) */
-.pic-btn { position: absolute; top: 12px; right: 118px; z-index: 2; height: var(--h-sm); }
+.pic-btn { position: absolute; top: 12px; right: 100px; z-index: 2; height: var(--h-sm); }
 .pic-btn[hidden] { display: none; }
 .zoom-btn.btn--icon { width: var(--h-sm); font-size: 15px; }
 body.has-zoom { overflow: hidden; }

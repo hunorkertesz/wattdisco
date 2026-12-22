@@ -3,12 +3,12 @@
 from collections import Counter
 
 from wattdisco.config import DEFAULT_WEIGHT_KG, HR_METHODS, hr_zone_tops, hr_zones
-from wattdisco.core import hrv, pedal, stats
+from wattdisco.core import effort, hrv, pedal, stats
 from wattdisco.core.recorder import RideData
 from wattdisco.core.speed import virtual_ride
 
 # Bump when the summary gains or changes fields, so cached summaries and .fit files are rebuilt.
-SUMMARY_VERSION = 15  # 10: left/right balance; 11: climbs (recorded distance, height); 12: climb power, W/kg, speed; 13: HR drift halves; 14: climb power by gradient; 15: pedalling, HR recovery, torque per interval
+SUMMARY_VERSION = 16  # 10: left/right balance; 11: climbs (recorded distance, height); 12: climb power, W/kg, speed; 13: HR drift halves; 14: climb power by gradient; 15: pedalling, HR recovery, torque per interval; 16: HR drift of the steady part, interval fade, power when tired, efforts found, cadence
 
 
 def build_summary(ride: RideData) -> dict:
@@ -18,6 +18,7 @@ def build_summary(ride: RideData) -> dict:
     power = [t.get("power") for t in ticks]
     hr = [t.get("hr") for t in ticks]
     target = [t.get("target") for t in ticks]
+    kinds = [t.get("kind") or "free" for t in ticks]
     cadence = [c for c in (t.get("cadence") for t in ticks) if c]
     seconds = len(ticks)  # moving time: no ticks are written while paused
     span = int(ticks[-1]["t"]) if ticks else 0  # ride time including pauses
@@ -37,36 +38,35 @@ def build_summary(ride: RideData) -> dict:
     avg_power = stats.mean(power)
     wp = stats.weighted_power(power)
 
-    intervals = []
-    pos = 0  # index of the group's first tick in `ticks`
-    for group in stats.split_phases(ticks):
-        first = group[0]
-        end = pos + len(group)
-        before = distances[pos - 1] if pos else 0.0
-        lap_distance = distances[end - 1] - before
-        lap_speed = {
+    def lap(pos: int, end: int) -> dict:
+        """The numbers of the ticks from `pos` up to (not with) `end`."""
+        group = ticks[pos:end]
+        lap_distance = distances[end - 1] - (distances[pos - 1] if pos else 0.0)
+        return {
+            "start_t": group[0]["t"] - 1,  # a tick at t covers the second before it
+            "end_t": group[-1]["t"],
+            "start_elapsed": group[0].get("elapsed"),
+            **stats.interval_stats(group),
+            "avg_torque": pedal.avg_torque(group),
             "distance": lap_distance,
             "avg_speed": lap_distance / len(group),
             "max_speed": max(speeds[pos:end]),
         }
-        pos = end
-        kind = first.get("kind") or "free"
-        intervals.append(
-            {
-                "index": first.get("index"),
-                "kind": kind,
-                "work": kind not in stats.REST_KINDS,
-                "start_t": first["t"] - 1,  # a tick at t covers the second before it
-                "end_t": group[-1]["t"],
-                "start_elapsed": first.get("elapsed"),
-                **stats.interval_stats(group),
-                "avg_torque": pedal.avg_torque(group),
-                **lap_speed,
-            }
-        )
+
+    intervals = []
+    pos = 0  # index of the group's first tick in `ticks`
+    for group in stats.split_phases(ticks):
+        kind = group[0].get("kind") or "free"
+        intervals.append({"index": group[0].get("index"), "kind": kind, "work": kind not in stats.REST_KINDS,
+                          **lap(pos, pos + len(group))})
+        pos += len(group)
+    # a ride without a workout: its hard efforts, found from the power
+    found = []
+    if not climbing and not any(iv["work"] for iv in intervals):
+        found = [{"index": n, "kind": "found", "work": True, **lap(a, b)} for n, (a, b) in enumerate(effort.found_efforts(ticks, ftp))]
     work_ticks = [t for t in ticks if (t.get("kind") or "free") not in stats.REST_KINDS]
     hrr = stats.hr_recovery(ticks, ftp)
-    for iv in intervals:  # each work interval its own recovery, when the minute after it was easy
+    for iv in intervals + found:  # each work interval its own recovery, when the minute after it was easy
         iv["hrr"] = next((e["drop"] for e in (hrr or {}).get("efforts", []) if iv["start_t"] < e["t"] <= iv["end_t"] + 3), None)
 
     return {
@@ -98,13 +98,13 @@ def build_summary(ride: RideData) -> dict:
             "load": stats.training_load(seconds, wp, ftp),
             "vi": stats.variability_index(wp, avg_power),
             "on_target_pct": stats.on_target_pct(power, target),
-            "hr_drift_pct": stats.hr_drift_pct(power, hr),
+            "hr_drift_pct": stats.hr_drift_pct(power, hr, kinds),
             "hrr": None if hrr is None else hrr["drop"],
             "avg_torque": pedal.avg_torque(ticks),
         },
         "hr_recovery": hrr,
         "pedalling": pedal.pedalling(ride, ticks, intervals),
-        "hr_drift": stats.hr_drift(power, hr),
+        "hr_drift": stats.hr_drift(power, hr, kinds),
         "zones": stats.time_in_zones(power, ftp),
         "hr_zones": _hr_zones(meta, hr),
         "deviation": stats.deviation(power, target),
@@ -114,6 +114,10 @@ def build_summary(ride: RideData) -> dict:
         "balance": _balance(ride, intervals),
         "ftp_estimate": stats.ftp_estimate(power, [t.get("kind") for t in ticks], meta["workout"].get("test"), ftp),
         "intervals": intervals,
+        "found": found,
+        "fade": effort.interval_fade(intervals),
+        "tired": effort.tired_bests(power, meta.get("weight_kg") or DEFAULT_WEIGHT_KG),
+        "cadence_split": effort.cadence_split(ticks, ftp),
         "work_all": {**stats.interval_stats(work_ticks), "avg_torque": pedal.avg_torque(work_ticks)} if work_ticks else None,
         "sources": _sources(ride, span + 1),
         "workout": meta["workout"],
@@ -123,6 +127,7 @@ def build_summary(ride: RideData) -> dict:
             "power": power,
             "hr": hr,
             "target": target,
+            "cadence": [t.get("cadence") for t in ticks],
             "speed": [round(v, 3) for v in speeds],  # m/s, estimated
             "distance": [round(d, 1) for d in distances],  # m, estimated
             **({"altitude": [t.get("altitude") for t in ticks], "grade": [t.get("grade") for t in ticks]} if climbing else {}),

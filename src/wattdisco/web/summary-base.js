@@ -20,3 +20,7 @@ let progressOnce = null;
 export const progressData = (s) => (s.sim ? Promise.resolve(null)
   : (progressOnce ??= fetch("/api/progress").then((r) => r.json()).catch(() => null)));
 export const shortDay = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// The history lines (real rides, newest first), fetched once for every part of the page.
+let rowsOnce = null;
+export const rideRows = () => (rowsOnce ??= fetch("/api/rides").then((r) => r.json()).catch(() => []));

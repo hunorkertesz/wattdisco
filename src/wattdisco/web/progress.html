@@ -33,13 +33,18 @@
           <div class="tile__head">
             <span class="mono panel__title" id="fit-title">Fitness · fatigue · form</span>
             <span class="mono readout" id="fit-readout"></span>
+            <span id="fit-view"></span>
           </div>
-          <div class="nums">
+          <div class="nums" id="fit-nums">
             <div class="num num--fit" title="Training load averaged over 42 days: what you have built"><span class="mono">Fitness</span><b id="fit-now">--</b><small id="fit-change"></small></div>
             <div class="num num--fat" title="Training load averaged over 7 days: how tired you are"><span class="mono">Fatigue</span><b id="fat-now">--</b></div>
             <div class="num num--form" title="Yesterday's fitness minus fatigue: below 0 you are training, above you are fresh"><span class="mono">Form</span><b id="form-now">--</b><small id="form-label"></small></div>
           </div>
           <canvas class="chart" id="fit-chart" role="img" aria-label="Fitness, fatigue and form per day"></canvas>
+          <!-- time in zones per week: easy, medium, hard (core/progress.py zone_weeks) -->
+          <div class="nums" id="zone-nums" hidden></div>
+          <div class="chart-box" id="zone-box" hidden><canvas class="chart" id="zone-chart" role="img" aria-label="Easy, medium and hard riding per week"></canvas>
+            <div class="chart-tip" hidden></div></div>
         </section>
 
         <!-- power curve -->
@@ -53,6 +58,8 @@
           <canvas class="chart" id="curve-chart" role="img" aria-label="Best average power for each duration"></canvas>
           <!-- every record for 5 s, 1 min, 5 min and 20 min, newest first (core/progress.py records) -->
           <div class="records" id="records" hidden></div>
+          <!-- what is left of the best 1, 5 and 20 min late in a ride (core/progress.py tired_curve) -->
+          <div class="tired" id="tired" hidden></div>
         </section>
 
         <!-- FTP history -->

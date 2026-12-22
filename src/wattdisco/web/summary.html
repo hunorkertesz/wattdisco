@@ -15,13 +15,15 @@
   <div class="summary-loading" id="loading" role="status"><span class="neon-title" id="loading-title" hidden>Ride saved</span>
     <span class="mono" id="loading-text">Loading the ride…</span></div>
   <main id="main" hidden>
+    <!-- one line over the title: the way back, the date, Strava and the training plan -->
+    <div class="head-top">
+      <a class="back-link mono" id="back-history" href="/history.html" hidden>‹ History</a>
+      <span class="when-line"><span class="mono" id="when">Ride complete</span><a class="strava-chip mono" id="strava-chip" hidden></a></span>
+      <span class="mono plan-line" id="plan-line" hidden></span>
+    </div>
     <div class="head">
-      <div>
-        <a class="back-link mono" id="back-history" href="/history.html" hidden>‹ History</a>
-        <span class="when-line"><span class="mono" id="when">Ride complete</span><a class="strava-chip mono" id="strava-chip" hidden></a></span>
-        <span class="mono plan-line" id="plan-line" hidden></span>
+      <div class="head__title">
         <h1 class="neon-title" id="title">Ride</h1>
-        <p class="headline" id="headline" hidden></p>
       </div>
       <!-- FTP from this ride: a test sets it (with undo), any ride with a better 20 min suggests it. -->
       <div class="ftp-note" id="ftp-note" role="status" hidden>
@@ -40,6 +42,8 @@
     </div>
 
     <!-- basic -->
+    <!-- what the ride did, in two or three sentences worked out from its numbers (summary-insights.js) -->
+    <p class="did" data-view="basic"><b class="headline" id="headline" hidden></b><span id="did"></span></p>
     <div class="stats" data-view="basic">
       <!-- a climb: its own tiles (time to the top, W/kg, VAM, climbed) in place of duration, max HR, cadence, distance -->
       <div class="stat stat--climb" data-metric="climb_time" style="display: none"><span class="mono" id="climb-time-label">To the top</span><div class="stat__v"><b id="climb-time">--</b></div></div>
@@ -54,6 +58,8 @@
         <span class="mono" id="speed-label">Speed est.</span><div class="stat__v"><b id="avg-speed">--</b><span id="speed-unit">km/h</span></div></div>
       <div class="stat stat--est" data-metric="distance" title="Estimated for a flat road with no wind, from power and your weight">
         <span class="mono">Distance est.</span><div class="stat__v"><b id="distance">--</b><span id="distance-unit">km</span></div></div>
+      <div class="stat stat--est" data-metric="energy" title="Food energy your body used, about: 1 kJ of work on the pedals takes about 1 kcal, because roughly a quarter of the energy reaches the pedals">
+        <span class="mono">Energy est.</span><div class="stat__v"><b id="energy">--</b><span>kcal</span></div></div>
       <div class="stat stat--climb stat--load" data-metric="climbed" style="display: none"><span class="mono">Climbed</span><div class="stat__v"><b id="climb-up">--</b><span id="climb-up-unit">m</span></div></div>
     </div>
     <section data-zoom class="panel panel--ride" data-view="basic">
@@ -71,8 +77,15 @@
       <section data-zoom class="panel efforts" aria-labelledby="efforts-title">
         <span class="mono panel__title" id="efforts-title">Best efforts <a class="efforts__more" href="/progress.html">power curve ›</a></span>
         <div class="efforts__row" id="efforts"></div>
-        <!-- enlarged (⤢): every duration from 1 s to 60 min, with W/kg and % of FTP -->
-        <table class="detail-table zoom-detail" id="efforts-detail"></table>
+        <p class="mono efforts__note" id="efforts-note" hidden>% of your 90-day best</p>
+        <!-- enlarged (⤢): this ride's curve on your best of 90 days and of all time, and every duration in a table -->
+        <div class="efforts-zoom zoom-detail">
+          <div class="efforts-zoom__chart">
+            <span class="cmp__legend mono"><i class="is-mine"></i>this ride <i class="is-other"></i>best of 90 days <i class="is-ever"></i>best ever</span>
+            <canvas class="chart" id="efforts-chart" role="img" aria-label="Best power for each duration: this ride, your last 90 days and your best ever"></canvas>
+          </div>
+          <table class="detail-table" id="efforts-detail"></table>
+        </div>
       </section>
       <!-- a climb: your fastest times up it (real rides only), this ride marked -->
       <section class="panel climb-times" id="climb-times" aria-labelledby="climb-times-title" hidden>
@@ -101,16 +114,16 @@
         <div class="stat__v"><b id="drift">--</b><span>%</span></div>
         <div class="info-text aet__pop" id="drift-info" hidden>
           <p><b>Heart rate drift</b> (also called aerobic decoupling) shows how much your heart rate crept up against your
-            power as the ride went on. The ride's seconds with both power and heart rate are cut into two halves, and each
-            half gets its watts per beat: average power ÷ average heart rate. The drift is how much the second half's watts
+            power as the ride went on. Only the steady part counts: the warm-up, the first two minutes after it (your heart
+            rate is still settling) and the cool-down are left out. The rest is cut into two halves, and each half gets its watts per beat: average power ÷ average heart rate. The drift is how much the second half's watts
             per beat fell below the first half's.</p>
           <div class="drift__halves" id="drift-halves"></div>
           <p><b>Reading it:</b> under 5 % on a long steady ride means your aerobic base held up well; 5–10 % is some
             fatigue; above 10 % the ride was beyond what your aerobic fitness carries for that long. Heat, little to drink,
             tiredness or a hard day before push it up too. A negative number means your heart rate fell against power,
-            usually because the second half was harder or the first half held a long warm-up.</p>
-          <p>It means most on a steady ride of an hour or more at endurance pace. On interval workouts the two halves hold
-            different efforts, so compare it only with rides of the same workout. Needs at least 2 minutes in each half.</p>
+            usually because you cooled down or rode the second half a little harder.</p>
+          <p>It needs at least 20 minutes of steady riding, and means most on an hour or more at endurance pace. Interval
+            rides show none: their halves hold different efforts, so the number would say nothing about you.</p>
         </div>
       </div>
       <div class="stat stat--hr stat--aet" data-metric="hrr">
@@ -181,10 +194,24 @@
     <div class="dash" data-view="nerd">
       <div class="dash__row dash__row--top">
         <section data-zoom class="panel dash__chart">
-          <span class="mono panel__title">Power, target and heart rate</span>
+          <span class="mono panel__title">Power, target and heart rate <span class="reserve-line" id="reserve-line"></span></span>
           <canvas class="chart chart--fill" id="nerd-chart" role="img" aria-label="Power, target and heart rate over the workout"></canvas>
-          <span class="mono dash__sub">Power − target</span>
+          <span class="mono dash__sub" id="diff-title">Power − target</span>
           <canvas class="chart chart--diff" id="diff-chart" role="img" aria-label="Power minus target over the ride"></canvas>
+          <!-- enlarged (⤢): the energy reserve above critical power (core/effort.py), or why there is none -->
+          <div class="reserve zoom-detail" id="reserve">
+            <span class="mono dash__sub">Energy reserve above critical power, estimated <span id="reserve-info-btn"></span></span>
+            <div class="info-text" id="reserve-info" hidden>
+              <p><b>Energy reserve</b> (W′ balance): above your critical power you use up a limited amount of work, like a
+                battery; below it the battery fills again, faster the easier you ride. Near 0 % you could not have gone much
+                harder. Under 0 % your critical power or W′ was set too low.</p>
+              <p id="reserve-basis"></p>
+              <p>An estimate: how fast the reserve comes back differs a lot from rider to rider.</p>
+            </div>
+            <canvas class="chart" id="reserve-chart" role="img" aria-label="Energy reserve in percent over the ride"></canvas>
+            <p class="mono reserve__none" id="reserve-none" hidden></p>
+          </div>
+          <p class="mono measure-hint zoom-detail">Drag across a chart to measure that part of the ride</p>
         </section>
         <section data-zoom class="panel dash__zones">
           <span class="mono panel__title">Time in zones</span>
@@ -204,9 +231,11 @@
       </div>
       <div class="dash__row dash__row--bottom">
         <section data-zoom class="panel dash__intervals">
-          <span class="mono panel__title" id="intervals-title">Power vs target · intervals (±5 % = on target)</span>
+          <span class="mono panel__title" id="intervals-title" title="±5 % counts as on target">Intervals · power vs target</span>
+          <!-- enlarged (⤢): each interval's power and heart rate as a chart -->
+          <canvas class="chart iv-chart zoom-detail" id="iv-chart" role="img" aria-label="Average power and heart rate of each interval"></canvas>
           <div class="table-scroll">
-            <table class="intervals">
+            <table class="intervals" id="intervals-table">
               <thead><tr>
                 <th class="mono" scope="col" title="Interval">#</th><th class="mono" scope="col">Target</th>
                 <th class="mono" scope="col">Avg</th><th class="mono" scope="col">Diff</th>
@@ -217,11 +246,26 @@
                 <th class="mono zoom-col" scope="col">Cadence</th><th class="mono zoom-col" scope="col" title="Average torque on the crank, Nm">Nm</th>
                 <th class="mono zoom-col col-smooth" scope="col" title="Pedal smoothness: average ÷ peak torque of each revolution, %">Smooth</th>
                 <th class="mono zoom-col" scope="col" title="Heart rate recovery: how many bpm heart rate fell in the minute after the interval, when that minute was easy">HRR</th>
-                <th class="mono zoom-col" scope="col">Speed</th>
+                <th class="mono zoom-col col-reserve" scope="col" title="How low the energy reserve went in the interval (estimated)">Reserve</th>
+                <th class="mono zoom-col" scope="col" id="iv-speed" title="Average speed, estimated for a flat road">km/h</th>
               </tr></thead>
               <tbody id="intervals"></tbody>
             </table>
+            <!-- a ride without a workout: its hard efforts, found from the power (core/effort.py) -->
+            <table class="intervals found" id="found-table" hidden>
+              <thead><tr>
+                <th class="mono" scope="col">#</th><th class="mono" scope="col">At</th><th class="mono" scope="col">Time</th>
+                <th class="mono" scope="col">Avg</th><th class="mono" scope="col">% FTP</th><th class="mono" scope="col">HR</th>
+                <th class="mono" scope="col">Cad.</th>
+                <th class="mono zoom-col" scope="col">Max</th><th class="mono zoom-col" scope="col">Max HR</th>
+                <th class="mono zoom-col" scope="col">Nm</th>
+                <th class="mono zoom-col" scope="col" title="Heart rate recovery: how many bpm heart rate fell in the minute after the effort, when that minute was easy">HRR</th>
+              </tr></thead>
+              <tbody id="found"></tbody>
+            </table>
           </div>
+          <!-- did the intervals hold? The first against the last alike one -->
+          <p class="fade" id="fade" hidden></p>
         </section>
         <!-- a climb: how hard you pushed on the flatter and the steeper parts (in place of the intervals) -->
         <section class="panel dash__grades" id="by-grade" hidden>
@@ -238,8 +282,11 @@
             </table>
           </div>
         </section>
-        <section class="panel dash__dev" id="deviation">
-          <span class="mono panel__title">Deviation from target</span>
+        <!-- two views in one panel: how far from the target, and cadence against power -->
+        <section data-zoom class="panel dash__dev" id="deviation" data-label="deviation and cadence">
+          <div class="dash__chips"><span id="dev-view"></span></div>
+          <div class="dev__body" id="dev-body">
+          <p class="mono dev__none" id="dev-none" hidden>No target in this ride</p>
           <div class="dev__band" id="dev-band" role="img"></div>
           <div class="dev__legend mono">
             <span class="is-below">Under <b id="dev-below">--</b> %</span>
@@ -254,6 +301,11 @@
             <div><dt class="mono">Max under</dt><dd><b id="dev-under">--</b> W</dd></div>
             <div><dt class="mono">Longest off</dt><dd><b id="dev-longest">--</b></dd></div>
           </dl>
+          </div>
+          <div class="cad" id="cad-body" hidden>
+            <canvas class="chart cad__chart" id="cad-chart" role="img" aria-label="Cadence against power, 10 s averages"></canvas>
+            <p class="cad__line" id="cad-line"></p>
+          </div>
         </section>
         <section class="panel dash__sources sources" id="sources">
           <span class="mono panel__title" title="Power source difference, the sensor verdicts and left/right balance">Sensors</span>
@@ -291,7 +343,7 @@
         <div class="curve-diff zoom-detail" id="cmp-curve-diff"></div>
       </section>
       <section data-zoom class="panel cmp__overlay">
-        <span class="mono panel__title">Power and heart rate on the workout clock <span class="cmp__legend"><i class="is-mine"></i>this ride <i class="is-other"></i>other · 30 s average</span></span>
+        <span class="mono panel__title">Power and heart rate over time <span class="cmp__legend"><i class="is-mine"></i>this ride <i class="is-other"></i>other · 30 s average</span></span>
         <canvas class="chart cmp__canvas" id="cmp-overlay" role="img" aria-label="Power and heart rate of both rides over workout time"></canvas>
         <p class="cmp__none mono" id="cmp-overlay-none" hidden>Pick an earlier ride to lay it over this one.</p>
       </section>
@@ -307,6 +359,22 @@
           </table>
         </div>
         <p class="cmp__none mono" id="cmp-iv-none" hidden>Interval by interval needs the same workout ridden before.</p>
+      </section>
+    </div>
+
+    <!-- trend: every time this workout was ridden -->
+    <div class="trend" data-view="trend">
+      <p class="trend__line" id="trend-line"></p>
+      <div class="trend__charts" id="trend-charts"></div>
+      <section class="panel trend__table" id="trend-panel">
+        <span class="mono panel__title" id="trend-title">Every time</span>
+        <div class="table-scroll"><table class="intervals trend__rows">
+          <thead><tr>
+            <th class="mono" scope="col">Date</th><th class="mono" scope="col">Avg power</th><th class="mono" scope="col">Weighted</th>
+            <th class="mono" scope="col">Avg HR</th><th class="mono" scope="col" title="Weighted power ÷ average heart rate">W / beat</th>
+            <th class="mono" scope="col">On target</th><th class="mono" scope="col">Cadence</th><th class="mono" scope="col" title="How it felt: 1 very easy, 10 all out">Feel</th>
+          </tr></thead><tbody id="trend-rows"></tbody>
+        </table></div>
       </section>
     </div>
 

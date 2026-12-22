@@ -79,7 +79,7 @@
 .aet__chart { display: block; width: 100%; height: 130px; margin-top: 6px; }
 .aet__meta { display: block; margin-top: 4px; font-size: 11px; letter-spacing: .04em; text-transform: none; }
 .basic-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr) minmax(260px, .9fr); gap: 16px; }
-@media (max-width: 1100px) { .basic-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .basic-row .feel { grid-column: 1 / -1; } }
+@media (max-width: 940px) { .basic-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .basic-row .feel { grid-column: 1 / -1; } }
 .efforts__row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .efforts__more { float: right; color: var(--cyan-soft); text-decoration: none; letter-spacing: .1em; }
 .effort { display: flex; flex-direction: column; gap: 2px; }
@@ -107,7 +107,7 @@
   .is-nerd .stat__v b { font-size: clamp(26px, min(3vw, 4.6vh), 40px); }
   .dash { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 14px); }
   .dash__row { display: flex; gap: clamp(8px, 1.2vw, 14px); min-height: 0; }
-  .dash__row--top { flex: 1.15 1 0; }
+  .dash__row--top { flex: 1.3 1 0; }
   .dash__row--bottom { flex: 1 1 0; }
   .dash .panel { min-width: 0; min-height: 0; padding: clamp(8px, 1.4vh, 14px) 16px; gap: clamp(4px, .9vh, 10px); }
   .dash__chart { flex: 1.9 1 0; }
@@ -116,7 +116,7 @@
   .dash__dev { flex: 1.1 1 0; }
   .dash__sources { flex: .7 1 0; }
   .chart--fill { flex: 1; min-height: 40px; height: auto; }
-  .dash__chart .chart--diff { flex: none; height: clamp(54px, 11vh, 120px); }
+  .dash__chart .chart--diff { flex: none; height: clamp(46px, 6.5vh, 88px); }
   .dash__sub { margin-top: -2px; font-size: 11px; }
   .dash .intervals { min-width: 0; }
   .dash .intervals th, .dash .intervals td { padding: clamp(3px, .7vh, 7px) 4px; }
@@ -164,8 +164,9 @@
 .dev__figs dd { margin: 0; color: var(--white); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dev__figs b { font-size: clamp(17px, 2.6vh, 22px); font-weight: 600; }
 .dev__figs em { font-style: normal; color: var(--muted); }
-.dash__dev.is-empty > :not(.panel__title) { display: none; }
-.dash__dev.is-empty::after { content: "No target in this ride"; color: var(--muted); }
+.dev__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: inherit; }
+.dash__dev.is-empty .dev__body > :not(.dev__none) { display: none; }
+.dev__none { margin: auto; color: var(--muted); }
 
 .sources { display: flex; flex-direction: column; }
 
@@ -384,7 +385,7 @@
 }
 @media (max-width: 600px) {
   .cmp-pick { width: 100%; }
-  .cmp-pick .nsel { min-width: 0; flex: 1; max-width: calc(100vw - 140px); }
+  .cmp-pick .nsel { min-width: 0; flex: 1; max-width: calc(100vw - 150px); }
   .cmp__grid { grid-template-columns: minmax(96px, 1fr) auto auto auto; gap: 2px 10px; }
   .cmp__grid b, .cmp__o, .cmp__d { font-size: 13px; }
 }
@@ -758,3 +759,139 @@ a.strava-chip:hover { color: var(--white); }
   .celebrate__burst { display: none; }
 }
 @media (max-width: 600px) { .celebrate__list li { grid-template-columns: 48px auto; } .celebrate__list small { grid-column: 1 / -1; white-space: normal; } }
+
+/* ---------- one line over the title, and the controls beside it ---------- */
+.head-top { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; margin-bottom: -8px; }
+.head-top .back-link { margin-bottom: 0; }
+.head-top .plan-line { margin-top: 0; }
+.head__title { flex: 1 1 320px; min-width: 0; }
+@media (min-width: 601px) { .is-nerd .head-top, .is-compare .head-top, .is-trend .head-top { margin-bottom: -4px; } }
+
+/* what the ride did: two or three sentences */
+.did { margin: 0; padding: 9px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--cyan) 40%, var(--line));
+  background: color-mix(in srgb, var(--cyan) 6%, var(--card)); color: var(--white); font-size: 15px; line-height: 1.4; min-height: 1.4em; box-sizing: content-box; flex: none; }
+.did .headline { margin-right: .5em; font-size: inherit; font-weight: 700; }
+.did .headline::after { content: "."; }
+.efforts__note { margin: 0; font-size: 11px; letter-spacing: .02em; text-transform: none; color: var(--muted); }
+@media (min-width: 601px) { .head .neon-title { font-size: clamp(22px, 2.8vw, 36px); } }
+.did__out { color: var(--yellow-soft); }
+
+/* basic: eight tiles in one row */
+@media (min-width: 861px) {
+  .stats[data-view="basic"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .stats[data-view="basic"] .stat { padding-left: 12px; padding-right: 8px; }
+  .stats[data-view="basic"] .stat > .mono { letter-spacing: .04em; }
+  .stats[data-view="basic"] .stat__v { gap: 4px; }
+  .stats[data-view="basic"] .stat__v b { font-size: clamp(22px, 2.7vw, 40px); }
+  .stats[data-view="basic"] .stat__v span { font-size: 13px; }
+}
+
+/* best efforts against the last 90 days */
+.effort small { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-zoomed .efforts-zoom.zoom-detail { display: grid; }
+.efforts-zoom { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; flex: 1; min-height: 0; margin-top: 10px; }
+.efforts-zoom__chart { display: flex; flex-direction: column; gap: 6px; min-height: 260px; }
+.efforts-zoom__chart .cmp__legend { float: none; flex-wrap: wrap; font-size: 11px; }
+.efforts-zoom .cmp__legend i.is-other { border-top-color: var(--pink); }
+.efforts-zoom .cmp__legend i.is-ever { border-top: 2px dotted var(--yellow); margin-left: 8px; }
+.efforts-zoom .detail-table { margin-top: 0; align-self: center; }
+.efforts-zoom .detail-table :is(td, th) { padding: 7px 6px; }
+.efforts-zoom .detail-table td { font-size: 14px; }
+.efforts-zoom .detail-table .muted { color: var(--muted); }
+.efforts-zoom .detail-table .is-good { color: var(--teal); }
+.panel.is-zoomed #efforts { margin-top: 0; }
+@media (max-width: 860px) { .efforts-zoom { grid-template-columns: minmax(0, 1fr); } .efforts-zoom .detail-table { display: block; overflow-x: auto; } }
+
+/* the energy reserve: its lowest point beside the ride chart's title, the whole ride when enlarged */
+.reserve-line { float: right; text-transform: none; letter-spacing: .04em; font-size: 11px; color: var(--teal); }
+.is-zoomed .reserve.zoom-detail { display: flex; flex-direction: column; gap: 6px; flex: .8 1 0; min-height: 110px; }
+.reserve .dash__sub { display: inline-flex; align-items: center; gap: 8px; }
+.reserve__none { margin: 0; text-transform: none; letter-spacing: .03em; color: var(--muted); }
+.is-zoomed .measure-hint.zoom-detail { display: block; margin: 0; font-size: 11px; color: var(--muted); }
+.panel.is-zoomed.dash__chart .chart { min-height: 90px; height: auto; }
+.panel.is-zoomed.dash__chart #nerd-chart { flex: 2.4 1 0; min-height: 180px; }
+.panel.is-zoomed.dash__chart #diff-chart { flex: 1 1 0; }
+
+/* drag across a ride chart: the part measured */
+.ride-sel { position: absolute; z-index: 2; pointer-events: none; background: rgba(61, 217, 255, .14); border: solid var(--cyan); border-width: 0 1.5px; }
+.ride-sel[hidden] { display: none; }
+.ride-tip--sel { border-color: var(--cyan); }
+
+/* intervals: did they hold, and the enlarged chart over the table */
+.fade { margin: 0; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.fade b { font-weight: 700; color: var(--teal); }
+.fade.is-harder b { color: var(--yellow-soft); }
+.fade.is-faded b { color: #FF7FAE; }
+.panel.is-zoomed.dash__intervals > .iv-chart.zoom-detail { display: block; flex: 1 1 0; min-height: 200px; height: auto; }
+.panel.is-zoomed.dash__intervals > .iv-chart.is-empty { display: none; }
+.panel.is-zoomed.dash__intervals > .table-scroll { margin: 0; flex: 0 1 auto; max-height: 55%; }
+.found td:last-child { color: var(--white); }
+
+@media (min-width: 601px) {
+  .dash__intervals:not(.is-zoomed) .intervals :is(th, td) { padding-top: clamp(1px, .4vh, 7px); padding-bottom: clamp(1px, .4vh, 7px); }
+  .dash__intervals:not(.is-zoomed) > .panel__title { min-height: 22px; }
+}
+
+/* deviation | cadence in one panel */
+.dash__chips { display: flex; padding-right: 40px; }
+.cad { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.cad__chart { flex: 1; min-height: 80px; height: auto; }
+.cad__line { margin: 0; font-size: 13px; line-height: 1.3; color: var(--white); }
+.is-zoomed.dash__dev .dash__chips { padding-right: 0; }
+.is-zoomed.dash__dev .cad__line { font-size: 16px; }
+
+/* the enlarge button sits over the first row of a panel without a chart: that row starts under it */
+@media (min-width: 601px) { .cmp__table:not(.is-zoomed) > .panel__title { min-height: 24px; } }
+
+/* trend: this workout every time */
+.trend { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.trend__line { margin: 0; font-size: 17px; line-height: 1.4; color: var(--white); }
+.trend__charts { flex: 1 1 0; min-height: 170px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.trend__chart { min-width: 0; min-height: 0; gap: 4px; }
+.trend__chart .chart { flex: 1; min-height: 80px; height: auto; }
+.trend__now { font-size: 28px; line-height: 1.1; color: color-mix(in srgb, var(--accent) 55%, var(--white)); font-variant-numeric: tabular-nums; }
+.trend__table { flex: 1.1 1 0; min-height: 0; }
+.trend__table .table-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.trend__rows thead th { position: sticky; top: 0; background: var(--card); }
+.trend__rows td { font-size: 15px; }
+.trend__rows td a { color: var(--cyan-soft); text-decoration: none; }
+.trend__rows tr.is-this td { background: rgba(61, 217, 255, .08); }
+@media (max-width: 760px) {
+  .trend__charts { flex: none; grid-template-columns: 1fr; }
+  .trend__chart { height: 190px; }
+  .trend__table { flex: none; }
+}
+@media (max-width: 600px) { .cad__chart { height: 220px; flex: none; } .did { font-size: 14px; } }
+.panel.is-zoomed.dash__intervals .intervals th { font-size: 11px; letter-spacing: .06em; }
+.detail-table th { font-weight: 400; }
+
+/* smaller windows: the title and its controls stay on one row; the ride chart keeps its height and the page scrolls */
+.dash .panel__title, .dash__chips { flex: none; }
+@media (min-width: 601px) { .panel--ride { min-height: 150px; } }
+@media (min-width: 601px) and (max-width: 1100px) {
+  .cmp-pick > .mono { display: none; }
+  .cmp-pick .nsel { min-width: 180px; }
+  .head-top .mono { letter-spacing: .04em; }
+  .basic-row { gap: 10px; grid-template-columns: minmax(0, 1.1fr) minmax(250px, 1fr) minmax(250px, .9fr); }
+  .dash__dev .dev__legend { letter-spacing: 0; flex-wrap: nowrap; }
+  .fade { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel.is-zoomed.dash__intervals .intervals :is(th, td) { padding-left: 4px; padding-right: 4px; }
+}
+@media (min-width: 601px) and (max-width: 940px) {
+  .page:has(main) { height: auto; min-height: 100dvh; }
+  .panel--ride { flex: none; height: 240px; }
+  .basic-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .is-trend .trend__table { flex: none; }
+}
+/* a low window: the nerd view scrolls rather than cutting its panels */
+@media (min-width: 601px) and (max-height: 760px) {
+  .page:has(main) { height: auto; min-height: 100dvh; }
+  .page.is-nerd .dash, .is-nerd .dash { min-height: 560px; }
+}
+/* the deviation enlarged: figures the size of the room */
+.dash__dev.is-zoomed .dev__band { height: 28px; border-radius: 14px; flex: none; }
+.dash__dev.is-zoomed .dev__legend b { font-size: 24px; }
+.dash__dev.is-zoomed .dev__legend, .dash__dev.is-zoomed .dev__figs dt { font-size: 14px; }
+.dash__dev.is-zoomed .dev__figs b { font-size: clamp(34px, 7vh, 60px); }
+.dash__dev.is-zoomed .dev__figs dd { font-size: 18px; }
+.share-card .share-card__stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* eight tiles: two even rows */

@@ -63,9 +63,10 @@
 .ride__date { display: flex; flex-direction: column; line-height: 1.2; }
 .ride__date b { font-size: 15px; }
 .ride__date .mono { font-size: 11px; color: var(--muted); }
-.ride__name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ride__name { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; min-width: 0; } /* the tags go under a name that needs the room */
 .ride__link {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -132,8 +133,8 @@
 .empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 16px; text-align: center; }
 .empty p { margin: 0; font-size: 13px; }
 
-/* Half a screen: drop weighted power and distance. */
-@media (max-width: 1000px) {
+/* Half a screen or an upright iPad: drop weighted power and distance. */
+@media (max-width: 1140px) {
   .ride { --cols: 120px minmax(0, 1fr) 80px 64px 52px 64px 120px 64px; }
   .col-wp, .col-dist { display: none; }
 }

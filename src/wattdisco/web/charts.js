@@ -572,8 +572,9 @@ export function drawSummaryChart(canvas, summary) {
 export function drawTargetDiffChart(canvas, summary) {
   const { ctx, w, h } = fit(canvas);
   const { series } = summary;
-  const top = 8;
-  const bottom = h - 26;
+  const small = h < 90; // a strip under the ride chart, which has the minutes already
+  const top = small ? 4 : 8;
+  const bottom = small ? h - 4 : h - 26;
   const mid = (top + bottom) / 2;
   const last = series.elapsed.length ? series.elapsed[series.elapsed.length - 1] : 0;
   const seconds = Math.max(60, last);
@@ -615,12 +616,12 @@ export function drawTargetDiffChart(canvas, summary) {
   ctx.textAlign = "left";
   ctx.fillStyle = css("--muted");
   ctx.fillText(`+${span} W`, 6, top + 10);
-  ctx.fillText("0", 6, mid - 4);
+  if (!small) ctx.fillText("0", 6, mid - 4);
   ctx.fillText(`−${span} W`, 6, bottom - 4);
   ctx.textAlign = "right";
   ctx.fillStyle = teal;
-  ctx.fillText("±5 % BAND", w - 6, mid - 8);
-  minuteLabels(ctx, w, h, seconds, x);
+  ctx.fillText("±5 % BAND", w - 6, small ? top + 10 : mid - 8);
+  if (!small) minuteLabels(ctx, w, h, seconds, x);
 }
 
 // ---------- workout preview (ready screen, editor) ----------
