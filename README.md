@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/workout-nerd.jpg" alt="Nerd mode during a VO2 max workout: the current power in big numbers with its recent average, the workout chart with power and heart rate drawn so far, the target ring, time on target, heart rate, cadence and the difference between two power sources">
+  <img src="docs/images/workout-nerd.jpg" alt="Nerd mode during a VO2 max workout: the current power in big numbers with its recent average, the workout chart with power and heart rate drawn so far, the finished intervals with their averages, the target ring, time on target, heart rate, cadence and the difference between two power sources">
 </p>
 <p align="center"><sub>Nerd mode, in the middle of a VO2 max workout (all pictures show simulated rides)</sub></p>
 
@@ -45,8 +45,9 @@ you have in the middle of an interval.
 
 | You see | It tells you |
 |---|---|
-| **Target ring** | A dot moves round as your power goes under or over the target; the ±5 % band is marked. Below it, the difference in watts and percent. |
+| **Target ring** | A dot moves round as your power goes under or over the target; the ±5 % band is marked, and the difference in watts stands inside. |
 | **On target** | The share of this interval within ±5 % of the target, so far. |
+| **Finished intervals** | Each one's average power, with a tick when it was on target or an arrow when it was over or under. |
 | **Recent averages** | Power and heart rate over the last 30 s, 1, 5 or 10 min, next to the live numbers. |
 | **Power source ring** | How far your trainer and your power meter are apart right now, with a ±2 % band. |
 | **Cadence target** | A line that moves as you pedal slower or faster than the interval asks for. |
@@ -55,7 +56,7 @@ you have in the middle of an interval.
 **After the ride**
 
 <p align="center">
-  <img src="docs/images/summary-nerd.jpg" alt="The nerd view of a ride summary after a VO2 max workout: eight number tiles with their change and trend, the ride chart with a power minus target strip, time in power and heart rate zones, every interval against its target, the deviation from target, and a Sensors panel with the power source difference, one verdict line each for power and heart rate, and left/right balance">
+  <img src="docs/images/summary-nerd.jpg" alt="The nerd view of a ride summary after a VO2 max workout: ten number tiles with their change and trend, the ride chart with a power minus target strip, time in power and heart rate zones, every interval against its target, the deviation from target, and a Sensors panel with the power source difference, one verdict line each for power and heart rate, and left/right balance">
 </p>
 <p align="center"><sub>The nerd view of a ride summary: one screen, no scrolling</sub></p>
 
@@ -83,7 +84,7 @@ Two power sources rarely read the same, and an optical heart rate sensor doesn't
 records every sensor you connect, compares them while you ride, and tells you in plain words what it found after the ride.
 
 <p align="center">
-  <img src="docs/images/sensors-power.jpg" alt="The sensor breakdown, Power tab, after a VO2 max workout: the verdict that the power meter reads 3.9 % higher than the trainer and that the gap grows with power; both sources over the ride; each second of one against the other with the line B = 1.030 × A + 2.1 W; what the difference does to average, weighted power, best efforts and FTP; the difference in each power zone; the difference per 10 minutes with no drift; and each source's readings, missing seconds, dropouts, spikes, noise, cadence and left/right balance">
+  <img src="docs/images/sensors-power.jpg" alt="The sensor breakdown, Power tab, after a VO2 max workout: the verdict that the power meter reads 3.9 % higher than the trainer and that the gap grows with power; both sources over the ride; each second of one against the other with the line B = 1.029 × A + 1.8 W; what the difference does to average, weighted power, best efforts and FTP; the difference in each power zone; the difference per 10 minutes with no drift; and each source's readings, missing seconds, dropouts, spikes, noise, cadence and left/right balance">
 </p>
 <p align="center"><sub>The power breakdown after a ride: the power meter reads 3.9 % high, and it's the scale, not the zero</sub></p>
 
@@ -118,15 +119,20 @@ records every sensor you connect, compares them while you ride, and tells you in
 
 ## A closer look
 
+**While you ride**
+
 | | |
 |---|---|
-| <img src="docs/images/compare.jpg" alt="A ride against the last time the same workout was ridden, as a dashboard: the biggest changes in words, a chart of every number's change in percent, and a card per number with both rides as bars"><br>**Compare** a ride with the last time you rode the same workout: what changed most, at a glance | <img src="docs/images/progress.jpg" alt="Progress: fitness, fatigue and form, the power curve, FTP history and the difference between two power sources across rides"><br>**Progress:** fitness, power curve, FTP and power sources over time; every chart zooms |
-| <img src="docs/images/plan.jpg" alt="A six-week FTP Builder training plan with the next session lined up"><br>**Training plans** that fit your days and hours | <img src="docs/images/ready.jpg" alt="The ready screen: this week, form and last ride, Workouts, Climbs and Just ride, filters and search, the chosen workout with its chart, a live check of each sensor, and the ride options"><br>**Ready to ride:** find a workout, check your sensors, start on your first pedal stroke |
+| <img src="docs/images/workout.jpg" alt="The standard ride view in a VO2 max interval: a large power number, the time left over a bar that empties, the next three intervals as coloured blocks, the workout chart with the ridden part faded, and target, heart rate and cadence below"><br>**Standard:** calm, with the time left and what comes next | <img src="docs/images/workout-big.jpg" alt="Big numbers: power fills the left side, heart rate and cadence stand on the right, target bars under power and cadence, and the workout as a strip at the bottom"><br>**Big numbers:** readable from across the room |
+| <img src="docs/images/climb.jpg" alt="Riding Alpe d'Huez: the power number with the road just ahead under it, bending into the next hairpin, the climb's profile coloured by gradient with the rider on it, and the gradient, heart rate and cadence"><br>**Climbs:** the road just ahead, the whole climb below | <img src="docs/images/compare-live.jpg" alt="The live sensor comparison: a trainer and a power meter with their current and mean power, both lines over the last two minutes, and the difference now, in the last minute and over the ride"><br>**Sensor comparison:** both power sources, live |
 
-<p align="center">
-  <img src="docs/images/climb.jpg" alt="Riding Alpe d'Huez: the power number with the road just ahead under it, bending towards the next hairpins, the climb's profile coloured by gradient with the rider 2.9 km up, and the gradient, heart rate and cadence">
-</p>
-<p align="center"><sub>Alpe d'Huez, 2.9 km up: the road just ahead under the power number, the whole climb below</sub></p>
+**Before and after**
+
+| | |
+|---|---|
+| <img src="docs/images/ready.jpg" alt="The ready screen: this week, form and last ride, Workouts, Climbs and Just ride, filters and search, the chosen workout with its chart, a live check of each sensor, and the ride options"><br>**Ready to ride:** find a workout, check your sensors, start | <img src="docs/images/plan.jpg" alt="A seven-week FTP Builder training plan, three weeks done, with the next session lined up and what it trains"><br>**Training plans** that fit your days and hours |
+| <img src="docs/images/summary.jpg" alt="The basic ride summary: one sentence about the ride and what it did to your fitness, eight number tiles with their change, the ride chart, time in zones, best efforts and how it felt"><br>**Ride summary:** what the ride did, in plain words | <img src="docs/images/summary-trend.jpg" alt="The trend of one workout ridden six times: average power up, heart rate down, watts per heartbeat up, and a table of every time"><br>**Trend:** the same workout over the months |
+| <img src="docs/images/compare.jpg" alt="A ride against the last time the same workout was ridden: every number and its change, both power curves, interval by interval, and both rides laid over each other"><br>**Compare** a ride with the last time, interval by interval | <img src="docs/images/progress.jpg" alt="Progress over three months: fitness, fatigue and form, the power curve, FTP history and the difference between two power sources across rides"><br>**Progress:** fitness, power curve, FTP and power sources |
 
 ## Features
 
@@ -134,9 +140,12 @@ records every sensor you connect, compares them while you ride, and tells you in
 - **ERG and free ride.** The trainer holds the target (FTMS), or you ride a flat road and follow it. Interval changes as a
   step or eased in over 3 s; ERG lets go when cadence drops below 50 rpm, so the cranks never lock.
 - **A clean riding view.** Power is the main number, coloured by the zone you are in; heart rate pulses with your beats;
-  cadence draws one wave per pedal stroke. Controls only show while you reach for them. Nerd mode, big numbers and a
-  live sensor comparison are one key away.
-- **Made for the bike.** A 3-2-1 count-in, beeps in the last seconds of each interval, auto-pause when you stop
+  cadence draws one wave per pedal stroke. The time left is big, over a bar that empties; what you have ridden fades
+  back and the current block glows. The menu and the controls only show while you reach for them.
+- **Four views, one key apart.** Standard, nerd mode, big numbers to read from across the room, and a live sensor
+  comparison. All of them know workouts, climbs and Just ride. On a phone, everything fits one screen.
+- **Made for the bike.** 3 · 2 · 1 and beeps before each interval, "Interval 3 done · 284 W · 96 % on target" after it,
+  auto-pause when you stop
   pedalling (or start the workout on your first pedal strokes), the screen stays awake, and larger numbers if the
   screen is further away. The next intervals show as coloured blocks, a warning makes its number pulse, and End ride is
   held for a second so a brush against the screen never ends it. A ride cut short by a crash or a power cut can be
@@ -175,19 +184,21 @@ records every sensor you connect, compares them while you ride, and tells you in
   weight move you up it. Four famous climbs built in (Sa Calobra, Alpe d'Huez, Col du Galibier, Mont Ventoux), or
   your own from a `.gpx` file (only the distance and gradients are kept, never the GPS positions). Difficulty 25–100 %.
 - **The road just ahead.** Under the power number, a small picture of the road with its real bends and slope, its
-  edges in the gradient's colour, and you as a dot on it. The famous climbs come from OpenStreetMap and Copernicus
-  DEM, both free open data; the app never goes online for them.
+  edges in the gradient's colour, and you as a dot on it. It names what comes
+  next: "Hairpin left · 120 m", "▲ 10.4 % · 300 m". The famous climbs come from OpenStreetMap and Copernicus DEM, both
+  free open data; the app never goes online for them.
 - **Ride against your best.** A ghost of your fastest earlier ride up the same climb, and how many seconds ahead or
   behind you are. Live speed, VAM, W/kg and time to the top in nerd mode.
 - **Climb summary.** Time to the top, VAM, W/kg, your best times up each climb, and power by gradient.
 
 **Analyse**
-- **Ride summary** in three views: the basics, a nerd dashboard, and a side-by-side **compare** with the last time you
-  rode the same workout (or any earlier ride, or your 28-day average). A one-line verdict on top, any panel full
-  window with more detail, and every second's numbers where you point on the chart; drag across it to measure a part.
+- **Ride summary** in four views: the basics, a nerd dashboard, a side-by-side **compare** with the last time you
+  rode the same workout (or any earlier ride, or your 28-day average), and its **trend** over every time you rode it.
+  A one-line verdict on top, any panel full window with more detail, and every second's numbers where you point on the
+  chart; drag across it to measure a part.
 - **What a ride did**, in a few plain sentences from fixed rules: how hard it was, whether your intervals held, and what
   it did to your fitness. Plus your energy reserve above critical power (an estimate), the efforts found in a free ride,
-  cadence against power, and the same workout over time.
+  and cadence against power.
 - **Progress.** Fitness, fatigue and form, your power curve and every record you set (5 s, 1 min, 5 min, 20 min, with a
   small celebration after a ride that sets one), your power when tired, time in zones per week, FTP history, critical power and W′, how your two power
   sources drift apart over weeks, and your best time up each climb. Every chart zooms and shows each point.
@@ -204,7 +215,8 @@ records every sensor you connect, compares them while you ride, and tells you in
 
 ## Install
 
-Every version is on the [Releases](../../releases) page:
+Every version is on the [Releases](../../releases) page. This page describes the newest code: parts that are not in the
+download yet come with the next version, and you can [run them from source](#run-from-source) today.
 
 | System | File | First start |
 |---|---|---|
@@ -258,6 +270,7 @@ Move the mouse or tap the screen to show the controls; they fade away again on t
 | B | big numbers | ↑ / ↓ | this interval ±5 W (nerd mode) |
 | C | sensor comparison | S | skip to the next phase (nerd mode) |
 | M | mute / unmute the sound cues (or the speaker, top right) | G | the ghost on a climb, on or off |
+| Tab | the menu, hidden while you ride (or the top edge) | P | save the screen as a picture |
 
 ## Strava
 
