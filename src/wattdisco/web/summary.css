@@ -70,7 +70,7 @@
 /* aerobic threshold tile and its explanation */
 .stat--aet { position: relative; }
 .aet__label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-transform: none; }
-.aet__label .info-btn { width: 20px; height: 20px; font-size: 11px; }
+.aet__label .info-btn { width: 18px; height: 18px; font-size: 10px; } /* inside a tile's own label */
 .aet__sub { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
 .aet__pop { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: min(460px, 90vw); box-shadow: 0 10px 30px rgba(0, 0, 0, .6); }
 @media (max-width: 860px) {
@@ -365,7 +365,6 @@
   .is-nerd .stats[data-view="nerd"] .stat { padding-left: 10px; padding-right: 8px; }
   .is-nerd .stats[data-view="nerd"] .stat > .mono { font-size: 10px; letter-spacing: .04em; }
   .is-nerd .stats[data-view="nerd"] .aet__label { gap: 4px; }
-  .is-nerd .stats[data-view="nerd"] .aet__label .info-btn { width: 18px; height: 18px; font-size: 10px; }
 }
 @media (min-width: 1000px) and (max-width: 1199px) {
   .stats[data-view="nerd"] { gap: 6px; }
@@ -475,8 +474,8 @@
 /* how it felt: ten small buttons coloured easy → all out, and a one-line note */
 .feel { --accent: var(--pink); }
 .feel__saved { color: var(--muted); text-transform: none; letter-spacing: .04em; }
-.feel__scale { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
-.feel__n { height: 30px; min-width: 0; padding: 0; border: 1.5px solid color-mix(in srgb, var(--c) 55%, var(--line)); border-radius: 8px;
+.feel__scale { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; } /* one scale of ten, so closer than separate buttons */
+.feel__n { height: var(--h-sm); min-width: 0; padding: 0; border: var(--ctl-border) solid color-mix(in srgb, var(--c) 55%, var(--line)); border-radius: 8px;
   background: transparent; color: color-mix(in srgb, var(--c) 70%, var(--white)); font: 600 13px var(--font-mono); cursor: pointer; }
 .feel__n:hover { border-color: var(--c); }
 .feel__n[aria-checked="true"] { background: var(--c); color: #0A0612; box-shadow: 0 0 10px var(--c); }

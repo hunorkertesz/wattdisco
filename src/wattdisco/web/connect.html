@@ -38,7 +38,7 @@
     .card { padding: 18px 22px; gap: 8px; }
     .card .neon-title { font-size: clamp(26px, 3vw, 34px); }
     .list { gap: 8px; }
-    .row { padding: 7px 14px; gap: 10px; }
+    .row { padding: 7px 14px; gap: var(--gap-chips) var(--gap-buttons); }
     .info b { font-size: 16px; }
   }
   @media (max-height: 700px) and (min-width: 601px) {
@@ -48,7 +48,7 @@
     .footer { margin-top: 0; }
   }
   @media (max-width: 600px) {
-    .row { gap: 10px; }
+    .row { gap: var(--gap-buttons); }
     .info { flex-basis: 100%; }
     .footer > * { flex: 1; }
   }

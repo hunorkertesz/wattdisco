@@ -178,7 +178,7 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
 
 /* days a week and session length */
 .tailor { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.tailor__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tailor__row { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
 .tailor__row > .mono { min-width: 112px; font-size: 11px; }
 
 /* the plans of one group side by side (three or four), under the group tabs, so the chooser fits 1280 × 800 */

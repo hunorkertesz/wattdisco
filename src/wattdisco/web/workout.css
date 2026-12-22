@@ -83,7 +83,7 @@
 /* the window (30 s … 10 min) is a small dropdown inside the pill */
 .avg30 { align-items: center; position: relative; z-index: 3; } /* above the big number's line box, so the picker takes clicks */
 .nsel--pill .nsel__button {
-  height: 22px; padding: 0 2px; gap: 6px; border: 0; box-shadow: none; border-radius: 6px;
+  height: var(--h-xs); padding: 0 2px; gap: 6px; border: 0; box-shadow: none; border-radius: 6px;
   color: var(--clean-muted); font-size: 11px; letter-spacing: .06em;
 }
 .nsel--pill .nsel__button:hover, .nsel--pill .nsel__button[aria-expanded="true"] { color: var(--clean-text); }
@@ -314,7 +314,7 @@
   grid-auto-columns: max-content;
   justify-content: end;
   align-content: center;
-  gap: 6px 8px;
+  gap: var(--gap-chips);
   min-width: 0;
 }
 .extras[hidden] { display: none; }
@@ -325,7 +325,7 @@
   justify-content: center;
   min-width: 86px;
   height: 46px;
-  padding: 2px 24px 2px 10px;
+  padding: 2px 28px 2px 10px;
   border: 1px solid var(--clean-line);
   border-radius: 10px;
 }
@@ -335,13 +335,13 @@
 .extra__label.is-warn { color: var(--warn); }
 .extra__x {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 20px;
-  height: 20px;
+  top: 1px;
+  right: 1px;
+  width: var(--h-xs);
+  height: var(--h-xs);
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 50%;
   background: transparent;
   color: var(--clean-muted);
   font-size: 15px;
@@ -366,9 +366,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--gap-chips) var(--gap-groups);
   padding: 8px 12px;
-  border: 1.5px solid rgba(61, 217, 255, .55);
+  border: var(--ctl-border) solid rgba(61, 217, 255, .55);
   border-radius: 26px;
   background: rgba(7, 11, 10, .82);
   backdrop-filter: blur(6px);
@@ -532,6 +532,7 @@
   font: 11px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer;
 }
 .sound-hint:hover { color: var(--clean-text); }
+.dock-open .sound-hint { opacity: 0; pointer-events: none; } /* the controls are over it; any tap switches the sound on anyway */
 
 /* Text size for riders who sit further from the screen (ready screen, per browser): bigger numbers, smaller chart */
 .app[data-ride-text] .chart-wrap { min-height: 120px; }
@@ -558,6 +559,7 @@
 #ghost-btn[hidden] { display: none; } /* the ghost only rides along on a climb */
 /* End ride sits apart from Pause, so a hand reaching for Pause never lands on it */
 #end-ride { margin-left: clamp(16px, 3vw, 40px); }
+@media (max-width: 760px) { .dock { column-gap: var(--gap-chips); } .dock kbd { display: none; } } /* half a screen: the ride controls stay on one row */
 
 /* the next phases at a glance, under NEXT: blocks in their zone colour with their watts */
 .upcoming { display: flex; gap: 3px; width: min(15em, 100%); min-height: 0; }

@@ -79,6 +79,32 @@ function zoneSegments(s0, s1, w0, w1, ftp) {
     return { a, b, wa: wAt(a), wb: wAt(b), zone: zoneOf((wAt(a) + wAt(b)) / 2, ftp) };
   });
 }
+
+// The parts of the ride chart that stay put while the whole workout is in view (grid, axes, zone blocks and their
+// glow) are drawn once and kept as a picture: the glow is what costs, and the chart is redrawn four times a second
+// for the whole ride. Drawn again when the size, the workout or its targets change. `canvas` was just cleared; it is
+// drawn on directly and then copied, so the text looks the same either way (a canvas off the page smooths it differently).
+const stills = new WeakMap(); // canvas -> { key, layer }
+function still(canvas, ctx, key, draw) {
+  const full = `${canvas.width}x${canvas.height}|${key}`;
+  const kept = stills.get(canvas);
+  const copy = (to, from) => {
+    to.save();
+    to.setTransform(1, 0, 0, 1, 0, 0);
+    to.drawImage(from, 0, 0);
+    to.restore();
+  };
+  if (kept?.key === full) return copy(ctx, kept.layer);
+  draw(ctx);
+  if (!canvas.width || !canvas.height) return; // not laid out yet
+  if (!(document.fonts?.check('12px "Martian Mono"') ?? true)) return; // drawn with a stand-in font: not kept
+  const layer = kept?.layer ?? document.createElement("canvas");
+  layer.width = canvas.width; // also clears it
+  layer.height = canvas.height;
+  copy(layer.getContext("2d"), canvas);
+  stills.set(canvas, { key: full, layer });
+}
+
 const HR_MIN = 60;
 const HR_MAX = 200;
 export const NOW_AT = 0.4; // NOW line sits at 40 % of the window while riding
@@ -112,81 +138,88 @@ export function drawWorkoutChart(canvas, { workout, history, t, span, ftp }) {
   const yP = (watts) => bottom - (Math.max(0, watts) / pMax) * plotH;
   const yH = (bpm) => bottom - ((Math.min(HR_MAX, Math.max(HR_MIN, bpm)) - HR_MIN) / (HR_MAX - HR_MIN)) * plotH;
 
-  // grid and power axis
-  ctx.strokeStyle = line;
-  ctx.lineWidth = 1;
-  font(ctx, 12);
-  ctx.fillStyle = muted;
-  ctx.textAlign = "left";
-  for (let p = 0; p <= pMax; p += step) {
-    const y = Math.round(yP(p)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-    if (p > 0) ctx.fillText(p === pMax ? `${p} W` : String(p), 6, y + 4);
-  }
-
-  // heart rate axis
-  ctx.fillStyle = hrColor;
-  ctx.textAlign = "right";
-  for (let b = HR_MIN; b <= HR_MAX; b += 40) {
-    ctx.fillText(b + 40 > HR_MAX ? `${b} bpm` : String(b), w - 6, yH(b) + 4);
-  }
-
-  // phases: zone-coloured blocks with neon edges
   ftp = ftp ?? workout.ftp;
-  const gap = 1.5; // keeps the edges of neighbouring blocks apart
-  let s0 = 0;
-  for (const phase of workout.phases) {
-    const s1 = s0 + phase.seconds;
-    const w0 = phase.watts;
-    const w1 = phase.watts_end ?? phase.watts;
-    if (s1 >= start && s0 <= start + visible) {
-      const segs = zoneSegments(s0, s1, w0, w1, ftp);
-      const xa = (s) => (s === s0 ? x(s) + gap : s === s1 ? x(s) - gap : x(s));
-      for (const seg of segs) {
-        const color = zoneColor(seg.zone);
-        const fill = ctx.createLinearGradient(0, Math.min(yP(seg.wa), yP(seg.wb)), 0, bottom);
-        fill.addColorStop(0, hexToRgba(color, FILL_TOP_ALPHA));
-        fill.addColorStop(1, hexToRgba(color, FILL_BOTTOM_ALPHA));
-        ctx.beginPath();
-        ctx.moveTo(xa(seg.a), yP(seg.wa));
-        ctx.lineTo(xa(seg.b), yP(seg.wb));
-        ctx.lineTo(xa(seg.b), bottom);
-        ctx.lineTo(xa(seg.a), bottom);
-        ctx.closePath();
-        ctx.fillStyle = fill;
-        ctx.fill();
-      }
-      // neon outline: left side, top edge piece by piece, right side
-      const first = segs[0];
-      const last = segs[segs.length - 1];
+  const backdrop = (ctx) => {
+    // grid and power axis
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 1;
+    font(ctx, 12);
+    ctx.fillStyle = muted;
+    ctx.textAlign = "left";
+    for (let p = 0; p <= pMax; p += step) {
+      const y = Math.round(yP(p)) + 0.5;
       ctx.beginPath();
-      ctx.moveTo(xa(s0), bottom);
-      ctx.lineTo(xa(s0), yP(w0));
-      neonStroke(ctx, zoneColor(first.zone));
-      for (const seg of segs) {
-        ctx.beginPath();
-        ctx.moveTo(xa(seg.a), yP(seg.wa));
-        ctx.lineTo(xa(seg.b), yP(seg.wb));
-        neonStroke(ctx, zoneColor(seg.zone));
-      }
-      ctx.beginPath();
-      ctx.moveTo(xa(s1), yP(w1));
-      ctx.lineTo(xa(s1), bottom);
-      neonStroke(ctx, zoneColor(last.zone));
-
-      const label = `Z${zoneOf(Math.max(w0, w1), ftp)} · ${PHASE_LABEL[phase.kind] ?? phase.kind.toUpperCase()} · ${phaseWatts(phase)}`;
-      font(ctx, 13, 1.5);
-      const lx = Math.max(x(s0) + 12, 52); // clear of the power axis labels
-      if (Math.min(x(s1), w - 64) - lx > ctx.measureText(label).width + 8) {
-        ctx.fillStyle = effortColor(Math.max(w0, w1), ftp);
-        ctx.textAlign = "left";
-        ctx.fillText(label, lx, Math.min(yP(w0), yP(w1)) - 14);
-      }
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+      if (p > 0) ctx.fillText(p === pMax ? `${p} W` : String(p), 6, y + 4);
     }
-    s0 = s1;
+
+    // heart rate axis
+    ctx.fillStyle = hrColor;
+    ctx.textAlign = "right";
+    for (let b = HR_MIN; b <= HR_MAX; b += 40) {
+      ctx.fillText(b + 40 > HR_MAX ? `${b} bpm` : String(b), w - 6, yH(b) + 4);
+    }
+
+    // phases: zone-coloured blocks with neon edges
+    const gap = 1.5; // keeps the edges of neighbouring blocks apart
+    let s0 = 0;
+    for (const phase of workout.phases) {
+      const s1 = s0 + phase.seconds;
+      const w0 = phase.watts;
+      const w1 = phase.watts_end ?? phase.watts;
+      if (s1 >= start && s0 <= start + visible) {
+        const segs = zoneSegments(s0, s1, w0, w1, ftp);
+        const xa = (s) => (s === s0 ? x(s) + gap : s === s1 ? x(s) - gap : x(s));
+        for (const seg of segs) {
+          const color = zoneColor(seg.zone);
+          const fill = ctx.createLinearGradient(0, Math.min(yP(seg.wa), yP(seg.wb)), 0, bottom);
+          fill.addColorStop(0, hexToRgba(color, FILL_TOP_ALPHA));
+          fill.addColorStop(1, hexToRgba(color, FILL_BOTTOM_ALPHA));
+          ctx.beginPath();
+          ctx.moveTo(xa(seg.a), yP(seg.wa));
+          ctx.lineTo(xa(seg.b), yP(seg.wb));
+          ctx.lineTo(xa(seg.b), bottom);
+          ctx.lineTo(xa(seg.a), bottom);
+          ctx.closePath();
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        // neon outline: left side, top edge piece by piece, right side
+        const first = segs[0];
+        const last = segs[segs.length - 1];
+        ctx.beginPath();
+        ctx.moveTo(xa(s0), bottom);
+        ctx.lineTo(xa(s0), yP(w0));
+        neonStroke(ctx, zoneColor(first.zone));
+        for (const seg of segs) {
+          ctx.beginPath();
+          ctx.moveTo(xa(seg.a), yP(seg.wa));
+          ctx.lineTo(xa(seg.b), yP(seg.wb));
+          neonStroke(ctx, zoneColor(seg.zone));
+        }
+        ctx.beginPath();
+        ctx.moveTo(xa(s1), yP(w1));
+        ctx.lineTo(xa(s1), bottom);
+        neonStroke(ctx, zoneColor(last.zone));
+
+        const label = `Z${zoneOf(Math.max(w0, w1), ftp)} · ${PHASE_LABEL[phase.kind] ?? phase.kind.toUpperCase()} · ${phaseWatts(phase)}`;
+        font(ctx, 13, 1.5);
+        const lx = Math.max(x(s0) + 12, 52); // clear of the power axis labels
+        if (Math.min(x(s1), w - 64) - lx > ctx.measureText(label).width + 8) {
+          ctx.fillStyle = effortColor(Math.max(w0, w1), ftp);
+          ctx.textAlign = "left";
+          ctx.fillText(label, lx, Math.min(yP(w0), yP(w1)) - 14);
+        }
+      }
+      s0 = s1;
+    }
+  };
+  if (span == null) {
+    still(canvas, ctx, JSON.stringify([total, pMax, step, ftp, getZoneTops(), workout.phases]), backdrop);
+  } else {
+    backdrop(ctx); // zoomed in, it scrolls with the ride
   }
 
   // recorded heart rate, then power on top
@@ -668,11 +701,6 @@ export function drawWorkoutPreview(canvas, workout, ftp, { selected = null } = {
   ctx.textAlign = "right";
   ctx.fillText(`FTP ${ftp} W`, w - 4, yF - 6);
 
-  // power axis on the grid lines
-  ctx.fillStyle = css("--muted");
-  ctx.textAlign = "left";
-  for (let i = 0; i < 3; i++) ctx.fillText(`${Math.round(pMax * (1 - i / 3))} W`, 4, Math.round(top + (plotH * i) / 3) - 4);
-
   // each phase's power above it: the selected one first, then those that fit their block,
   // then narrow ones wherever they do not run into a label already drawn
   font(ctx, 13);
@@ -702,6 +730,16 @@ export function drawWorkoutPreview(canvas, workout, ftp, { selected = null } = {
       ctx.fillText(b.text, b.cx, b.ly);
       drawn.push(b);
     }
+  }
+
+  // power axis on the grid lines, except where a low chart puts a phase's own power in the same place
+  font(ctx, 12);
+  ctx.fillStyle = css("--muted");
+  ctx.textAlign = "left";
+  for (let i = 0; i < 3; i++) {
+    const text = `${Math.round(pMax * (1 - i / 3))} W`;
+    const y = Math.round(top + (plotH * i) / 3) - 4;
+    if (clear({ x0: 4, x1: 4 + ctx.measureText(text).width, y0: y - 11, y1: y + 2 })) ctx.fillText(text, 4, y);
   }
 
   minuteLabels(ctx, w, h, total, x);

@@ -53,18 +53,23 @@ class Channel:
     latest: float | None = None
     latest_t: float | None = None
     last_second: int | None = None
+    done: list[float | None] = field(default_factory=list)  # the averages of seconds 0, 1, …, worked out once
     in_time: set[int] = field(default_factory=set)  # empty seconds between readings that were not late (stats.LATE_S)
 
     def add(self, second: int, value: float, t: float) -> None:
         if self.latest_t is not None and t - self.latest_t < stats.LATE_S:
             self.in_time.update(range(self.last_second + 1, second))
         self.last_second = second
+        if second < len(self.done):
+            del self.done[second:]
         self.sums[second] = self.sums.get(second, 0.0) + value
         self.counts[second] = self.counts.get(second, 0) + 1
         self.latest, self.latest_t = value, t
 
     def series(self, first: int, last: int) -> list[float | None]:
-        return [self.sums[s] / self.counts[s] if s in self.counts else None for s in range(first, last)]
+        if last > len(self.done):
+            self.done.extend(self.sums[s] / self.counts[s] if s in self.counts else None for s in range(len(self.done), last))
+        return self.done[first:last]
 
     def readings(self, first: int, last: int) -> int:
         return sum(self.counts.get(s, 0) for s in range(first, last))
@@ -83,6 +88,7 @@ class CompareBench:
         self.cadence: list[Channel] = []
         self.balance: dict[str, list[tuple[float, float, int]]] = {}  # device -> (t, left %, watts)
         self.live_seconds: set[int] = set()  # seconds any sensor sent something (not paused)
+        self._second: tuple[tuple, dict] = ((), {})  # (which second, what was worked out in it): see _once
         self._whole: dict[tuple, tuple[int, dict]] = {}  # (kind, A, B) -> (second it was worked out, result)
         self._alerts_at: tuple[int, list[dict]] | None = None  # (second, alerts): the ride state asks 4 times a second
         self.reference: dict[str, str | None] = {kind: None for kind in KINDS}
@@ -249,8 +255,8 @@ class CompareBench:
             "label": LABELS[i],
             "name": self.name_of(c.device_id),
             "now": nows[i],
-            "mean": stats.mean(s),
-            "max": stats.maximum(s),
+            "mean": self._once(("mean", kind, c.device_id), lambda s=s: stats.mean(s)),
+            "max": self._once(("max", kind, c.device_id), lambda s=s: stats.maximum(s)),
             "health": self._health(c, last),
             **({"cadence_lock": self._cadence_lock(s, series[1 if i == 0 else 0] if len(series) > 1 else None, cadence)}
                if kind == "hr" else {}),
@@ -279,6 +285,16 @@ class CompareBench:
             "diffs": diffs,
             "series": {"t": list(range(first + chart_from, last)), "values": [s[chart_from:] for s in series]},
         }
+
+    def _once(self, key: tuple, work: Callable[[], float | None]) -> float | None:
+        """A number over the whole seconds so far: the page asks four times a second, it changes once."""
+        now = (self.started, *self._seconds())
+        if self._second[0] != now or not self.running:
+            self._second = (now, {})
+        kept = self._second[1]
+        if key not in kept:
+            kept[key] = work()
+        return kept[key]
 
     def _whole_ride(self, kind: str, a: Channel, b: Channel, sa: list, sb: list, last: int) -> dict:
         """Mean difference, lag and correlation over the whole ride. They change slowly and cost the most
@@ -311,13 +327,14 @@ class CompareBench:
         series = [c.series(first, last) for c in channels]
         nows = [self._now(c) for c in channels]
         sources = [{"id": c.device_id, "label": LABELS[i], "name": self.name_of(c.device_id), "now": nows[i],
-                    "mean": stats.mean([x for x in s if x])} for i, (c, s) in enumerate(zip(channels, series))]
+                    "mean": self._once(("cadence", c.device_id), lambda s=s: stats.mean([x for x in s if x]))}
+                   for i, (c, s) in enumerate(zip(channels, series))]
         diffs = []
         for i in range(1, len(channels)):
-            both = [(x, y) for x, y in zip(series[0], series[i]) if x and y]
             diffs.append({"label": f"A − {LABELS[i]}",
                           "diff_now": None if nows[0] is None or nows[i] is None else nows[0] - nows[i],
-                          "mean_diff": stats.mean(x - y for x, y in both) if both else None})
+                          "mean_diff": self._once(("cadence", channels[0].device_id, channels[i].device_id),
+                                                  lambda b=series[i]: stats.mean(x - y for x, y in zip(series[0], b) if x and y))})
         return {"sources": sources, "diffs": diffs}
 
     def _balance_block(self) -> dict | None:

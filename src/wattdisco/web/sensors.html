@@ -11,11 +11,11 @@
   .page main { flex: 1; display: flex; align-items: center; justify-content: center; padding: clamp(16px, 4vh, 40px) var(--gutter); }
   .card { width: min(960px, 100%); gap: 16px; }
   .groups { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-  .group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .group { display: flex; flex-direction: column; gap: var(--gap-buttons); min-width: 0; }
   .group[hidden] { display: none; }
   .group--wide { grid-column: 1 / -1; }
-  .group--wide .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .picks { display: flex; flex-direction: column; gap: 10px; }
+  .group--wide .picks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-buttons); }
+  .picks { display: flex; flex-direction: column; gap: var(--gap-buttons); }
   .group__title { color: var(--white); }
   .note { font-size: 14px; color: var(--muted); line-height: 1.4; margin: 0; }
   .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gap-buttons); margin-top: 6px; }

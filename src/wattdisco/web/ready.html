@@ -15,10 +15,10 @@
   }
   .left, .right { display: flex; flex-direction: column; gap: clamp(8px, 1.8vh, 18px); min-width: 0; min-height: 0; }
   .right__scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 14px); scrollbar-width: thin; }
-  .ride-kind { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ride-kind { display: flex; gap: var(--gap-chips); flex-wrap: wrap; }
   .kind-btn[aria-pressed="true"] { background: var(--cyan); color: var(--bg); font-weight: 700; text-shadow: none;
     box-shadow: 0 0 12px var(--cyan); }
-  .pick-workout { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pick-workout { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
   .pick-workout.is-open-ride { display: none; } /* just riding: nothing to pick */
   .pick-workout .chip-group[hidden], .pick-workout .nsel[hidden] { display: none; }
   /* a climb's own settings (difficulty, ghost): only for climbs, never for an interval workout */
@@ -26,10 +26,10 @@
   .options { display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 14px); }
   .options[hidden] { display: none; }
   .options-sum { gap: 6px; }
-  .options-sum__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .options-sum__head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-buttons); }
   .options-sum__text { margin: 0; color: var(--white); font-size: 14px; line-height: 1.5; }
   .options-sum__text b { color: var(--cyan-soft); font-weight: 600; }
-  .options-sum__btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .options-sum__btns { display: flex; gap: var(--gap-chips); flex-wrap: wrap; justify-content: flex-end; }
   /* options open: they show every choice, so the sentence summing them up gives way (it comes back when folded) */
   .options-sum.is-open .options-sum__text { display: none; }
   .options-sum:not(.is-open) #more-toggle { display: none; }
@@ -50,7 +50,7 @@
   .climb-row { display: flex; flex-direction: column; gap: 8px; }
   /* the filters in their own colours, apart from the WORKOUTS / CLIMBS / JUST RIDE switch:
      length in teal, workout type in yellow */
-  .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-basis: 100%; }
+  .filters { display: flex; align-items: center; gap: var(--gap-chips) var(--gap-buttons); flex-wrap: wrap; flex-basis: 100%; }
   .filters[hidden] { display: none; }
   .filter-label { font-size: 11px; color: var(--muted); }
   .search { width: 150px; }
@@ -97,7 +97,7 @@
   @media (max-height: 700px) and (min-width: 601px) { .home { display: none; } }
   .resume-card { border-color: var(--yellow); box-shadow: 0 0 12px rgba(255, 201, 60, .4); }
   .resume-card .panel__title { color: var(--yellow-soft); }
-  .resume-card__actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .resume-card__actions { display: flex; gap: var(--gap-buttons); flex-wrap: wrap; justify-content: flex-end; }
   .countin { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 12px; background: rgba(7, 11, 10, .82); backdrop-filter: blur(4px); cursor: pointer; }
   .countin b { font: 700 clamp(120px, 30vh, 260px)/1 var(--font); color: var(--pink);
@@ -113,15 +113,9 @@
     .pick__desc { font-size: 13px; }
     .stats b { font-size: 22px; }
   }
-  .ease { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ease { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
   .ease .mono { color: var(--muted); }
   .ease.is-off { opacity: .4; }
-  .info {
-    width: 26px; height: 26px; flex: none; padding: 0; border: 1.5px solid var(--cyan); border-radius: 50%;
-    background: transparent; color: var(--cyan-soft); font: 700 14px/1 var(--font); cursor: pointer;
-    box-shadow: 0 0 6px var(--cyan);
-  }
-  .info[aria-expanded="true"] { background: var(--cyan); color: var(--bg); }
   #ease-help b { color: var(--white); }
   /* small, short windows: the mode descriptions give way to the interval-change row (they stay as tooltips) */
   @media (max-height: 700px) and (max-width: 1100px) and (min-width: 601px) {
@@ -235,7 +229,7 @@
       <div class="options" id="options">
       <div class="panel">
         <span class="mono panel__title" id="mode-label">Target mode</span>
-        <div role="radiogroup" id="modes" aria-labelledby="mode-label" style="display: flex; flex-direction: column; gap: 10px">
+        <div role="radiogroup" id="modes" aria-labelledby="mode-label" style="display: flex; flex-direction: column; gap: var(--gap-buttons)">
           <button class="pick" type="button" role="radio" data-mode="erg" title="Trainer holds the target power. Pedal at any cadence.">
             <span class="pick__radio" aria-hidden="true"></span>
             <span class="pick__text"><span class="pick__name">ERG</span>
@@ -265,7 +259,7 @@
         <div class="ease" id="ease-row">
           <span class="mono" id="ease-label">Interval changes</span>
           <div id="ease"></div>
-          <button class="info" type="button" id="ease-info" aria-expanded="false" aria-controls="ease-help"
+          <button class="info-btn" type="button" id="ease-info" aria-expanded="false" aria-controls="ease-help"
                   aria-label="What do step and ease mean?">i</button>
         </div>
         <p class="hint" id="ease-help" hidden>

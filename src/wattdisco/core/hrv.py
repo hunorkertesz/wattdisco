@@ -22,6 +22,7 @@ How it is computed here:
 
 import math
 from collections import Counter
+from operator import mul
 
 RR_RANGE = (300, 2000)  # ms
 ARTEFACT_JUMP = 0.20
@@ -54,10 +55,10 @@ def alpha1(rr: list[float]) -> float | None:
         for start in range(0, len(y) - n + 1, n):
             box = y[start:start + n]
             sy = sum(box)
-            sxy = sum(i * v for i, v in enumerate(box))
+            sxy = sum(map(mul, range(n), box))
             b = (n * sxy - sx * sy) / den
             a = (sy - b * sx) / n
-            total += sum((v - (a + b * i)) ** 2 for i, v in enumerate(box))
+            total += sum([(v - (a + b * i)) ** 2 for i, v in enumerate(box)])
             count += n
         f = math.sqrt(total / count) if count else 0.0
         if f <= 0:

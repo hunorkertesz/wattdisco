@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.datastructures import Headers
@@ -1618,9 +1618,10 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
             except (KeyError, ValueError):
                 pass
         defaults = {k: dict(zip(("seconds", "pct", "pct_end", "cadence"), PHASE_DEFAULTS[k])) for k in KINDS}
-        return {"selected": ride.workout_id, "ftp": ride.settings.ftp, "phase_defaults": defaults,
-                "categories": [{"id": k, "label": v} for k, v in CATEGORIES.items()],
-                "workouts": [workout_info(s) for s in specs]}
+        # a long list of plain values: sent as it is, without FastAPI walking through every phase first
+        return JSONResponse({"selected": ride.workout_id, "ftp": ride.settings.ftp, "phase_defaults": defaults,
+                             "categories": [{"id": k, "label": v} for k, v in CATEGORIES.items()],
+                             "workouts": [workout_info(s) for s in specs]})
 
     @app.get("/api/workouts/{workout_id}")
     async def get_workout_spec(workout_id: str):
@@ -1806,7 +1807,7 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
     @app.get("/api/plans")
     async def get_plans(days: int | None = None, minutes: int | None = None):
         options_or_400(days, minutes)
-        return await asyncio.to_thread(plan_view, days, minutes)
+        return JSONResponse(await asyncio.to_thread(plan_view, days, minutes))  # plain values, sent as they are
 
     @app.post("/api/plan")
     async def start_plan(body: PlanIn):

@@ -20,15 +20,16 @@
   .name:hover, .name:focus { outline: none; border-bottom-color: var(--line-strong); }
   .pickrow { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
   .top__actions { display: flex; gap: var(--gap-buttons); flex-wrap: wrap; }
-  .pickgroup { display: inline-flex; align-items: center; gap: var(--gap-chips); }
+  .pickgroup { display: inline-flex; align-items: center; gap: var(--gap-buttons); }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; flex: 1; min-height: 0; }
   .left { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
-  .palette { display: flex; gap: 6px; flex-wrap: wrap; }
+  .palette { display: flex; gap: var(--gap-chips); flex-wrap: wrap; }
   .add {
-    height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px;
-    border: 1.5px solid var(--line-strong); border-radius: 22px; background: transparent; color: var(--white);
+    height: var(--h-md); padding: 0 14px; display: inline-flex; align-items: center; gap: 8px;
+    border: 1.5px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--white);
     font-family: var(--font-mono); font-size: 12px; letter-spacing: .1em; cursor: pointer;
   }
+  @media (pointer: coarse) { .add { min-height: 44px; } }
   .add:hover { border-color: var(--cyan); }
   .add i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
   .chart { width: 100%; flex: 1; min-height: 140px; display: block; cursor: pointer; border-radius: 8px; }
@@ -53,19 +54,18 @@
   }
   .text:focus, .field select:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
   .text[aria-invalid="true"] { border-color: var(--pink); box-shadow: 0 0 8px var(--pink); }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-buttons); }
   .phase-title { color: var(--c, var(--yellow)); }
-  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-chips); }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-buttons); }
   .left .totals { flex: none; align-items: center; }
   /* plain-words summary of the workout, in watts */
   .describe { margin: 0; color: var(--white); font-size: clamp(15px, 2.2vh, 18px); line-height: 1.35; }
   .describe b { color: var(--yellow-soft); font-weight: 700; }
-  .scale { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+  .scale { display: inline-flex; align-items: center; gap: var(--gap-chips); margin-left: auto; }
   .scale__v { min-width: 4.5em; text-align: center; color: var(--white); }
   .top .neon-title, .name { font-size: clamp(26px, min(4vw, 5.5vh), 44px); }
   @media (max-height: 760px) and (min-width: 821px) {
-    .add { height: 32px; padding: 0 10px; gap: 6px; font-size: 11px; letter-spacing: .06em; }
-    .palette { gap: 5px; }
+    .add { height: var(--h-sm); padding: 0 10px; gap: 6px; font-size: 11px; letter-spacing: .06em; }
     .describe { font-size: 14px; }
   }
   .status { min-height: 18px; }

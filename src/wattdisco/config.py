@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import shutil
+from bisect import bisect_left
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -64,13 +65,13 @@ WEIGHT_RANGE = (30.0, 200.0)
 
 # Upper bound of zones 1–5 as a fraction of FTP. Zone 6 is everything above.
 ZONE_TOPS = (0.55, 0.75, 0.87, 0.94, 1.05)
+_ZONE_EDGES = tuple(top + 1e-9 for top in ZONE_TOPS)
 ZONE_NAMES = ("Recovery", "Endurance", "Tempo", "Sweet spot", "Threshold", "VO2 max")
 
 
 def zone_of(watts: float, ftp: int) -> int:
     """Zone number 1–6 for a power, relative to FTP."""
-    pct = watts / ftp
-    return next((i + 1 for i, top in enumerate(ZONE_TOPS) if pct <= top + 1e-9), len(ZONE_TOPS) + 1)
+    return bisect_left(_ZONE_EDGES, watts / ftp) + 1
 
 
 def zones(ftp: int) -> list[dict]:
