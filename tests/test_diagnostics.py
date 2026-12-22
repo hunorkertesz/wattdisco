@@ -7,7 +7,8 @@ from wattdisco import __version__
 from wattdisco.core import diagnostics
 from wattdisco.core.clock import Clock
 from wattdisco.core.workouts import default_workout
-from wattdisco.server import Ride, create_app
+from wattdisco.ride import Ride
+from wattdisco.server import create_app
 from wattdisco.sim.simulator import SimSource
 
 

@@ -72,7 +72,8 @@ def test_backup_and_restore_over_the_api(tmp_path):
     from wattdisco.core.clock import Clock
     from wattdisco.core import plans
     from wattdisco.core.workouts import DEFAULT_WORKOUT_ID, default_workout
-    from wattdisco.server import Ride, create_app
+    from wattdisco.ride import Ride
+    from wattdisco.server import create_app
     from wattdisco.sim.simulator import SimSource
 
     folder = data_folder(tmp_path / "data")

@@ -6,7 +6,8 @@ from wattdisco.core.workout import OpenRidePlayer
 from wattdisco.core.workouts import BUILTIN, JUST_RIDE_ID, OPEN_RIDE_SECONDS, default_workout, to_workout
 from wattdisco.core.clock import Clock
 from wattdisco.models import TrainerCommand
-from wattdisco.server import Ride, create_app
+from wattdisco.ride import Ride
+from wattdisco.server import create_app
 from wattdisco.sim.simulator import SimSource
 
 

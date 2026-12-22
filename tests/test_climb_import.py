@@ -8,7 +8,8 @@ from wattdisco.core.climb import Profile
 from wattdisco.core.climb_import import ClimbFileError, import_climb, segments_from_points
 from wattdisco.core.clock import Clock
 from wattdisco.core.workouts import default_workout, to_workout
-from wattdisco.server import Ride, create_app
+from wattdisco.ride import Ride
+from wattdisco.server import create_app
 from wattdisco.sim.simulator import SimSource
 
 M_PER_DEG_LAT = 6_371_000 * 3.141592653589793 / 180  # metres per degree north on the GPX earth

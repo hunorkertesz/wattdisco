@@ -47,7 +47,8 @@ def test_every_built_in_workout_reads_back_the_same_from_its_text():
 def test_text_routes(tmp_path):
     from wattdisco.core.clock import Clock
     from wattdisco.core.workouts import default_workout
-    from wattdisco.server import Ride, create_app
+    from wattdisco.ride import Ride
+    from wattdisco.server import create_app
     from wattdisco.sim.simulator import SimSource
 
     workout = default_workout()

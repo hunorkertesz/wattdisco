@@ -73,12 +73,15 @@ wattdisco/
 │   │   ├── climb.py          climbs: profile from segments, built-in climbs, ClimbPlayer (position by distance, gradient to the trainer)
 │   │   ├── workout.py        workout player: current phase, countdown, target, ERG commands
 │   │   ├── stats.py          on-target %, difference, weighted power, intensity, training load, VI, HR drift
+│   │   ├── updates.py        is there a newer version? asks GitHub once a day (download only)
 │   │   ├── compare.py        sensor comparison: up to 3 sources per kind, per second, each vs A: delta, mean, lag (detrended), correlation, CSV
 │   │   └── recorder.py       writes all samples to rides/<id>.jsonl in the data folder while riding
 │   ├── export/
 │   │   ├── fit.py            jsonl -> .fit
 │   │   └── strava.py         OAuth once (shared app through relay/, or own keys from .env), token refresh, upload, set type and visibility
-│   ├── server.py             FastAPI: REST + WebSocket, serves web/
+│   ├── ride.py               the ride engine: sensors, player, recorder, the state the screens get
+│   ├── server.py             FastAPI: start-up, ride routes, WebSocket, serves web/
+│   ├── api/                  the other routes, one module per area
 │   └── web/                  the pages, shipped inside the package
 │       ├── theme.css         neon tokens, buttons, titles (shared by all pages)
 │       ├── components.js     strip/tabs, sensor chips, neon buttons

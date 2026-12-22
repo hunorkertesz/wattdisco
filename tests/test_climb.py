@@ -23,7 +23,8 @@ from wattdisco.core.summary import build_summary
 from wattdisco.core.workouts import BUILTIN, climb_spec, default_workout, to_workout
 from wattdisco.export.fit import build_fit
 from wattdisco.models import TrainerCommand
-from wattdisco.server import Ride, create_app
+from wattdisco.ride import Ride
+from wattdisco.server import create_app
 from wattdisco.sim.simulator import SimSource
 
 

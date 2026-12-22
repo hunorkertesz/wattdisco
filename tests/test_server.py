@@ -15,7 +15,8 @@ from wattdisco.core.recorder import new_ride_id
 from wattdisco.core.workouts import default_workout
 from wattdisco.models import Phase, Workout
 from wattdisco.core.workout import WorkoutPlayer
-from wattdisco.server import Ride, create_app, workout_payload
+from wattdisco.ride import Ride, workout_payload
+from wattdisco.server import create_app
 from wattdisco.sim.simulator import SimSource
 
 WORKOUT = Workout(
@@ -928,7 +929,7 @@ def test_review_survives_a_restart(tmp_path):
 def test_recent_average_skips_gaps():
     from collections import deque
 
-    from wattdisco.server import recent_average
+    from wattdisco.ride import recent_average
 
     values = deque([100] * 50 + [None, 200, 300], maxlen=600)
     assert recent_average(values, 2) == 250
@@ -1119,7 +1120,7 @@ def test_notes_delete_undo_and_trash(client):
 
 
 def test_strava_title_and_description_carry_the_ride():
-    from wattdisco.server import default_description, default_title
+    from wattdisco.ride import default_description, default_title
 
     ride = {"name": "Sweet spot 3 × 4", "duration": 1680, "workout": {}, "climb": None, "ftp_estimate": None,
             "basic": {"avg_power": 201.4, "avg_hr": 142.2, "max_hr": 168, "avg_cadence": 88.4, "distance_km": 25.31},
@@ -1269,7 +1270,7 @@ def test_pictures_are_saved_into_one_folder_without_asking(tmp_path):
 def test_a_ride_loop_step_that_fails_is_logged_and_the_loop_goes_on(caplog):
     import asyncio
 
-    from wattdisco.server import _carry_on
+    from wattdisco.ride import _carry_on
 
     steps = []
     for n in range(3):
