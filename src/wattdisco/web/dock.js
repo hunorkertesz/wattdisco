@@ -56,9 +56,11 @@ export function setupDock({ app, docks, keys = {} }) {
   });
 
   // show the pinned docks now (e.g. End ride once the workout is over); they stay while pinned
+  // settle(): what is no longer pinned fades (the menu, as a ride starts)
   // peek(ms): every dock for a moment (the first ride: so the rider sees where the controls are)
   return {
     show: () => { for (const e of entries) if (e.pinned()) open(e); },
+    settle: () => { for (const e of entries) later(e, LEAVE_MS); }, // no longer pinned: fade as usual
     peek: (ms = 5000) => { for (const e of entries) { open(e); later(e, ms); } },
   };
 }

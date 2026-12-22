@@ -14,13 +14,16 @@
     flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
     padding: clamp(6px, 1.4vh, 12px) var(--gutter);
   }
-  .head .neon-title { font-size: clamp(28px, 3.4vw, 40px); }
+  /* one line: back, title, what is compared; the chart's settings, the clock and the export on the right */
+  .head__left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .head .back-link { margin: 0; }
+  .head .neon-title { font-size: clamp(18px, 1.8vw, 26px); white-space: nowrap; }
   .head__right { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
   .smooth, .align { display: inline-flex; align-items: center; gap: 8px; }
   .align .mono { font-size: 11px; }
   .smooth .mono { font-size: 11px; }
-  .timer { display: flex; flex-direction: column; align-items: flex-end; margin-right: 8px; }
-  .timer b { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .timer { display: flex; align-items: center; gap: 10px; }
+  .timer b { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .timer .rec::before {
     content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%;
     background: var(--pink); box-shadow: 0 0 8px var(--pink); vertical-align: middle; animation: rec 1.2s ease-in-out infinite;
@@ -33,9 +36,9 @@
   .card { width: auto; min-width: 0; min-height: 0; padding: clamp(10px, 1.8vh, 16px) 22px; gap: 8px; }
   .body {
     flex: 1; min-height: 0; display: grid; gap: 6px 20px;
-    grid-template-columns: minmax(170px, 21%) minmax(0, 1fr) minmax(170px, 21%);
+    grid-template-columns: clamp(180px, 19%, 280px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto auto;
-    grid-template-areas: "now chart mean" "now strip mean" "now diffs mean";
+    grid-template-areas: "now chart" "now strip" "now diffs";
   }
   .body[hidden] { display: none; }
   .card__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -64,7 +67,12 @@
   .extras .val small { font-size: 12px; color: var(--muted); }
   .tiles { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }
   .tiles--now { grid-area: now; }
-  .tiles--mean { grid-area: mean; }
+  /* the ride's mean, in the same tile under the reading of the moment */
+  .tile__row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; min-width: 0; }
+  .tile__mean { display: flex; align-items: baseline; gap: 6px; }
+  .tile__mean .mono { font-size: 11px; color: var(--muted); }
+  .tile__mean b { font-size: clamp(17px, 2.6vh, 24px); font-weight: 600; color: var(--white); font-variant-numeric: tabular-nums; }
+  .tile__mean small { font-size: 12px; color: var(--muted); }
   .tile {
     display: flex; flex-direction: column; justify-content: center; gap: 0; padding: 4px 14px; min-width: 0; min-height: 0;
     background: var(--row); border: 1px solid var(--line); border-radius: 12px; color: inherit; font: inherit; text-align: left;
@@ -81,7 +89,7 @@
   .tile__v span { font-size: 18px; }
   .tiles[data-n="3"] .tile__v b { font-size: clamp(20px, min(2.8vw, 3.6vh), 40px); }
   .tiles[data-n="3"] .tile .state { display: none; }
-  .tile .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .state { display: block; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tile .state.is-warn { color: var(--yellow); }
   .tile .lock {
     align-self: flex-start; margin-top: 2px; padding: 1px 8px; border-radius: 999px; font-size: 11px;
@@ -107,20 +115,19 @@
   [hidden] { display: none !important; }
   @media (max-height: 700px) and (min-width: 601px) {
     .head { gap: 8px; }
-    .head .neon-title { font-size: 24px; }
-    .timer b { font-size: 20px; }
+    .timer b { font-size: 18px; }
     .card { padding: 8px 18px; gap: 4px; }
     .cards { gap: 8px; padding-bottom: 8px; }
 
     .tile__name .mono, .tile .state { font-size: 11px; }
   }
   @media (max-width: 1000px) and (min-width: 601px) {
-    .body { grid-template-columns: minmax(140px, 22%) minmax(0, 1fr) minmax(140px, 22%); gap: 6px 12px; }
+    .body { grid-template-columns: minmax(150px, 24%) minmax(0, 1fr); gap: 6px 12px; }
     .drow { gap: 4px 12px; padding: 5px 10px; }
   }
   /* half a screen: the numbers run across the whole card under the tiles, so the chart keeps its height */
   @media (max-width: 1000px) and (min-width: 601px), (max-height: 620px) and (min-width: 601px) {
-    .body { grid-template-areas: "now chart mean" "now strip mean" "diffs diffs diffs"; }
+    .body { grid-template-areas: "now chart" "now strip" "diffs diffs"; }
     .strip-chart { height: 24px; }
   }
   @media (max-height: 620px) and (min-width: 601px) { .card__top .hint { display: none; } }
@@ -129,9 +136,11 @@
     .page { height: auto; min-height: 100dvh; }
     .cards { grid-template-rows: none; }
     .body {
-      grid-template-columns: 1fr 1fr; grid-template-rows: none;
-      grid-template-areas: "now mean" "chart chart" "strip strip" "diffs diffs";
+      grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+      grid-template-areas: "now" "chart" "strip" "diffs";
     }
+    .tiles--now { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+    .head__left { flex-wrap: wrap; }
     .chart { height: 180px; }
   }
 </style>
@@ -140,14 +149,13 @@
 <div class="page">
   <header class="strip" id="strip"></header>
   <div class="head">
-    <div>
+    <div class="head__left">
       <a class="back-link mono" id="back" href="/train">‹ Workout</a>
-      <h1 class="neon-title">Sensor comparison</h1>
-      <span class="mono" id="sub"></span>
+      <h1 class="neon-title" id="title">Sensor comparison</h1>
     </div>
     <div class="head__right">
       <span class="smooth"><span class="mono">Chart</span><span id="smooth"></span></span>
-      <span class="align" title="Moves each source back by its lag, so the lines sit on each other and only real differences show"><span class="mono">Line up lag</span><span id="align"></span></span>
+      <span class="align" title="Moves each source back by its lag, so the lines sit on each other and only real differences show"><span class="mono">Line up</span><span id="align"></span></span>
       <div class="timer" id="timer" hidden><span class="mono rec" id="rec">Recording</span><b id="elapsed">0:00</b></div>
       <a class="btn btn--primary" id="csv" href="/api/compare/export.csv" download hidden>Export CSV</a>
     </div>
@@ -172,7 +180,6 @@
     <canvas class="chart" aria-hidden="true"></canvas>
     <canvas class="strip-chart" aria-hidden="true"></canvas>
     <div class="diffs"></div>
-    <div class="tiles tiles--mean"></div>
   </div>
   <div class="empty" hidden>
     <span class="mono need"></span>
@@ -261,21 +268,22 @@ function trailing(values, n) {
 
 // ---------- rendering ----------
 
-function tile(source, color, value, unit, state, clickable, warn = false) {
-  const t = el(clickable ? "button" : "div", "tile");
-  if (clickable) {
-    t.type = "button";
-    t.title = source.label === "A" ? "Reference source" : `Compare against ${source.name}`;
-  }
+function tile(source, color, value, unit, state, warn = false) {
+  const t = el("button", "tile");
+  t.type = "button";
+  t.title = source.label === "A" ? `${source.name} · the reference source` : `Compare against ${source.name}`;
   t.style.setProperty("--c", color);
   const name = el("div", "tile__name");
   name.append(el("i"), el("span", "mono name", `${source.label} · ${source.name}`));
-  if (!clickable) name.title = source.name; // the full name when it does not fit
   const v = el("div", "tile__v");
   v.append(el("b", "", value == null ? "--" : Math.round(value)), el("span", "", unit));
   const st = el("span", `mono state${warn ? " is-warn" : ""}`, state);
   st.title = state;
-  t.append(name, v, st);
+  const mean = el("div", "tile__mean");
+  mean.append(el("span", "mono", "Mean"), el("b", "", source.mean == null ? "--" : Math.round(source.mean)), el("small", "", unit));
+  const row = el("div", "tile__row"); // side by side where there is room, else under each other
+  row.append(v, mean);
+  t.append(name, row, st);
   if (source.cadence_lock) {
     const lock = el("span", "mono lock", "Follows your cadence?");
     lock.title = "This heart rate sits on your cadence while the other sensor reads something else: an optical sensor counting pedal strokes. Tighten it or move it.";
@@ -360,17 +368,14 @@ function renderCard(kind, data) {
   }
   const finished = mode === "finished";
   const now = card.querySelector(".tiles--now");
-  const mean = card.querySelector(".tiles--mean");
-  now.dataset.n = mean.dataset.n = sources.length;
+  now.dataset.n = sources.length;
   now.replaceChildren(...sources.map((s, i) => {
     const health = finished ? { text: "Max over the ride", warn: false } : healthText(s);
-    const t = tile(finished ? { ...s, cadence_lock: false } : s, k.colors[i], finished ? s.max : s.now, k.unit, health.text, true, health.warn);
+    const t = tile(finished ? { ...s, cadence_lock: false } : s, k.colors[i], finished ? s.max : s.now, k.unit, health.text, health.warn);
     t.classList.toggle("is-ref", i === 0);
     t.addEventListener("click", () => i > 0 && setReference(kind, s.id));
     return t;
   }));
-  mean.replaceChildren(...sources.map((s, i) =>
-    tile({ ...s, cadence_lock: false }, k.colors[i], s.mean, k.unit, finished ? "Mean over the ride" : "Mean so far", false)));
 
   const verdicts = data.diffs.map((d) => d.verdict).filter(Boolean);
   const vbox = card.querySelector(".verdict");
@@ -441,7 +446,7 @@ function render(c) {
   const sim = ["power", "hr"].some((kind) => c?.[kind]?.sources.some((s) => s.id.startsWith("sim-")));
   const np = count("power");
   const nh = count("hr");
-  $("sub").textContent = mode === "idle" ? "Runs with every workout"
+  $("title").title = mode === "idle" ? "Runs with every workout"
     : `${np} power source${np === 1 ? "" : "s"} · ${nh} heart rate sensor${nh === 1 ? "" : "s"}${sim ? " · simulated" : ""}`
       + (mode === "finished" ? ` · ride ${rideLabel(rideId)}` : "");
   $("timer").hidden = mode === "idle";

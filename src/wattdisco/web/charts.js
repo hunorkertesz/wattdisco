@@ -109,6 +109,13 @@ const HR_MIN = 60;
 const HR_MAX = 200;
 export const NOW_AT = 0.4; // NOW line sits at 40 % of the window while riding
 
+// Which phase the time falls in (the number of phases once the workout is over).
+function phaseAt(workout, t) {
+  let end = 0, i = 0;
+  for (const p of workout.phases) { end += p.seconds; if (t < end) return i; i++; }
+  return i;
+}
+
 /**
  * Draw the workout chart.
  * span: visible seconds, or null to fit the whole workout.
@@ -170,13 +177,16 @@ export function drawWorkoutChart(canvas, { workout, history, t, span, ftp }) {
       const w0 = phase.watts;
       const w1 = phase.watts_end ?? phase.watts;
       if (s1 >= start && s0 <= start + visible) {
+        // what is ridden fades back, the phase you are in glows, what is coming waits as drawn in every preview
+        const here = t >= s0 && t < s1, ridden = t >= s1;
+        ctx.globalAlpha = ridden ? 0.38 : 1;
         const segs = zoneSegments(s0, s1, w0, w1, ftp);
         const xa = (s) => (s === s0 ? x(s) + gap : s === s1 ? x(s) - gap : x(s));
         for (const seg of segs) {
           const color = zoneColor(seg.zone);
           const fill = ctx.createLinearGradient(0, Math.min(yP(seg.wa), yP(seg.wb)), 0, bottom);
-          fill.addColorStop(0, hexToRgba(color, FILL_TOP_ALPHA));
-          fill.addColorStop(1, hexToRgba(color, FILL_BOTTOM_ALPHA));
+          fill.addColorStop(0, hexToRgba(color, here ? Math.min(1, FILL_TOP_ALPHA * 1.35) : FILL_TOP_ALPHA));
+          fill.addColorStop(1, hexToRgba(color, here ? FILL_BOTTOM_ALPHA * 1.9 : FILL_BOTTOM_ALPHA));
           ctx.beginPath();
           ctx.moveTo(xa(seg.a), yP(seg.wa));
           ctx.lineTo(xa(seg.b), yP(seg.wb));
@@ -212,12 +222,13 @@ export function drawWorkoutChart(canvas, { workout, history, t, span, ftp }) {
           ctx.textAlign = "left";
           ctx.fillText(label, lx, Math.min(yP(w0), yP(w1)) - 14);
         }
+        ctx.globalAlpha = 1;
       }
       s0 = s1;
     }
   };
   if (span == null) {
-    still(canvas, ctx, JSON.stringify([total, pMax, step, ftp, getZoneTops(), workout.phases]), backdrop);
+    still(canvas, ctx, JSON.stringify([total, pMax, step, ftp, getZoneTops(), workout.phases, phaseAt(workout, t)]), backdrop);
   } else {
     backdrop(ctx); // zoomed in, it scrolls with the ride
   }
@@ -239,7 +250,7 @@ export function drawWorkoutChart(canvas, { workout, history, t, span, ftp }) {
     ctx.lineJoin = "round";
     ctx.stroke();
   };
-  series(2, yH, hrColor, 2.5);
+  series(2, yH, hexToRgba(hrColor, 0.7), 1.5); // quieter than power, which leads
   series(1, yP, hexToRgba(css("--clean-bg"), 0.9), 7); // dark outline lifts the line off the blocks
   series(1, yP, powerColor, 2.5);
 
@@ -263,7 +274,7 @@ export function drawWorkoutChart(canvas, { workout, history, t, span, ftp }) {
       ctx.lineWidth = 2; ctx.strokeStyle = css("--clean-bg"); ctx.stroke();
     }
     if (last[2] != null) {
-      ctx.beginPath(); ctx.arc(nx, yH(last[2]), 5, 0, 2 * Math.PI); ctx.fillStyle = hrColor; ctx.fill();
+      ctx.beginPath(); ctx.arc(nx, yH(last[2]), 3.5, 0, 2 * Math.PI); ctx.fillStyle = hrColor; ctx.fill();
     }
   }
 
@@ -823,28 +834,29 @@ export function drawDiffStrip(canvas, series, colors, window = 120, labels = ["�
 // ---------- big numbers ----------
 
 /** Track around the target: the ±5 % band, the target tick and a dot for the rider's power. */
-export function drawTargetBar(canvas, power, target, ftp) {
+// color, band and span: another value than power (cadence: its own colour, ±5 rpm on a ±20 rpm track).
+export function drawTargetBar(canvas, power, target, ftp, { color: own = null, band: near = null, span: reach = null } = {}) {
   const { ctx, w, h } = fit(canvas);
   const mid = h / 2;
   ctx.fillStyle = css("--clean-line");
   ctx.beginPath(); ctx.roundRect(0, mid - 3, w, 6, 3); ctx.fill();
   if (!target) return;
-  const span = target * 0.25; // the track shows target ± 25 %
+  const span = reach ?? target * 0.25; // the track shows target ± 25 %
   const x = (watts) => Math.max(7, Math.min(w - 7, w / 2 + ((watts - target) / span) * (w / 2)));
-  const color = zoneColor(zoneOf(target, ftp));
-  const band = target * 0.05;
+  const color = own ?? zoneColor(zoneOf(target, ftp));
+  const band = near ?? target * 0.05;
   ctx.fillStyle = hexToRgba(color, 0.3);
   ctx.beginPath(); ctx.roundRect(x(target - band), mid - 9, x(target + band) - x(target - band), 18, 3); ctx.fill();
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(w / 2) - 2, mid - 11, 4, 22);
   if (power != null) {
     ctx.beginPath(); ctx.arc(x(power), mid, 7, 0, 2 * Math.PI);
-    ctx.fillStyle = zoneColor(zoneOf(power, ftp)); ctx.fill();
+    ctx.fillStyle = own ?? zoneColor(zoneOf(power, ftp)); ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = css("--clean-bg"); ctx.stroke();
   }
 }
 
-/** Whole workout as a thin strip: done part bright, the rest dim, NOW marker. */
+/** Whole workout as a strip: what is ridden fades back, what is coming stays bright, NOW marker. */
 export function drawProgressStrip(canvas, workout, ftp, elapsed) {
   const { ctx, w, h } = fit(canvas);
   if (!workout?.phases.length) return;
@@ -858,7 +870,7 @@ export function drawProgressStrip(canvas, workout, ftp, elapsed) {
     const s1 = s0 + phase.seconds;
     for (const seg of zoneSegments(s0, s1, phase.watts, phase.watts_end ?? phase.watts, ftp)) {
       const color = zoneColor(seg.zone);
-      for (const [from, to, alpha] of [[seg.a, Math.min(seg.b, elapsed), 0.75], [Math.max(seg.a, elapsed), seg.b, 0.25]]) {
+      for (const [from, to, alpha] of [[seg.a, Math.min(seg.b, elapsed), 0.32], [Math.max(seg.a, elapsed), seg.b, 0.72]]) {
         if (to <= from) continue;
         const wa = seg.wa + ((seg.wb - seg.wa) * (from - seg.a)) / (seg.b - seg.a);
         const wb = seg.wa + ((seg.wb - seg.wa) * (to - seg.a)) / (seg.b - seg.a);

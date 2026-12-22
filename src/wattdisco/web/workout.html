@@ -16,6 +16,8 @@
     <div class="hud__title">
       <h1 class="neon-title" id="title">Workout</h1>
       <span class="mono" id="progress"></span>
+      <!-- nerd mode: the intervals already done, each with its average and whether it was on target -->
+      <div class="done-ints nerd-only" id="done-ints" aria-label="Finished intervals" hidden></div>
       <a class="sensor-alert" id="sensor-alert" href="/compare.html" role="status" hidden></a>
     </div>
     <div class="hud__power">
@@ -26,7 +28,11 @@
       <div class="num" id="power-num"><span id="power">--</span><span class="num__u">W</span></div>
       <canvas class="trace--power" id="power-trace" aria-hidden="true"></canvas>
       <!-- a climb: the road just ahead in place of the power trace, you as the dot (road.js) -->
-      <canvas class="road-mini" id="road" role="img" aria-label="The road just ahead, with you on it" hidden></canvas>
+      <div class="road-box" id="road-box" hidden>
+        <canvas class="road-mini" id="road" role="img" aria-label="The road just ahead, with you on it"></canvas>
+        <span class="mono road-next" id="road-bend" title="The next bend"></span>
+        <span class="mono road-next road-next--steep" id="road-steep" title="The next steep section"></span>
+      </div>
     </div>
     <div class="hud__right">
       <!-- Extra metric tiles sit between power and the interval info, only when some are chosen. -->
@@ -34,9 +40,10 @@
       <div class="hud__phase">
         <span class="phase-badge" id="phase-badge">--</span>
         <span class="countdown" id="countdown" aria-label="Time left in this phase">--:--</span>
-        <span class="mono" id="next"></span>
+        <!-- how much of this phase is left (a climb: how far up you are) -->
+        <span class="phase-bar" id="phase-bar" aria-hidden="true" hidden></span>
         <!-- the next phases as small blocks in their zone colour, with their watts: what is coming, at a glance -->
-        <div class="upcoming" id="upcoming" aria-hidden="true"></div>
+        <div class="next-row"><span class="mono" id="next"></span><div class="upcoming" id="upcoming" aria-hidden="true"></div></div>
       </div>
     </div>
   </section>
@@ -81,6 +88,11 @@
       <button class="btn btn--sm btn--warn" type="button" id="pause">Pause <kbd>Space</kbd></button>
       <button class="btn btn--sm btn--danger" type="button" id="end-ride">End ride</button>
     </nav>
+    <!-- a phone: the ride on one screen, everything else behind one button (the two docks unfold above and below the chart) -->
+    <div class="phone-bar no-picture" id="phone-bar">
+      <button class="btn btn--sm btn--warn" type="button" id="phone-pause">Pause</button>
+      <button class="btn btn--sm" type="button" id="phone-controls" aria-expanded="false" aria-controls="dock dock-ride">Controls</button>
+    </div>
     <!-- Where each dock appears on hover; the handle is the hint that it is there. -->
     <div class="dock-zone dock-zone--top no-picture" id="zone-top"><button class="dock-handle" type="button" aria-label="Show view controls"></button></div>
     <div class="dock-zone dock-zone--bottom no-picture" id="zone-ride"><button class="dock-handle" type="button" aria-label="Show interval and ride controls"></button></div>
@@ -91,19 +103,18 @@
     </div>
   </section>
 
+  <!-- three columns on the same lines: label, number, live trace or control, small print. Nerd mode adds a ring on
+       the outside of the left and the right column. -->
   <section class="numbers">
     <div class="metric metric--target" id="target-box">
-      <div class="metric__head">
-        <span class="mono target-label basic-only">Target</span>
-        <div id="mode"></div>
-      </div>
-      <div class="num basic-only"><span id="target">--</span><span class="num__u" id="target-unit">W</span></div>
-      <span class="mono target-diff basic-only" id="target-diff">±5 %</span>
-      <div class="nerd-target nerd-only">
-        <!-- Target ring: the dot runs round the ring as power goes under or over the target. -->
-        <svg class="ring" id="ring" viewBox="0 0 120 120" role="img" aria-label="Power against target"></svg>
-        <div class="stat stat--target"><span class="mono" id="n-stat-label">On target · this interval</span>
-          <div class="num"><span id="n-on-target">--</span><span class="num__u" id="n-stat-unit">%</span></div></div>
+      <!-- Target ring: the dot runs round the ring as power goes under or over the target. -->
+      <svg class="ring nerd-only" id="ring" viewBox="0 0 120 120" role="img" aria-label="Power against target"></svg>
+      <div class="col" id="target-col">
+        <span class="mono col__label target-label basic-only">Target</span>
+        <span class="mono col__label nerd-only nerd-plan">On target</span>
+        <div class="num col__num basic-only"><span id="target">--</span><span class="num__u" id="target-unit">W</span></div>
+        <div class="num col__num nerd-only nerd-plan" title="The share of this interval's seconds within ±5 % of the target"><span id="n-on-target">--</span><span class="num__u">%</span></div>
+        <div class="col__mid col__mid--mode"><div id="mode"></div></div>
         <!-- A climb in nerd mode: speed, VAM, W/kg and the time to the top at your recent power. -->
         <div class="climb-stats" id="climb-stats" hidden>
           <div class="climb-stat"><span class="mono">Speed</span><b id="c-speed">--</b><span class="mono climb-stat__u" id="c-speed-u">km/h</span></div>
@@ -118,32 +129,29 @@
           <div class="climb-stat" title="Your power over the last 30 s per kilogram of body weight"><span class="mono">W/kg</span><b id="o-wkg">--</b><span class="mono climb-stat__u">30 s</span></div>
           <div class="climb-stat" title="Riding time (pauses don't count)"><span class="mono">Time</span><b id="o-time">--</b><span class="mono climb-stat__u">riding</span></div>
         </div>
+        <div class="col__cap">
+          <span class="mono target-diff basic-only" id="target-diff">±5 %</span>
+          <span class="mono trainer-status" id="trainer-status" role="status"></span>
+        </div>
       </div>
-      <span class="mono trainer-status" id="trainer-status" role="status"></span>
     </div>
     <div class="metric metric--hr">
-      <span class="mono" id="hr-label">HEART RATE</span>
-      <div class="num" id="hr-num"><span id="hr">--</span><span class="num__u">bpm</span></div>
-      <canvas class="trace--hr" id="hr-trace" aria-hidden="true"></canvas>
-      <span class="avg30 avg30--hr nerd-only" id="hr-avg30-box" title="Average heart rate over the last 30 seconds"><span id="hr-avg-pick"></span><b id="hr-avg30">--</b><span class="mono">bpm</span></span>
+      <div class="col">
+        <span class="mono col__label" id="hr-label">HEART RATE</span>
+        <div class="num col__num" id="hr-num"><span id="hr">--</span><span class="num__u">bpm</span></div>
+        <div class="col__mid"><canvas class="trace--hr" id="hr-trace" aria-hidden="true"></canvas></div>
+        <div class="col__cap"><span class="avg30 avg30--hr nerd-only" id="hr-avg30-box" title="Average heart rate over the last 30 seconds"><span id="hr-avg-pick"></span><b id="hr-avg30">--</b><span class="mono">bpm</span></span></div>
+      </div>
     </div>
     <div class="metric metric--cadence">
-      <span class="mono cadence-label basic-only">Cadence</span>
-      <div class="num basic-only" id="cad-num"><span id="cadence">--</span><span class="num__u">rpm</span></div>
-      <canvas class="trace--cadence basic-only" id="cad-trace" aria-hidden="true"></canvas>
-      <div class="cad-bar basic-only" id="cad-bar"></div>
-      <div class="nerd-cadence nerd-only">
-        <div class="nerd-cadence__main">
-          <span class="mono cadence-label">Cadence</span>
-          <div class="num cad-big"><span id="n-cadence">--</span><span class="num__u">rpm</span></div>
-          <div class="cad-bar" id="n-cad-bar"></div>
-        </div>
-        <!-- Power source difference: the dot moves left when A reads lower than B, right when higher. -->
-        <div class="nerd-source">
-          <svg class="ring ring--source" id="src-ring" viewBox="0 0 120 120" role="img" aria-label="Difference between power sources"></svg>
-          <span class="mono src-label" id="n-src-label">Power sources</span>
-        </div>
+      <div class="col">
+        <span class="mono col__label cadence-label">Cadence</span>
+        <div class="num col__num" id="cad-num"><span id="cadence">--</span><span class="num__u">rpm</span></div>
+        <div class="col__mid basic-only"><canvas class="trace--cadence" id="cad-trace" aria-hidden="true"></canvas></div>
+        <div class="col__cap"><div class="cad-bar" id="cad-bar"></div></div>
       </div>
+      <!-- Power source difference: the dot moves left when A reads lower than B, right when higher. -->
+      <svg class="ring ring--source nerd-only" id="src-ring" viewBox="0 0 120 120" role="img" aria-label="Difference between power sources"></svg>
     </div>
   </section>
 
@@ -192,11 +200,12 @@
 </div>
 
 <script type="module">
-import { PHASE_LABEL, chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, saveScreen, setZoneTops, toast, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
+import { chipGroup, effortColor, el, fmtClock, fmtNum, gradeColor, neonSelect, renderDeviceChips, renderStrip, renderSensorAlert, saveScreen, setZoneTops, toast, zoneColor, zoneOf, holdScreen, helpCard } from "/components.js";
 import { Trace, drawClimbProfile, drawWorkoutChart } from "/charts.js";
-import { CLIMB_CREDIT, RoadView } from "/road.js";
+import { CLIMB_CREDIT, RoadView, roadAhead } from "/road.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
 import { connectLive } from "/live.js";
+import { nextWords, phaseBar, phaseLabel as label, quietStrip, renderIntervals, ridden, rideMoments, setParts } from "/ride-view.js";
 import { distance as inDistance, distanceUnit, imperial, metricInUnits, setUnits, speed as inSpeed, speedUnit } from "/units.js";
 import { addSoundButton, blocked as soundBlocked, rideCues, unlockSound } from "/sound.js";
 
@@ -251,11 +260,14 @@ $("zoom-fit").onclick = () => setZoom({ ...zoom, fit: !zoom.fit });
 // Nerd mode: more numbers around the power, remembered per browser.
 let nerd = false;
 try { nerd = localStorage.getItem("wd.nerd") === "1"; } catch {}
+const helpOver = document.querySelector(".chart-area"); // over the chart only: every number stays in view
 const nerdHelp = helpCard("workout-nerd", {
+  over: helpOver,
   title: "Nerd mode · what you see",
   items: [
     ["Target ring", "The dot moves round as your power goes under (left) or over (right) the target. The marked band is ±5 %."],
     ["On target", "The share of this interval's seconds you rode within ±5 % of the target."],
+    ["Finished intervals", "Under the workout's name: each interval's average power, ✓ on target, ▲ over, ▼ under."],
     ["Teal ring", "How far your two power sources (trainer and power meter) read apart. The band is ±2 %."],
     ["Average pills", "Power and heart rate averaged over the last 30 s; tap the pill to pick 1, 5 or 10 minutes."],
     ["Cadence bar", "The line moves left or right of the mark as you pedal slower or faster than this phase's cadence target."],
@@ -266,6 +278,7 @@ const nerdHelp = helpCard("workout-nerd", {
 });
 // On a climb the same places show the road: its own card, also shown once.
 const climbHelp = helpCard("climb-nerd", {
+  over: helpOver,
   title: "Nerd mode on a climb · what you see",
   items: [
     ["Gradient ring", "The road's gradient here. The dot moves right as it gets steeper, left on a descent; the marked band is ±5 %."],
@@ -289,6 +302,7 @@ let helpShown = false; // opened once the screen knows whether this is a climb
 function setNerd(on) {
   nerd = on;
   if (on && helpShown) help().maybeOpen();
+  if (!on) { nerdHelp.close(); climbHelp.close(); }
   try { localStorage.setItem("wd.nerd", on ? "1" : "0"); } catch {}
   $("app").classList.toggle("is-nerd", on);
   for (const b of document.querySelectorAll("[data-view]")) {
@@ -376,6 +390,13 @@ function hintControls() {
 }
 $("pause").onclick = togglePause;
 $("resume").onclick = togglePause;
+$("phone-pause").onclick = togglePause;
+$("phone-controls").onclick = () => {
+  const open = $("app").classList.toggle("is-unfolded");
+  $("phone-controls").setAttribute("aria-expanded", String(open));
+  $("phone-controls").textContent = open ? "Hide controls" : "Controls";
+  render(live.store); // the chart has another size now
+};
 const end = { hold: "Hold to end…", confirm: "Press again to end", busy: "Saving…",
   action: async () => { ending = true; render(live.store); try { await endRide(); } finally { ending = false; } } };
 holdToConfirm($("end-ride"), end);
@@ -394,9 +415,12 @@ confirmTwice($("skip"), { label: "Skip", confirm: "Tap again to skip", busy: "Sk
 
 const zoomIn = () => $("zoom-in").disabled || $("zoom-in").click();
 const zoomOut = () => $("zoom-out").disabled || $("zoom-out").click();
+const menu = quietStrip($("app"), $("strip"));
+const moments = rideMoments($("app"), document.querySelector(".chart-wrap"));
 const dock = setupDock({
   app: $("app"),
   docks: [
+    menu.entry,
     { dock: $("dock"), zone: $("zone-top") },
     { dock: $("dock-ride"), zone: $("zone-ride"), pinned: () => rideDone }, // workout over: keep End ride in view
   ],
@@ -503,11 +527,11 @@ function renderExtras(s) {
 }
 
 const fmtDuration = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
-const label = (kind) => PHASE_LABEL[kind] ?? String(kind).toUpperCase();
 let lastHr = null;
 let lastPowerT = -1;
 
 const km = (m) => `${inDistance(m / 1000).toFixed(m < 10000 ? 2 : 1)} ${distanceUnit().toUpperCase()}`;
+const near = (m) => (imperial() ? `${Math.round(m * 1.09361 / 10) * 10} YD` : `${Math.round(m / 10) * 10} M`); // a short way ahead
 const height = (m) => (imperial() ? `${Math.round(m * 3.28084)} FT` : `${Math.round(m)} M`);
 const pct = (g) => (g == null ? "--" : `${g < 0 ? "−" : ""}${Math.abs(g).toFixed(1)}`);
 
@@ -522,11 +546,12 @@ function renderHud(store, s, w) {
   if (w.interval && w.interval.n > 0 && !w.done) parts.push(`INTERVAL ${w.interval.n} / ${w.interval.of}`);
   parts.push(`${fmtClock(Math.min(w.elapsed, w.total))} / ${fmtClock(w.total)}`);
   if (store.speed !== 1) parts.push(`SIM ×${store.speed}`);
-  $("progress").textContent = parts.join(" · ");
+  setParts($("progress"), parts);
 
   renderHeartRate(s);
   renderPhase(w);
   renderUpcoming(store, w);
+  if (nerd) renderIntervals($("done-ints"), store, w);
 }
 
 // The ride so far, on the pause card: riding seconds, average power and training load (weighted power over 30 s,
@@ -590,24 +615,21 @@ function renderPhase(w) {
     badge.textContent = "DONE";
     badge.style.background = "";
     $("countdown").textContent = "00:00";
-    $("next").textContent = "WORKOUT COMPLETE";
+    setParts($("next"), ["WORKOUT COMPLETE"]);
   } else {
     badge.textContent = w.target_zone ? `Z${w.target_zone} · ${label(w.kind)}` : label(w.kind); // the zone in words too, not only colour
     badge.style.background = zoneColor(w.target_zone);
     $("countdown").textContent = fmtClock(Math.ceil(w.seconds_left));
-    $("next").textContent = w.next
-      ? `NEXT · ${label(w.next.kind)} ${w.next.watts} W · ${fmtDuration(w.next.seconds)}`
-      : "LAST PHASE";
+    setParts($("next"), [w.next ? "NEXT" : "LAST PHASE"]); // the blocks beside it say what
+    $("next").setAttribute("aria-label", nextWords(w));
   }
 }
 
 // Just riding: the clock counts up; no phases, no target.
 function renderOpenHud(store, s, w) {
-  const parts = [fmtClock(Math.round(w.elapsed))];
-  const dist = metricValue(s, "distance");
-  if (dist != null) parts.push(`${inDistance(dist).toFixed(1)} ${distanceUnit().toUpperCase()} (EST.)`);
+  const parts = []; // the clock is big on the right and the distance stands under the speed: said once each
   if (store.speed !== 1) parts.push(`SIM ×${store.speed}`);
-  $("progress").textContent = parts.join(" · ");
+  setParts($("progress"), parts);
   renderHeartRate(s);
   const badge = $("phase-badge");
   badge.classList.remove("phase-badge--grade");
@@ -615,7 +637,7 @@ function renderOpenHud(store, s, w) {
   badge.style.background = "";
   $("countdown").textContent = fmtClock(Math.round(w.elapsed));
   $("countdown").setAttribute("aria-label", "Riding time");
-  $("next").textContent = "NO TARGET · RIDE AS YOU LIKE";
+  setParts($("next"), ["RIDING TIME"]);
   $("next").classList.remove("is-ahead", "is-behind");
 }
 const metricValue = (s, key) => s.metrics?.find((m) => m.key === key)?.value ?? null;
@@ -625,7 +647,7 @@ function renderClimbHud(store, s, w) {
   const c = s.climb;
   const parts = [`${km(c.distance)} OF ${km(c.length)}`, `${height(c.climbed)} OF ${height(c.ascent)} UP`, fmtClock(Math.round(w.elapsed))];
   if (store.speed !== 1) parts.push(`SIM ×${store.speed}`);
-  $("progress").textContent = parts.join(" · ");
+  setParts($("progress"), parts);
   renderHeartRate(s);
   const badge = $("phase-badge");
   badge.textContent = c.top ? "AT THE TOP" : `CLIMB · ${pct(c.grade)} %`;
@@ -634,8 +656,7 @@ function renderClimbHud(store, s, w) {
   $("countdown").textContent = c.top ? height(c.ascent) : km(c.left);
   $("countdown").setAttribute("aria-label", c.top ? "Climbed" : "Distance to the top");
   const ghost = ghostOn ? gapText(c.ghost) : null;
-  $("next").textContent = c.top ? "CLIMB COMPLETE" : ghost ? `${ghost} · ${height(c.ascent - c.climbed)} TO CLIMB`
-    : `TO THE TOP · ${height(c.ascent - c.climbed)} TO CLIMB`;
+  setParts($("next"), c.top ? ["CLIMB COMPLETE"] : [ghost ?? "TO THE TOP", `${height(c.ascent - c.climbed)} TO CLIMB`]);
   $("next").classList.toggle("is-ahead", !!ghost && c.ghost.gap < 0);
   $("next").classList.toggle("is-behind", !!ghost && c.ghost.gap > 0);
 }
@@ -654,7 +675,8 @@ function renderNumbers(store, s, w) {
   $("cadence").textContent = fmtNum(s.cadence);
   traces.cadence.setRate(s.cadence);
   const phase = w.index == null ? null : store.workout.phases[w.index];
-  for (const bar of cadBars) bar(s.cadence, w.done ? null : phase?.cadence);
+  cadBar(s.cadence, w.done ? null : phase?.cadence);
+  $("cad-bar").style.visibility = phase?.cadence && !w.done ? "" : "hidden"; // no target, no empty track
 
   if (climbing && s.climb) {
     renderClimbTarget(s, s.climb);
@@ -733,7 +755,7 @@ const signed = (v, d = 0) => (v == null ? "--" : `${v > 0 ? "+" : v < 0 ? "−" 
 
 // A ring gauge: 270° of arc for −range … +range %, with a band around zero at the top.
 // The dot runs round the ring with the value; the big number and two lines sit inside.
-function makeRing(svg, { range, band, unit }) {
+function makeRing(svg, { range, band, unit, name }) {
   const NS = "http://www.w3.org/2000/svg";
   const R = 48.5;
   const SPAN = 135;
@@ -755,25 +777,29 @@ function makeRing(svg, { range, band, unit }) {
   };
   add("path", { class: "ring__track", d: arc(-SPAN, SPAN) });
   add("path", { class: "ring__band", d: arc((-band / range) * SPAN, (band / range) * SPAN) });
-  add("line", { class: "ring__tick", x1: 60, y1: 6, x2: 60, y2: 17 });
+  add("line", { class: "ring__tick", x1: 60, y1: 5, x2: 60, y2: 18 });
   const dot = add("circle", { class: "ring__dot", r: 6, cx: 60, cy: 11.5 });
-  const big = add("text", { class: "ring__target", x: 60, y: 62, "text-anchor": "middle" }, "--");
-  const unitText = add("text", { class: "ring__unit", x: 60, y: 77, "text-anchor": "middle" }, unit);
-  const sub = add("text", { class: "ring__diff", x: 60, y: 94, "text-anchor": "middle" }, "");
-  return ({ value, pct, text, off, unit: u }) => {
+  const big = add("text", { class: "ring__target", x: 60, y: 60, "text-anchor": "middle" }, "--");
+  const unitText = add("text", { class: "ring__unit", x: 60, y: 75, "text-anchor": "middle" }, unit);
+  const sub = add("text", { class: "ring__diff", x: 60, y: 92, "text-anchor": "middle" }, "");
+  const nameText = add("text", { class: "ring__name", x: 60, y: 113, "text-anchor": "middle" }, name); // in the ring's gap
+  return ({ value, pct, text, off, unit: u, name: n }) => {
     big.textContent = value;
+    nameText.textContent = n ?? name;
     unitText.textContent = u ?? unit;
     sub.textContent = text ?? "";
-    const [x, y] = point(Math.max(-1, Math.min(1, (pct ?? 0) / range)) * SPAN);
-    dot.setAttribute("cx", x.toFixed(2));
-    dot.setAttribute("cy", y.toFixed(2));
+    sub.setAttribute("y", (u ?? unit) ? 92 : 84);
+    // turned round the middle, so it runs along the ring and never cuts across the number
+    dot.style.transform = `rotate(${(Math.max(-1, Math.min(1, (pct ?? 0) / range)) * SPAN).toFixed(1)}deg)`;
     svg.classList.toggle("is-off", !!off);
     svg.classList.toggle("is-empty", pct == null);
   };
 }
 // Target: ±5 % counts as on target. Sources: within ±2 % they agree.
-const targetRing = makeRing($("ring"), { range: 20, band: 5, unit: "W TARGET" });
-const sourceRing = makeRing($("src-ring"), { range: 10, band: 2, unit: "W  A − B" });
+const targetRing = makeRing($("ring"), { range: 20, band: 5, unit: "", name: "W TARGET" });
+const sourceRing = makeRing($("src-ring"), { range: 10, band: 2, unit: "W", name: "SOURCES" });
+const sourceTitle = document.createElementNS("http://www.w3.org/2000/svg", "title"); // which two, on hover
+$("src-ring").prepend(sourceTitle);
 
 // Cadence against the phase's target: the line moves along the bar, ±20 rpm end to end.
 function makeCadenceBar(box) {
@@ -788,7 +814,7 @@ function makeCadenceBar(box) {
     box.classList.toggle("is-off", cadence != null && Math.abs(cadence - target) > 5);
   };
 }
-const cadBars = [makeCadenceBar($("cad-bar")), makeCadenceBar($("n-cad-bar"))];
+const cadBar = makeCadenceBar($("cad-bar"));
 
 // Live climb numbers (core/climb.py ClimbPlayer.live): VAM over the last minute, W/kg and the time to the top
 // at the last 30 s of power, with the finish time on the climb clock in its tooltip.
@@ -822,27 +848,25 @@ function renderNerd(s, w) {
   const n = s.nerd ?? {};
   if (openRide) renderOpenStats(s, w);
   const c = climbing ? s.climb : null;
-  $("n-stat-label").textContent = c ? "Speed" : "On target · this interval";
-  $("n-stat-unit").textContent = c ? speedUnit() : "%";
   if (c) {
     // the dot runs round with the gradient: up the right side for climbing, left for downhill; ±3 % marked as flat-ish
     targetRing({
       value: pct(c.grade),
-      unit: "% GRADIENT",
+      unit: "%",
+      name: "GRADIENT",
       pct: c.grade,
-      text: c.difficulty < 1 ? `TRAINER ${pct(c.trainer_grade)} %` : `${height(c.ascent - c.climbed)} TO CLIMB`,
+      text: c.difficulty < 1 ? `TRAINER ${pct(c.trainer_grade)}` : "",
       off: false,
     });
     renderClimbStats(c, w);
   } else targetRing({
     value: w.target ?? "--",
-    unit: w.adjust ? `W TARGET ${w.adjust > 0 ? "+" : "−"}${Math.abs(w.adjust)}` : "W TARGET",
+    unit: w.adjust ? `${w.adjust > 0 ? "+" : "−"}${Math.abs(w.adjust)} W` : "",
     pct: w.diff == null ? null : n.diff_pct,
-    text: w.diff == null ? "" : `${signed(w.diff)} W · ${signed(n.diff_pct, 1)} %`,
+    text: w.diff == null ? "" : `${signed(w.diff)} W`, // the dot says how much that is
     off: w.on_target === false,
   });
   if (!c) $("n-on-target").textContent = fmtNum(n.on_target_interval_pct);
-  $("n-cadence").textContent = fmtNum(s.cadence);
   const src = n.source_diff;
   sourceRing({
     value: src ? signed(src.diff) : "--",
@@ -850,7 +874,8 @@ function renderNerd(s, w) {
     text: src?.diff_pct == null ? "" : `${signed(src.diff_pct, 1)} %`,
     off: src?.diff_pct != null && Math.abs(src.diff_pct) > 2,
   });
-  $("n-src-label").textContent = src ? `${src.a_name} − ${src.b_name}` : "Second power source needed";
+  const names = src ? `${src.a_name} − ${src.b_name}` : "A second power source is needed";
+  if ($("src-ring").getAttribute("aria-label") !== names) { $("src-ring").setAttribute("aria-label", names); sourceTitle.textContent = names; }
 }
 
 function renderTrainer(s, w) {
@@ -875,7 +900,7 @@ function renderTrainer(s, w) {
   }
   if (openRide) {
     text = w.paused ? "PAUSED · TRAINER ON A FLAT ROAD" : !trainerUp ? "JUST RIDE · NO TRAINER CONNECTED"
-      : t && !t.ok ? `TRAINER · ${t.message.toUpperCase()}` : "JUST RIDE · FLAT ROAD · SHIFT GEARS FOR MORE OR LESS";
+      : t && !t.ok ? `TRAINER · ${t.message.toUpperCase()}` : "FLAT ROAD · USE YOUR GEARS";
     $("trainer-status").textContent = text;
     $("trainer-status").classList.toggle("is-warn", !!(t && !t.ok));
     return;
@@ -885,8 +910,8 @@ function renderTrainer(s, w) {
   else if (!trainerUp) { text = "ERG · NO TRAINER CONNECTED"; warn = true; }
   else if (t && !t.ok) { text = `ERG · ${t.message.toUpperCase()}`; warn = true; }
   else if (w.erg === "released") { text = "ERG RELEASED · CADENCE LOW · PEDAL TO RESUME"; warn = true; }
-  else if (w.erg === "easing" && t?.watts != null) text = `ERG · EASING TO ${w.target ?? t.watts} W`;
-  else if (t && t.mode === "erg" && t.watts != null) text = `ERG · TRAINER HOLDS ${t.watts} W`;
+  else if (w.erg === "easing" && t?.watts != null) text = `EASING TO ${w.target ?? t.watts} W`;
+  else if (t && t.mode === "erg" && t.watts != null) text = `TRAINER HOLDS ${t.watts} W`; // ERG is lit just above
   else text = "ERG · TALKING TO TRAINER…";
   $("trainer-status").textContent = text;
   $("trainer-status").classList.toggle("is-warn", warn);
@@ -909,21 +934,22 @@ function render(store) {
   $("workout-group").hidden = climbing || openRide || !!store.workout.test;
   $("app").classList.toggle("is-open-ride", openRide);
   $("open-stats").hidden = !openRide;
-  $("ring").style.display = openRide ? "none" : "";
   $("climb-stats").hidden = !climbing;
   $("ghost-btn").hidden = !(climbing && s.climb?.ghost);
   $("ghost-btn").setAttribute("aria-pressed", String(ghostOn));
-  $("road").hidden = !climbing;
+  $("road-box").hidden = !climbing;
   $("power-trace").hidden = climbing;
   road.show(climbing);
-  document.querySelector(".nerd-target .stat--target").hidden = climbing || openRide;
   showZoomLabel();
 
   renderDeviceChips(strip.devices, s.devices);
   renderExtras(s);
   renderHud(store, s, w);
   renderNumbers(store, s, w);
+  phaseBar($("phase-bar"), store, w);
   renderRide(s, w);
+  menu.update(s, dock);
+  moments(store);
 
   soundCues(store);
   holdScreen(s.ride?.active);
@@ -940,6 +966,10 @@ function render(store) {
   if (climbing) {
     $("pill").hidden = true;
     road.setClimb(store.workout);
+    const ahead = s.climb && !s.climb.top ? roadAhead(store.workout, s.climb.distance, near) : {};
+    $("road-bend").textContent = ahead.bend ?? "";
+    $("road-steep").textContent = ahead.steep ? `▲ ${ahead.steep}` : "";
+    $("road-steep").style.color = ahead.steep ? gradeColor(parseFloat(ahead.steep)) : "";
     road.update({ distance: s.climb?.distance ?? 0, speed: s.ride?.active && !s.ride.paused ? s.climb?.speed ?? 0 : 0,
       ghost: ghostOn && s.climb?.ghost ? s.climb.ghost.distance : null });
     drawClimbProfile($("chart"), store.workout.profile, {
@@ -967,13 +997,6 @@ function render(store) {
   }
 }
 
-// The workout as it is being ridden: phases the rider made harder or easier (W for one, % for the rest) at their new power.
-function ridden(phase, i, w) {
-  const pct = w.intensities?.[i] ?? 100, add = w.adjustments?.[i] ?? 0;
-  if (pct === 100 && !add) return phase;
-  const at = (watts) => (watts == null ? null : Math.max(20, Math.round(watts * pct / 100) + add));
-  return { ...phase, watts: at(phase.watts), watts_end: at(phase.watts_end) };
-}
 function adjustedWorkout(workout, w) {
   const changed = Object.keys(w.adjustments ?? {}).length || Object.keys(w.intensities ?? {}).length;
   return changed ? { ...workout, phases: workout.phases.map((p, i) => ridden(p, i, w)) } : workout;
@@ -1014,6 +1037,7 @@ function renderPaused(ride) {
   const wasDone = rideDone;
   rideDone = ride.active && live.store.state.workout.done;
   if (rideDone && !wasDone) { dock.show(); showComplete(); }
+  $("app").classList.toggle("is-over", rideDone); // a phone then shows End ride too
   paused = !!ride.paused;
   $("paused").hidden = !paused;
   const why = ride.auto_paused;

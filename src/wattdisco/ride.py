@@ -355,11 +355,15 @@ class Ride:
         if self.finishing:
             raise ValueError("The last ride is still being saved. Try again in a moment.")
 
-    def start_ride(self, mode: str | None = None, smoothing: str | None = None, power_source: str | None = None,
-                   ease: bool = False, wait_for_pedal: bool = False, difficulty: float | None = None) -> str:
+    def check_can_start(self) -> None:
+        """Before anything about the next ride is set: a refused start never touches the ride that is running."""
         if self.active:
             raise ValueError("a ride is already running")
         self._check_finished()
+
+    def start_ride(self, mode: str | None = None, smoothing: str | None = None, power_source: str | None = None,
+                   ease: bool = False, wait_for_pedal: bool = False, difficulty: float | None = None) -> str:
+        self.check_can_start()
         if self.review_id is not None:
             self.set_review(None)  # a new ride: the last one's summary is done with
         if self.interrupted is not None:

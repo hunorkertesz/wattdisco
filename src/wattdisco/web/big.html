@@ -9,45 +9,56 @@
 <link rel="stylesheet" href="/workout.css">
 <style>
   .big-head {
-    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-    padding: 12px var(--gutter); min-height: 112px;
+    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    padding: 14px var(--gutter) 10px; min-height: 104px;
   }
-  .big-head__left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .big-head__left .neon-title { font-size: clamp(24px, 3.2vw, 40px); }
+  .big-head__left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .big-head__left .neon-title { font-size: clamp(22px, 2.6vw, 34px); }
   .phase-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .big-head__right { display: flex; align-items: center; gap: 24px; }
+  .big-head__right { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: clamp(200px, 26vw, 420px); }
+  .big-head__row { display: flex; align-items: center; justify-content: flex-end; gap: 24px; }
   .big-head__right .mono { font-size: 14px; }
-  .big-countdown { font-size: clamp(44px, min(6vw, 9vh), 72px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big-countdown { font-size: clamp(48px, min(7.4vw, 11vh), 104px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .is-alert .big-countdown { color: var(--alert); animation: alert-pulse 1s ease-in-out infinite; }
 
-  .big-numbers { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); padding: 0 var(--gutter); border-top: 1px solid var(--clean-line); }
-  .big { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; text-align: center; }
-  .big > .mono:first-child { font-size: 16px; }
-  .big__v { font-size: clamp(80px, min(16vw, 30vh), 220px); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .big__u { font-size: 26px; margin-top: -4px; }
-  /* the three columns share one structure (label, number, unit, bar, line), so their numbers line up */
-  .big__sub { font-size: 14px; margin-top: 10px; min-height: 1.3em; }
-  .big--power { color: var(--power); }
-  .big--hr { color: var(--hr); }
-  .big--cad { color: var(--cadence); }
-  .big--power > .mono:first-child { color: var(--clean-text); }
-  .big--hr > .mono:first-child { color: var(--hr); }
-  .big--cad > .mono:first-child { color: var(--cadence); }
-  .target-bar, .bar-space { width: min(320px, 90%); height: 22px; margin-top: 12px; display: block; flex: none; }
+  /* power fills the left side; heart rate and cadence stand over each other on the right */
+  .big-numbers { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 1.55fr 1fr; grid-template-rows: 1fr 1fr;
+    grid-template-areas: "power hr" "power cad"; padding: 0 var(--gutter); border-top: 1px solid var(--clean-line); }
+  .big { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; min-height: 0; text-align: center; }
+  .big--power { grid-area: power; color: var(--power); }
+  .big--hr { grid-area: hr; color: var(--hr); border-left: 1px solid var(--clean-line); }
+  .big--cad { grid-area: cad; color: var(--cadence); border-left: 1px solid var(--clean-line); border-top: 1px solid var(--clean-line); }
+  .big > .mono:first-child { font-size: 15px; color: inherit; }
+  .big--power > .mono:first-child { font-size: 18px; color: var(--clean-text); }
+  .big__n { display: flex; align-items: baseline; justify-content: center; gap: .06em; line-height: 1; font-size: clamp(72px, min(12.5vw, 23vh), 260px); }
+  .big--power .big__n { font-size: clamp(110px, min(26vw, 50vh), 560px); }
+  .big__v { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .big__u { font-size: 26px; }
+  .big--power .big__u { font-size: clamp(26px, 3.2vw, 48px); }
+  .big__sub { font-size: 14px; margin-top: 8px; min-height: 1.3em; }
+  .big--power .big__sub { font-size: 17px; margin-top: 12px; }
+  .target-bar { width: min(260px, 86%); height: 22px; margin-top: 6px; display: block; flex: none; }
+  .big--power .target-bar { width: min(560px, 84%); height: 26px; margin-top: 14px; }
 
-  .big-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; padding: 8px var(--gutter); border-top: 1px solid var(--clean-line); }
-  .progress { flex: 1; min-width: 0; height: 44px; display: block; }
+  .big-foot { flex: none; padding: 10px var(--gutter) 12px; border-top: 1px solid var(--clean-line); }
+  .progress { width: 100%; height: clamp(56px, 10vh, 110px); display: block; }
   .idle { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; }
   [hidden] { display: none !important; }
 
+  @media (max-height: 640px) and (min-width: 601px) {
+    .big-head { min-height: 0; padding-top: 8px; padding-bottom: 6px; }
+    .big__sub, .big--power .big__sub { font-size: 12px; margin-top: 2px; }
+    .target-bar, .big--power .target-bar { height: 20px; margin-top: 4px; }
+  }
+  @media (max-width: 760px) and (min-width: 601px) { .big-head__right .big-head__row > .mono { display: none; } } /* the strip below shows what is next */
   @media (max-width: 600px) {
-    .big-numbers { grid-template-columns: 1fr 1fr; grid-template-areas: "power power" "hr cad"; row-gap: 16px; padding-top: 12px; padding-bottom: 12px; }
-    .big--power { grid-area: power; }
-    .big--hr { grid-area: hr; }
-    .big--cad { grid-area: cad; }
-    .big--hr .big__v, .big--cad .big__v { font-size: clamp(64px, 22vw, 120px); }
-    .big-foot { flex-wrap: wrap; }
-    .big-foot .btn { flex: 1; }
+    .big-numbers { grid-template-columns: 1fr 1fr; grid-template-rows: 1.4fr 1fr; grid-template-areas: "power power" "hr cad"; }
+    .big--hr { border-left: 0; border-top: 1px solid var(--clean-line); }
+    .big__n { font-size: clamp(56px, 21vw, 120px); }
+    .big--power .big__n { font-size: clamp(110px, 41vw, 260px); }
+    .big__u { font-size: 16px; }
+    .big-head { flex-direction: column; align-items: stretch; gap: 8px; }
+    .big-head__row { width: 100%; justify-content: space-between; }
   }
 </style>
 </head>
@@ -65,8 +76,11 @@
       </div>
     </div>
     <div class="big-head__right">
-      <span class="mono" id="next"></span>
-      <span class="big-countdown" id="countdown" aria-label="Time left in this phase">--:--</span>
+      <div class="big-head__row">
+        <span class="mono" id="next"></span>
+        <span class="big-countdown" id="countdown" aria-label="Time left in this phase">--:--</span>
+      </div>
+      <span class="phase-bar" id="phase-bar" aria-hidden="true" hidden></span>
     </div>
   </div>
 
@@ -83,24 +97,20 @@
     </nav>
     <div class="dock-zone dock-zone--top" id="zone-top"><button class="dock-handle" type="button" aria-label="Show ride controls"></button></div>
     <div class="big big--power" id="power-box">
-      <span class="mono">Power</span>
-      <span class="big__v" id="power">--</span>
-      <span class="big__u">W</span>
+      <span class="mono" id="power-label">Power</span>
+      <span class="big__n"><span class="big__v" id="power">--</span><span class="big__u">W</span></span>
       <canvas class="target-bar" id="target-bar" aria-hidden="true"></canvas>
       <span class="mono big__sub" id="target-line"></span>
     </div>
     <div class="big big--hr">
       <span class="mono" id="hr-label">Heart rate</span>
-      <span class="big__v" id="hr">--</span>
-      <span class="big__u">bpm</span>
-      <span class="bar-space" aria-hidden="true"></span>
+      <span class="big__n"><span class="big__v" id="hr">--</span><span class="big__u">bpm</span></span>
       <span class="mono big__sub" id="hr-sub"></span>
     </div>
     <div class="big big--cad">
       <span class="mono">Cadence</span>
-      <span class="big__v" id="cadence">--</span>
-      <span class="big__u">rpm</span>
-      <span class="bar-space" aria-hidden="true"></span>
+      <span class="big__n"><span class="big__v" id="cadence">--</span><span class="big__u">rpm</span></span>
+      <canvas class="target-bar" id="cad-bar" aria-hidden="true"></canvas>
       <span class="mono big__sub" id="cad-sub"></span>
     </div>
   </main>
@@ -127,10 +137,12 @@
 </div>
 
 <script type="module">
-import { PHASE_LABEL, fmtClock, fmtNum, renderDeviceChips, renderSensorAlert, renderStrip, setZoneTops, zoneColor, holdScreen } from "/components.js";
-import { drawProgressStrip, drawTargetBar } from "/charts.js";
+import { fmtClock, fmtNum, renderDeviceChips, renderSensorAlert, renderStrip, setZoneTops, zoneColor, gradeColor, holdScreen } from "/components.js";
+import { drawClimbProfile, drawProgressStrip, drawTargetBar } from "/charts.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
 import { connectLive } from "/live.js";
+import { nextWords, phaseBar, phaseLabel as label, quietStrip, rideMoments, setParts } from "/ride-view.js";
+import { distance as inDistance, distanceUnit, imperial, setUnits, speed as inSpeed, speedUnit } from "/units.js";
 import { addSoundButton, rideCues, unlockSound } from "/sound.js";
 const soundCues = rideCues();
 unlockSound();
@@ -138,10 +150,13 @@ unlockSound();
 const $ = (id) => document.getElementById(id);
 const strip = renderStrip($("strip"), { active: "train" });
 addSoundButton($("strip"));
-const label = (k) => PHASE_LABEL[k] ?? String(k ?? "").toUpperCase();
 const signed = (v) => (v == null ? "--" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(Math.round(v))}`);
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let lastHr = null;
+const km = (m) => `${inDistance(m / 1000).toFixed(m < 10000 ? 2 : 1)} ${distanceUnit()}`;
+const height = (m) => (imperial() ? `${Math.round(m * 3.28084)} ft` : `${Math.round(m)} m`);
+const signedGrade = (g) => (g == null ? "--" : `${g < 0 ? "−" : ""}${Math.abs(g).toFixed(1)}`);
+const metric = (s, key) => s.metrics?.find((m) => m.key === key)?.value ?? null;
 
 // Views: standard and nerd live on the workout screen; remember which one to open.
 const openWorkout = (nerdOn) => {
@@ -160,9 +175,11 @@ $("resume").onclick = togglePause;
 const end = { hold: "Hold to end…", confirm: "Press again to end", busy: "Saving…", action: endRide };
 holdToConfirm($("end-ride"), end);
 holdToConfirm($("paused-end"), end);
+const menu = quietStrip($("app"), $("strip"));
+const moments = rideMoments($("app"), $("numbers"));
 const dock = setupDock({
   app: $("app"),
-  docks: [{ dock: $("dock"), zone: $("zone-top"), pinned: () => rideDone }], // workout over: keep End ride in view
+  docks: [menu.entry, { dock: $("dock"), zone: $("zone-top"), pinned: () => rideDone }], // workout over: keep End ride in view
   keys: {
     space: togglePause,
     n: () => openWorkout(true),
@@ -180,6 +197,9 @@ function render(store) {
   renderSensorAlert($("sensor-alert"), s.sensor_alerts);
   const ftp = store.settings?.ftp ?? store.workout.ftp;
   setZoneTops(store.settings?.zone_tops);
+  setUnits(store.settings?.units);
+  menu.update(s, dock);
+  moments(store);
   renderDeviceChips(strip.devices, s.devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));
 
   const active = s.ride.active;
@@ -199,13 +219,28 @@ function render(store) {
   rideDone = w.done;
   if (rideDone && !wasDone) dock.show();
 
+  const climb = store.workout.climb ? s.climb : null, open = !!store.workout.open;
   $("title").textContent = store.workout.name;
   const parts = [];
-  if (w.interval?.n > 0 && !w.done) parts.push(`Interval ${w.interval.n} / ${w.interval.of}`);
-  parts.push(`${fmtClock(Math.min(w.elapsed, w.total))} / ${fmtClock(w.total)}`);
-  $("progress").textContent = parts.join(" · ");
+  if (!climb && !open && w.interval?.n > 0 && !w.done) parts.push(`Interval ${w.interval.n} / ${w.interval.of}`);
+  if (climb) parts.push(`${km(climb.distance)} of ${km(climb.length)}`, `${height(climb.climbed)} of ${height(climb.ascent)} up`, fmtClock(Math.round(w.elapsed)));
+  else if (open) { const d = metric(s, "distance"); if (d != null) parts.push(`${inDistance(d).toFixed(1)} ${distanceUnit()} (est.)`); }
+  else parts.push(`${fmtClock(Math.min(w.elapsed, w.total))} / ${fmtClock(w.total)}`);
+  setParts($("progress"), parts);
+  $("countdown").setAttribute("aria-label", climb ? "Distance to the top" : open ? "Riding time" : "Time left in this phase");
+  $("badge").style.color = "";
 
-  if (w.done) {
+  if (climb) { // the road decides: gradient here, distance and height still to go
+    $("badge").textContent = climb.top ? "AT THE TOP" : `CLIMB · ${signedGrade(climb.grade)} %`;
+    $("badge").style.background = climb.top ? "" : gradeColor(climb.grade);
+    $("countdown").textContent = climb.top ? height(climb.ascent) : km(climb.left);
+    $("next").textContent = climb.top ? "Climb complete" : `To the top · ${height(climb.ascent - climb.climbed)} to climb`;
+  } else if (open) { // no phases: the clock counts up
+    $("badge").textContent = w.done ? "DONE" : "JUST RIDE";
+    $("badge").style.background = "";
+    $("countdown").textContent = fmtClock(Math.round(w.elapsed));
+    $("next").textContent = "Riding time";
+  } else if (w.done) {
     $("badge").textContent = "DONE";
     $("badge").style.background = "";
     $("countdown").textContent = "00:00";
@@ -215,15 +250,23 @@ function render(store) {
     $("badge").style.background = zoneColor(w.target_zone);
     $("countdown").textContent = fmtClock(Math.ceil(w.seconds_left));
     $("next").textContent = w.next ? `Next · ${label(w.next.kind)} ${w.next.watts} W` : "Last phase";
+    $("next").title = nextWords(w);
   }
-  $("app").classList.toggle("is-alert", !w.done && !!w.next && w.seconds_left <= 10);
+  phaseBar($("phase-bar"), store, w);
+  $("app").classList.toggle("is-climb", !!climb);
+  $("app").classList.toggle("is-alert", !climb && !open && !w.done && !!w.next && w.seconds_left <= 10);
 
   // power in the colour of its own zone, like the workout screen
   const powerColor = s.power_zone ? zoneColor(s.power_zone) : css("--power");
   $("power-box").style.color = powerColor;
   $("power").textContent = fmtNum(s.power);
-  $("target-line").textContent = w.target == null ? "" : `Target ${w.target} W · ${signed(w.diff)} W`;
-  drawTargetBar($("target-bar"), s.power, w.target, ftp);
+  $("power-label").textContent = s.power_zone ? `Power · Z${s.power_zone}` : "Power";
+  const target = climb || open ? null : w.target;
+  const kmh = climb ? climb.speed * 3.6 : open ? metric(s, "speed") : null;
+  $("target-line").textContent = target != null ? `Target ${target} W · ${signed(w.diff)} W`
+    : kmh != null ? `${inSpeed(kmh).toFixed(1)} ${speedUnit()}${open ? " (est.)" : ""}` : "";
+  $("target-bar").hidden = target == null; // no target, no empty bar
+  if (target != null) drawTargetBar($("target-bar"), s.power, target, ftp);
 
   if (s.hr != null) lastHr = s.hr;
   $("hr").textContent = fmtNum(s.hr ?? lastHr);
@@ -236,9 +279,14 @@ function render(store) {
 
   $("cadence").textContent = fmtNum(s.cadence);
   const phase = w.index == null ? null : store.workout.phases[w.index];
-  $("cad-sub").textContent = phase?.cadence ? `Target ${phase.cadence} rpm` : "";
+  const spin = climb || open ? null : phase?.cadence;
+  $("cad-sub").textContent = spin ? `Target ${spin} rpm` : "";
+  $("cad-bar").hidden = !spin;
+  if (spin) drawTargetBar($("cad-bar"), s.cadence, spin, ftp, { color: css("--cadence"), band: 5, span: 20 });
 
-  drawProgressStrip($("progress-strip"), store.workout, ftp, w.elapsed);
+  document.querySelector(".big-foot").hidden = open; // nothing planned, nothing to show
+  if (climb) drawClimbProfile($("progress-strip"), store.workout.profile, { distance: climb.distance, imperial: imperial() });
+  else if (!open) drawProgressStrip($("progress-strip"), store.workout, ftp, w.elapsed);
 }
 
 const live = connectLive(render);

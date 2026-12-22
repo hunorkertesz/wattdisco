@@ -123,6 +123,7 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False, updates
     async def ride_start(body: RideStartIn | None = None):
         body = body or RideStartIn()
         try:
+            ride.check_can_start()
             if body.workout_id:
                 ride.use_workout(body.workout_id, await asyncio.to_thread(ride.workouts.get, body.workout_id))
             ride_id = ride.start_ride(mode=body.mode, smoothing=body.smoothing, power_source=body.power_source,

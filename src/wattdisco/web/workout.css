@@ -16,6 +16,26 @@
   transition: border-color .6s, box-shadow .6s;
 }
 
+/* While riding the menu leaves the layout (ride-view.js quietStrip): a thin line in the zone's colour stays at the top
+   edge, and the strip slides in over the page with the pointer there, a tap, or Tab. */
+.is-quiet .strip { position: absolute; inset: 0 0 auto 0; z-index: 8; transform: translateY(-102%); transition: transform .22s ease-out, border-color .6s; }
+.is-quiet.strip-open .strip { transform: none; box-shadow: 0 12px 30px rgba(0, 0, 0, .7); }
+.app.is-quiet::before {
+  content: ""; position: absolute; z-index: 2; inset: 0 0 auto 0; height: 2px;
+  background: var(--live-zone, var(--clean-line)); box-shadow: 0 0 14px 1px var(--live-zone, transparent); transition: background .6s, box-shadow .6s;
+}
+.dock-zone--menu { display: none; top: 0; height: 16px; z-index: 5; }
+.is-quiet .dock-zone--menu { display: block; }
+.dock-zone--menu .dock-handle { top: 0; opacity: .7; }
+.strip-open .dock-zone--menu .dock-handle { opacity: 0; }
+@media (pointer: coarse) { .dock-zone--menu { height: 26px; } }
+@media (prefers-reduced-motion: reduce) { .is-quiet .strip { transition: none; } }
+
+/* Parts of a small line wrap between each other, never inside one (ride-view.js setParts). */
+.parts { display: flex; flex-wrap: wrap; gap: 0 1.1em; }
+.phase-row .parts { column-gap: 2em; } /* Big numbers: all on one line, so the parts need to stand apart */
+.parts span { white-space: nowrap; }
+
 /* Pulsing warm white frame while a phase change is coming up. */
 .app::after {
   content: "";
@@ -57,7 +77,7 @@
   align-items: center;
   gap: 16px;
   min-height: 112px;
-  padding: 8px var(--gutter);
+  padding: 12px var(--gutter) 8px;
 }
 .hud__title { display: flex; flex-direction: column; min-width: 0; }
 /* The ride's name: one size for every workout and every window (only "Ride numbers size" scales it), at most two
@@ -95,8 +115,14 @@
 .hud__power .num__u { font-size: .2em; }
 /* the trace follows the number's width instead of setting the column width */
 .trace--power { width: 0; min-width: 100%; height: 30px; }
-.road-mini { width: 0; min-width: 100%; height: 64px; display: block; border-radius: 8px; }
-.trace--power[hidden], .road-mini[hidden] { display: none; }
+.road-box { position: relative; width: 0; min-width: 100%; height: clamp(76px, 13.5vh, 140px); }
+.road-mini { width: 100%; height: 100%; display: block; border-radius: 10px; }
+.trace--power[hidden], .road-box[hidden] { display: none; }
+/* what the road does next, in the sky of the picture: the bend on the left, the steep part on the right */
+.road-next { position: absolute; top: 5px; left: 8px; font-size: 11px; letter-spacing: .02em; color: var(--clean-text); text-shadow: 0 0 6px #000, 0 0 3px #000; white-space: nowrap; }
+.road-next--steep { left: auto; right: 8px; }
+.road-box { container-type: inline-size; }
+@container (max-width: 340px) { .road-next--steep { top: 21px; left: 8px; right: auto; } } /* no room side by side */
 
 .hud__right { display: flex; align-items: center; justify-content: flex-end; gap: clamp(12px, 2vw, 28px); min-width: 0; }
 .hud__right .extras { overflow: hidden; }
@@ -106,7 +132,7 @@
   .hud__right .extras { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
   .extra { height: 40px; }
 }
-.hud__phase { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+.hud__phase { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; width: clamp(180px, 21vw, 300px); max-width: 100%; }
 .phase-badge {
   padding: 4px 12px;
   border-radius: 6px;
@@ -117,14 +143,29 @@
   font-weight: 500;
   letter-spacing: .12em;
 }
+/* time left: after power, the number you look at most */
 .countdown {
-  font-size: calc(clamp(32px, min(3.4vw, 5.5vh), 44px) * var(--ride-text, 1));
+  font-size: calc(clamp(44px, min(6.6vw, 10.5vh), 96px) * var(--ride-text, 1));
+  white-space: nowrap;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .is-alert .countdown { color: var(--alert); animation: alert-pulse 1s ease-in-out infinite; }
-.hud__phase .mono { text-align: right; max-width: 15em; }
+/* a climb's distance and a clock with hours are longer */
+.is-climb .countdown, .is-open-ride .countdown { font-size: calc(clamp(36px, min(4.6vw, 7.5vh), 66px) * var(--ride-text, 1)); }
+.hud__phase .mono { text-align: right; }
+.hud__phase .parts { justify-content: flex-end; }
+/* what is left of the phase: full at its start, empty at its end; the zone's colour (a climb: the way up, filling) */
+.phase-bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--clean-line); overflow: hidden; }
+.phase-bar[hidden] { display: none; }
+.phase-bar::after {
+  content: ""; display: block; height: 100%; width: var(--left, 100%); margin-left: auto; border-radius: 3px;
+  background: var(--z, var(--power-line)); transition: width .3s linear;
+}
+.is-climb .phase-bar::after { margin-left: 0; }
+.is-alert .phase-bar::after { background: var(--alert); }
+.next-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: 100%; }
 
 /* ---------- chart ---------- */
 
@@ -177,41 +218,49 @@
 
 /* ---------- bottom numbers ---------- */
 
+/* One grid of lines for all three columns: labels on one line, numbers on one baseline, then the live trace (or the
+   ERG / FREE switch), then the small print. */
 .numbers {
+  --n-hr: calc(clamp(56px, min(9vw, 12.5vh), 124px) * var(--ride-text, 1)); /* heart rate: second only to power */
+  --n-side: calc(clamp(46px, min(6vw, 9vh), 84px) * var(--ride-text, 1));
   flex: none;
   display: grid;
-  grid-template-columns: 1fr 1.6fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
   grid-template-areas: "target hr cadence";
   align-items: center;
-  height: clamp(156px, 27vh, 260px);
-  padding: 0 var(--gutter);
+  min-height: clamp(156px, 26vh, 260px);
+  padding: 8px var(--gutter);
   border-top: 1px solid var(--clean-line);
 }
-.metric { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
-.metric .num { font-size: calc(clamp(48px, min(6vw, 9vh), 76px) * var(--ride-text, 1)); }
-.metric .num__u { font-size: 22px; }
+.metric { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 1.4vw, 22px); min-width: 0; align-self: stretch; }
+.col { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 0; align-self: stretch; }
+.col__label { height: 18px; line-height: 18px; font-size: 13px; white-space: nowrap; }
+/* smaller digits stand on the big ones' baseline: a line of text keeps 84 % of its size above it */
+.col__num.num { height: var(--n-hr); font-size: var(--n-side); padding-top: calc((var(--n-hr) - var(--n-side)) * .84); white-space: nowrap; }
+.col__num .num__u { font-size: 22px; }
+.col__mid { height: 36px; display: flex; align-items: center; justify-content: center; width: 100%; margin-top: 2px; }
+.col__cap { min-height: 34px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; margin-top: 4px; width: 100%; }
 
 .metric--target { grid-area: target; }
-.metric--target .num, .metric--target .metric__head .target-label { color: var(--effort-color, var(--clean-text)); }
-.trainer-status { text-align: center; }
+.metric--target .num, .metric--target .col__label { color: var(--effort-color, var(--clean-text)); }
+.trainer-status { text-align: center; font-size: 11px; letter-spacing: .06em; }
 .trainer-status.is-warn { color: var(--warn); }
+.target-diff { font-size: 12px; white-space: nowrap; }
 .target-diff.is-off { color: var(--clean-text); }
+.is-climb .col__mid--mode, .is-open-ride .col__mid--mode { display: none; } /* no ERG there: the small print moves up */
 /* a climb's speed (just riding: the distance) under the big number, in the number font of power and heart rate */
-.target-diff--value b { font-family: var(--font); font-weight: 700; font-size: calc(clamp(18px, 2.8vh, 26px) * var(--ride-text, 1));
+.target-diff--value b { font-family: var(--font); font-weight: 700; font-size: calc(clamp(20px, 3.4vh, 30px) * var(--ride-text, 1));
   color: var(--clean-text); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 
 /* Heart rate: the second biggest number, below power. */
 .metric--hr { grid-area: hr; }
-.metric--hr .num { color: var(--hr); font-size: calc(clamp(60px, min(9vw, 12.5vh), 124px) * var(--ride-text, 1)); }
+.metric--hr .col__num.num { color: var(--hr); font-size: var(--n-hr); padding-top: 0; }
 .metric--hr .num__u { font-size: .22em; }
-.metric--hr > .mono { color: var(--hr); }
-.metric--hr > .mono.is-warn { color: var(--warn); }
+.metric--hr .col__label { color: var(--hr); }
+.metric--hr .col__label.is-warn { color: var(--warn); }
 .trace--hr { width: 300px; max-width: 100%; height: 26px; }
 /* nerd mode: the 30 s heart rate average in a pill under the rings */
-.avg30--hr { --avg-color: var(--hr); margin-top: 4px; }
-/* ERG / FREE centred over the target column, the label under it. */
-.metric__head { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; }
-.metric__head > .mono { font-size: 14px; color: var(--clean-text); }
+.avg30--hr { --avg-color: var(--hr); }
 
 /* The heart rate number gives a small pulse on every beat of the trace. It stays on its own layer, so the
    pulse never switches its text rendering on and off (that read as blinking). In a smaller window the number
@@ -229,49 +278,45 @@
 
 .nerd-only { display: none !important; }
 .is-nerd .nerd-only { display: flex !important; }
+.is-nerd .nerd-only[hidden] { display: none !important; }
 .is-nerd .basic-only { display: none !important; }
-.nerd-stack { flex-direction: column; gap: 10px; align-items: flex-start; }
-.stat { display: flex; flex-direction: column; }
-.metric .stat .num { font-size: clamp(30px, min(3.4vw, 5vh), 40px); justify-content: flex-start; }
-.metric .stat .num__u { font-size: 16px; }
-.stat > .mono { color: var(--clean-text); }
-.stat--target .num, .stat--target > .mono { color: var(--effort-color, var(--clean-text)); }
-.stat--cadence .num, .stat--cadence > .mono { color: var(--cadence); }
-.stat--muted .num, .stat--muted > .mono { color: var(--clean-muted); }
+.app:not(.is-nerd) .climb-stats { display: none; }
+.is-climb .nerd-plan, .is-open-ride .nerd-plan, .is-open-ride #ring { display: none !important; } /* the road's own numbers instead */
+.is-climb #climb-stats, .is-open-ride #open-stats { margin: auto 0; }
+.is-nerd.is-climb .metric--target .col__cap, .is-nerd.is-open-ride .metric--target .col__cap { min-height: 0; }
 
-/* Target ring (nerd mode) */
-.nerd-target { flex-direction: row; align-items: center; justify-content: center; gap: 14px; }
-.nerd-target .stat { align-items: flex-start; max-width: 9em; }
-.nerd-target .stat .num { justify-content: center; font-size: clamp(22px, 3.4vh, 30px); }
-.ring { width: clamp(100px, 16vh, 160px); height: auto; overflow: visible; flex: none; }
-.ring__track { fill: none; stroke: var(--clean-line); stroke-width: 7; stroke-linecap: round; }
-.ring__band { fill: none; stroke: var(--effort-color, var(--clean-text)); stroke-opacity: .4; stroke-width: 7; stroke-linecap: round; }
+/* Rings (nerd mode): the target on the far left, the power sources on the far right. */
+.ring { width: clamp(100px, min(20vh, 12.5vw), 190px); height: auto; overflow: visible; flex: none; }
+.ring__track { fill: none; stroke: var(--clean-line); stroke-width: 8; stroke-linecap: round; }
+.ring__band { fill: none; stroke: var(--effort-color, var(--clean-text)); stroke-opacity: .4; stroke-width: 8; stroke-linecap: round; }
 .ring__tick { stroke: var(--effort-color, var(--clean-text)); stroke-width: 2.5; }
-.ring__dot { fill: var(--effort-color, var(--clean-text)); stroke: var(--clean-bg); stroke-width: 2.5; transition: cx .35s ease-out, cy .35s ease-out; }
+.ring__dot { fill: var(--effort-color, var(--clean-text)); stroke: var(--clean-bg); stroke-width: 2.5; transform-origin: 60px 60px; transition: transform .35s ease-out; }
 .ring.is-off .ring__dot { fill: var(--clean-text); }
 .ring.is-empty .ring__dot { opacity: 0; }
-.ring__target { fill: var(--effort-color, var(--clean-text)); font-family: var(--font); font-weight: 700; font-size: 30px; }
-.ring__unit { fill: var(--clean-muted); font-family: var(--font-mono); font-size: 7.5px; letter-spacing: .12em; }
-.ring__diff { fill: var(--clean-text); font-family: var(--font-mono); font-size: 9px; }
-.ring.is-off .ring__diff { fill: var(--clean-text); font-weight: 600; }
+.ring__target { fill: var(--effort-color, var(--clean-text)); font-family: var(--font); font-weight: 700; font-size: 34px; }
+.ring__unit { fill: var(--clean-muted); font-family: var(--font-mono); font-size: 10px; }
+.ring__diff { fill: var(--clean-text); font-family: var(--font); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ring__name { fill: var(--clean-muted); font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; }
 
 /* Power source difference ring: teal, so it never reads as a zone colour. */
 .ring--source .ring__band, .ring--source .ring__tick { stroke: var(--teal); }
 .ring--source .ring__dot { fill: var(--teal); }
 .ring--source.is-off .ring__dot { fill: var(--warn); }
 .ring--source .ring__target { fill: var(--clean-text); }
-.nerd-source { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.src-label { max-width: 11em; text-align: center; font-size: 11px; color: var(--clean-muted); }
 
-/* Nerd cadence column: big cadence with its target bar, then the source ring. */
-.nerd-cadence { flex-direction: row; align-items: center; justify-content: center; gap: 14px; }
-.nerd-cadence__main { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
-.metric .nerd-cadence .cad-big { font-size: calc(clamp(40px, min(5.4vw, 7.6vh), 72px) * var(--ride-text, 1)); }
-.nerd-cadence__main .cadence-label { color: var(--cadence); }
-.nerd-cadence .cad-big { color: var(--cadence); justify-content: flex-start; }
+/* The finished intervals under the workout's name: number, average in its zone's colour, on, over or under target. */
+.done-ints { flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.done-int {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 9px; border-radius: 7px; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--z, var(--clean-muted)) 18%, transparent); border-left: 3px solid var(--z, var(--clean-muted));
+}
+.done-int small { font-family: var(--font-mono); font-size: 11px; color: var(--clean-muted); }
+.done-int b { font-size: 16px; font-weight: 700; color: var(--clean-text); }
+.done-int i { font-style: normal; font-size: 12px; color: var(--clean-text); }
+.done-int.is-on i { color: var(--teal); }
 
 /* Cadence target bar: the line moves with cadence, the band is ±5 rpm, the tick is the target. */
-.cad-bar { position: relative; width: min(200px, 100%); height: 16px; margin-top: 4px; padding-bottom: 20px; box-sizing: content-box; }
+.cad-bar { position: relative; width: min(200px, 100%); min-width: 110px; height: 16px; padding-bottom: 18px; box-sizing: content-box; }
 .cad-bar::before {
   content: "";
   position: absolute;
@@ -299,7 +344,6 @@
 .cad-bar.is-off .cad-bar__line { background: var(--clean-text); }
 .cad-bar__label { position: absolute; left: 0; right: 0; top: 20px; font-size: 11px; text-align: center; color: var(--clean-muted); }
 .cad-bar.is-free .cad-bar__band, .cad-bar.is-free .cad-bar__tick, .cad-bar.is-free .cad-bar__line { display: none; }
-.metric--cadence > .cad-bar { align-self: center; }
 
 /* ---------- extra metric tiles ---------- */
 
@@ -349,7 +393,7 @@
   cursor: pointer;
 }
 .extra__x:hover { color: var(--clean-text); background: var(--clean-line); }
-.trace--cadence { width: 270px; max-width: 100%; height: 36px; }
+.trace--cadence { width: 270px; max-width: 100%; height: 34px; }
 
 /* ---------- control dock ---------- */
 
@@ -472,9 +516,9 @@
 /* Short screens (laptops, landscape tablets): tighter, but still one screen, no scrolling. */
 @media (max-height: 780px) and (min-width: 601px) {
   .hud { min-height: 0; padding-top: 4px; padding-bottom: 4px; }
-  .numbers { height: clamp(150px, 30vh, 230px); }
-  .metric .stat .num { font-size: clamp(24px, 4vh, 32px); }
-  .nerd-stack { gap: 4px; }
+  .numbers { min-height: 0; padding-top: 6px; padding-bottom: 4px; }
+  .col__mid { height: 32px; margin-top: 0; }
+  .col__cap { margin-top: 2px; }
 }
 
 @media (max-width: 600px) {
@@ -491,30 +535,48 @@
   .hud__power { justify-self: center; }
   .hud__right { grid-area: phase; flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
   .extras { grid-template-rows: none; grid-auto-flow: row; }
-  .chart-area { flex: none; }
-  .chart-wrap { flex: none; height: 240px; }
+  .chart-area { flex: 1 0 auto; }
+  .chart-wrap { flex: 1 0 clamp(150px, 24dvh, 240px); min-height: 0; }
+  /* the three numbers side by side, so power, time left, chart and heart rate share one screen */
   .numbers {
-    height: auto;
-    grid-template-columns: 1fr 1fr;
-    grid-template-areas: "hr hr" "target cadence";
-    row-gap: 16px;
-    padding: 16px var(--gutter) 24px;
+    --n-hr: calc(clamp(38px, 11.6vw, 64px) * var(--ride-text, 1));
+    --n-side: var(--n-hr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 8px;
+    padding: 8px 10px 10px;
   }
-  .metric--hr .num { font-size: calc(clamp(64px, 22vw, 120px) * var(--ride-text, 1)); }
+  .col__num .num__u, .metric--hr .num__u { font-size: 12px; }
+  .col__label { font-size: 11px; letter-spacing: .06em; }
+  .col__mid .chips .chip, .col__mid .chip { padding: 0 9px; font-size: 11px; letter-spacing: .02em; }
+  .cad-bar { min-width: 0; }
+  .countdown { font-size: calc(clamp(40px, 13vw, 72px) * var(--ride-text, 1)); }
+  .is-climb .countdown, .is-open-ride .countdown { font-size: calc(clamp(28px, 8.6vw, 48px) * var(--ride-text, 1)); }
+  .hud__phase { width: 100%; }
+  .hud__right { width: 100%; }
+  .done-ints { display: none !important; }
   .phase-pill { bottom: 38px; height: 34px; padding: 0 14px; font-size: 12px; }
   .dock-ride-open .phase-pill { bottom: 38px; }
-  /* nerd mode has two gauges per box: one box per row */
-  .is-nerd .numbers { grid-template-columns: 1fr; grid-template-areas: "hr" "target" "cadence"; }
+  /* nerd mode: a ring beside the number on both sides, heart rate over them */
+  .is-nerd .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "hr hr" "target cadence"; row-gap: 8px; }
+  .is-nerd .ring { width: min(76px, 21vw); }
+  .is-nerd .metric { gap: 6px; }
+  .is-nerd .metric--hr { --n-hr: calc(clamp(52px, 16vw, 90px) * var(--ride-text, 1)); }
 }
 
-/* a phone (touch, narrow): the controls sit in the page, view above the chart and the ride below it, always shown.
-   A small window with a mouse (a Mac window at its smallest) keeps them floating and hiding, as on a big screen. */
+/* a phone (touch, narrow): Pause and one Controls button under the chart; the view controls then unfold above the
+   chart and the ride's below it. A small window with a mouse (a Mac window at its smallest) keeps them floating and
+   hiding, as on a big screen. */
+.phone-bar { display: none; }
 @media (max-width: 600px) and (pointer: coarse) {
-  .chart-area .dock, .chart-area .dock.is-open, .chart-area .dock--bottom {
-    position: static; transform: none; opacity: 1; pointer-events: auto;
+  .phone-bar { display: flex; justify-content: center; gap: var(--gap-buttons); order: 3; padding: 2px 0 6px; }
+  .phone-bar .btn { flex: 1; max-width: 200px; }
+  .chart-area .dock { display: none; }
+  .is-unfolded .chart-area .dock, .is-over .chart-area .dock--bottom {
+    display: flex; position: static; transform: none; opacity: 1; pointer-events: auto;
     width: auto; max-width: none; margin: 0 auto; padding: 6px 8px; border-radius: 18px;
   }
-  .chart-area .dock--bottom { order: 2; margin-top: 4px; }
+  .is-unfolded .chart-area .dock--bottom, .is-over .chart-area .dock--bottom { order: 2; margin-top: 4px; }
+  .chart-area .dock #pause { display: none; } /* it is in the bar */
   .chart-area .dock-zone { display: none; }
 }
 @media (max-width: 600px) and (pointer: fine) {
@@ -550,7 +612,6 @@
   line-height: 1; color: var(--clean-text); font-variant-numeric: tabular-nums; }
 .climb-stat .climb-stat__u { font-size: 11px; letter-spacing: .06em; text-transform: none; color: var(--clean-muted, #8FA3A0); }
 .climb-stat--top b { color: var(--effort-color, var(--clean-text)); }
-.nerd-target .stat[hidden] { display: none; }
 .is-nerd #interval-group[hidden] { display: none !important; } /* a climb has no interval controls (nerd-only shows with !important) */
 @media (max-width: 600px) { .climb-stat b { font-size: calc(24px * var(--ride-text, 1)); } .climb-stats { gap: 4px 16px; } }
 /* the ghost on a climb: how far ahead (teal) or behind (pink) your best you are */
@@ -580,12 +641,10 @@
 @media (min-width: 601px) and (max-width: 760px) { /* both rings and their labels stay inside the window */
   .ring { width: 84px; }
   .dock #picture { display: none; } /* P still takes it */
-  .nerd-target, .nerd-cadence { gap: 8px; }
-  .src-label { max-width: 84px; font-size: 10px; letter-spacing: 0; overflow-wrap: anywhere; }
 }
 
 /* the next phases at a glance, under NEXT: blocks in their zone colour with their watts */
-.upcoming { display: flex; gap: 3px; width: min(15em, 100%); min-height: 0; }
+.upcoming { display: flex; flex: 1; gap: 3px; min-width: 0; min-height: 0; }
 .upcoming:empty { display: none; }
 .is-climb .upcoming, .is-open-ride .upcoming { display: none; }
 .upcoming__b {
@@ -612,3 +671,56 @@
 /* "Workout complete": the ride's time and averages, in the number font */
 .complete-line { font-family: var(--font); font-weight: 700; font-size: clamp(20px, 3vh, 28px); color: var(--clean-text);
   font-variant-numeric: tabular-nums; }
+
+/* ---------- moments (ride-view.js rideMoments) ---------- */
+
+/* 3 · 2 · 1 over the chart, in the warning's warm white */
+.count-in {
+  position: absolute; z-index: 3; inset: 0; display: grid; place-items: center; pointer-events: none;
+  font-weight: 700; font-size: clamp(96px, 26vh, 240px); line-height: 1; color: var(--alert);
+  text-shadow: 0 0 30px rgba(7, 11, 10, .9), 0 0 60px rgba(255, 246, 229, .35); opacity: .92;
+}
+.count-in[hidden] { display: none; }
+.count-in.is-new { animation: count-pop .9s ease-out; }
+@keyframes count-pop { 0% { transform: scale(1.35); opacity: 0; } 18% { transform: scale(1); opacity: .95; } 100% { transform: scale(.94); opacity: .55; } }
+
+/* a phase starts: one sweep of its colour across the screen */
+.phase-sweep { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--z, transparent) 34%, transparent) 50%, transparent 80%); }
+.phase-sweep.is-on { animation: phase-sweep .9s ease-out; }
+@keyframes phase-sweep { 0% { transform: translateX(-90%); opacity: 1; } 100% { transform: translateX(90%); opacity: 0; } }
+
+/* "Interval 3 done": at the top of the chart for a few seconds */
+.ride-note {
+  position: absolute; z-index: 3; top: 24px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 999px;
+  background: rgba(7, 11, 10, .9); border: 1.5px solid var(--teal); color: var(--clean-text); font-weight: 600; font-size: clamp(14px, 2.2vh, 19px);
+  font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; animation: note-in .25s ease-out;
+}
+.ride-note[hidden] { display: none; }
+.dock-open .ride-note { top: 64px; } /* below the view controls */
+@keyframes note-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+@media (prefers-reduced-motion: reduce) { .count-in.is-new, .ride-note { animation: none; } .phase-sweep { display: none; } }
+@media (max-width: 600px) { .ride-note { font-size: 13px; padding: 6px 12px; } }
+
+/* the ERG / FREE switch stays on one line, whatever the width */
+.col__mid #mode, .col__mid [role="group"], .col__mid .chips { flex-wrap: nowrap; }
+.col__mid .chip { white-space: nowrap; }
+/* touch: the switch and the averages keep their size on screen, but answer to a 44 px touch */
+@media (pointer: coarse) {
+  .col__mid .chip { min-height: 32px; padding: 0 12px; position: relative; }
+  .col__mid .chip::after { content: ""; position: absolute; inset: -7px -4px; }
+}
+@media (max-width: 860px) {
+  .col__mid .chip { padding: 0 9px; font-size: 11px; letter-spacing: .02em; }
+  .hud__title .neon-title { font-size: clamp(16px, 2.6vw, 22px); }
+  .col__cap { font-size: 11px; letter-spacing: .02em; }
+}
+@media (max-width: 600px) {
+  .hud__title .neon-title { font-size: 18px; }
+  .is-nerd .col__mid [role="group"] { gap: 4px; }
+  .is-nerd .col__mid .chip { padding: 0 7px; font-size: 10px; letter-spacing: 0; }
+  .is-nerd .col__cap { font-size: 10px; letter-spacing: 0; }
+  .is-nerd .done-ints { display: none !important; } /* the summary has them; here the space is for the ride */
+}
+@media (pointer: coarse) { .avg30 .nsel__button { min-height: 44px; margin: -9px 0; } }
+.hud__power .power-label { white-space: nowrap; }

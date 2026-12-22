@@ -4,16 +4,19 @@
 // road) gets gentle bends made up from its name, the same every time. The edges are in the gradient's colour, the
 // dot is you, the hollow dot your best earlier ride (the ghost). The profile stays the main chart.
 //
-// Plain canvas, a classic pseudo-3D road: 10 m slices projected towards the horizon and drawn far to near. About
+// Plain canvas, a classic pseudo-3D road: 5 m slices projected towards the horizon and drawn far to near. About
 // 60 frames a second, only while a climb is on screen. The server moves you once a second: in between, the
 // picture moves at a smoothed speed that drifts towards where you really are, so it glides instead of stepping.
 
 import { gradeColor } from "./components.js";
 
-const STEP = 10; // m between road points
+const STEP = 5; // m between road points: short pieces, so a hairpin draws as a curve
+const BEND_STEP = 10; // m between the turns the climb's file gives
 const VIEW_M = 700; // how far ahead the road is drawn
-const CAM_BACK = 8; // m behind you
-const CAM_UP = 1.5; // m above the road: low, so you sit in the lower part of the picture
+const CAM_BACK = 15; // m behind you
+const CAM_UP = 4.2; // m above the road: high enough to see round the next bend
+const EASE_M = 25; // a turn is drawn spread over about this much road each side: same angle, wider curve
+const LOOK_M = 45; // the camera looks towards the road this far ahead
 const LIFT = 1.7; // heights drawn steeper than they are: a small flat picture flattens a climb
 const PITCH = 0.55; // the camera tilts with this share of the gradient under you
 const ROAD_W = 6.5; // m
@@ -41,8 +44,73 @@ function madeUpBends(length, seed) {
   for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   const rnd = () => ((h = Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
   const waves = [0, 1, 2].map(() => ({ len: 300 + rnd() * 900, amp: 0.6 + rnd() * 1.6, phase: rnd() * Math.PI * 2 }));
-  return Array.from({ length: Math.ceil(length / STEP) + 1 },
-    (_, i) => waves.reduce((a, w) => a + w.amp * Math.sin(((i * STEP) / w.len) * 2 * Math.PI + w.phase), 0));
+  return Array.from({ length: Math.ceil(length / BEND_STEP) + 1 },
+    (_, i) => waves.reduce((a, w) => a + w.amp * Math.sin(((i * BEND_STEP) / w.len) * 2 * Math.PI + w.phase), 0));
+}
+
+// The turn at every road point, degrees: the file's turns shared out over the shorter pieces and eased, so a 13 m
+// hairpin becomes a curve the small picture can show. Every bend keeps its whole angle.
+function easedTurns(bends, n) {
+  const raw = new Float64Array(n);
+  const per = BEND_STEP / STEP;
+  for (let i = 0; i < n; i++) raw[i] = (bends[Math.floor(i / per)] ?? 0) / per;
+  const reach = Math.round((EASE_M * 2) / STEP);
+  const weights = Array.from({ length: 2 * reach + 1 }, (_, k) => Math.exp(-0.5 * (((k - reach) * STEP) / EASE_M) ** 2));
+  const total = weights.reduce((a, b) => a + b, 0);
+  return raw.map((_, i) => {
+    let sum = 0;
+    for (let k = -reach; k <= reach; k++) sum += (raw[i + k] ?? 0) * weights[k + reach];
+    return sum / total;
+  });
+}
+
+/**
+ * What the road does next, in words: { bend: "HAIRPIN LEFT · 120 M", steep: "10.4 % · 300 M" }, each null when
+ * nothing is near. Bends only where the climb's file has the real ones. units(m) writes a distance.
+ */
+export function roadAhead(workout, d, units) {
+  const bends = workout.climb?.road?.bends;
+  let bend = null;
+  if (bends) {
+    for (const c of corners(bends)) {
+      if (c.at < d + 10) continue;
+      if (c.at > d + 400) break;
+      bend = `${Math.abs(c.turn) >= 130 ? "HAIRPIN" : "BEND"} ${c.turn > 0 ? "RIGHT" : "LEFT"} · ${units(c.at - d)}`;
+      break;
+    }
+  }
+  let steep = null;
+  const p = workout.profile;
+  const i0 = Math.max(0, p.findIndex((q) => q[0] >= d));
+  const want = Math.max(8, p[i0][2] + 1.5);
+  for (let i = i0 + 1; i + 2 < p.length && p[i][0] < d + 1000; i++) {
+    const mean = (p[i][2] + p[i + 1][2] + p[i + 2][2]) / 3; // about 100 m of it, not one steep metre
+    if (mean < want || p[i][2] < want) continue;
+    steep = `${mean.toFixed(1)} % · ${units(p[i][0] - d)}`;
+    break;
+  }
+  return { bend, steep };
+}
+
+// The climb's corners: turns one way in a row that add up to 50° or more.
+const cornerLists = new WeakMap();
+function corners(bends) {
+  if (cornerLists.has(bends)) return cornerLists.get(bends);
+  const out = [];
+  let turn = 0, from = 0;
+  for (let i = 0; i <= bends.length; i++) {
+    const b = bends[i] ?? 0;
+    if (Math.abs(b) >= 3 && (turn === 0 || Math.sign(b) === Math.sign(turn))) {
+      if (turn === 0) from = i;
+      turn += b;
+      continue;
+    }
+    if (Math.abs(turn) >= 50) out.push({ at: from * BEND_STEP, turn });
+    turn = 0;
+    if (Math.abs(b) >= 3) { turn = b; from = i; }
+  }
+  cornerLists.set(bends, out);
+  return out;
 }
 
 // Cut a polygon (or, with closed = false, a line) in camera space at the near plane z = NEAR.
@@ -90,10 +158,14 @@ export class RoadView {
     this.head = new Float64Array(n);
     this.alt = new Float64Array(n);
     this.grade = new Float64Array(n);
+    const turns = easedTurns(bends, n);
+    this.radius = new Float64Array(n); // m; the ground on the inside of a bend never reaches past its middle
     let head = 0, x = 0, z = 0;
     for (let i = 0; i < n; i++) {
       this.head[i] = head; this.x[i] = x; this.z[i] = z;
-      head += ((i < bends.length ? bends[i] : 0) * Math.PI) / 180;
+      const turn = (turns[i] * Math.PI) / 180;
+      this.radius[i] = Math.abs(turn) < 1e-4 ? Infinity : (STEP / Math.abs(turn)) * Math.sign(turn);
+      head += turn;
       x += Math.sin(head) * STEP;
       z += Math.cos(head) * STEP;
     }
@@ -163,13 +235,13 @@ export class RoadView {
     }
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const horizon = h * 0.3;
-    const focal = Math.min(w * 0.6, h * 3.4);
+    const horizon = h * 0.34;
+    const focal = Math.min(w * 0.55, h * 2.6);
 
-    // the camera: behind you, looking along the road (its heading over the next 40 m, so it doesn't twitch)
+    // the camera: behind you, looking along the road (its heading over the next stretch, so it doesn't twitch)
     let hx = 0, hz = 0;
-    for (let k = 0; k <= 4; k++) {
-      const a = this.at(this.head, d + k * 10);
+    for (let m = -CAM_BACK; m <= LOOK_M; m += STEP) {
+      const a = this.at(this.head, Math.max(0, d + m));
       hx += Math.sin(a); hz += Math.cos(a);
     }
     const tiltNow = ((this.at(this.grade, d + 15) / 100) * LIFT) * PITCH;
@@ -226,7 +298,9 @@ export class RoadView {
     const x = this.x[i], z = this.z[i], a = this.alt[i], hd = this.head[i];
     const nx = Math.cos(hd), nz = -Math.sin(hd); // to the right of the road
     const p = (off) => cam(x + nx * off, z + nz * off, a);
-    return { c: p(0), l: p(-ROAD_W / 2), r: p(ROAD_W / 2), gl: p(-VERGE_W), gr: p(VERGE_W) };
+    const inside = Math.max(ROAD_W / 2, Math.min(VERGE_W, Math.abs(this.radius[i]) * 0.85));
+    const right = this.radius[i] > 0 && this.radius[i] < Infinity, left = this.radius[i] < 0;
+    return { c: p(0), l: p(-ROAD_W / 2), r: p(ROAD_W / 2), gl: p(-(left ? inside : VERGE_W)), gr: p(right ? inside : VERGE_W) };
   }
 
   slice(ctx, { i, a, b, z }, d, bottom, screen) {

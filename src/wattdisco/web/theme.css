@@ -838,6 +838,12 @@ body.clean { background: var(--clean-bg); }
 .help-card__list dt { color: var(--white); font-weight: 600; font-size: 14px; }
 .help-card__list dd { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .help-card__note { margin: 0; font-size: 12px; color: var(--muted); }
+/* over a ride's chart: every number stays in view, the text runs in columns */
+.help-card--over { position: absolute; z-index: 6; inset: 0; left: 0; top: 0; transform: none; width: auto; max-height: none; margin: 4px var(--gutter);
+  background: color-mix(in srgb, var(--card) 96%, transparent); }
+.help-card--over .help-card__list { display: block; columns: 300px; column-gap: 28px; }
+.help-card--over .help-card__list dt { font-size: 13px; break-after: avoid; }
+.help-card--over .help-card__list dd { font-size: 13px; margin-bottom: 8px; break-inside: avoid; }
 @media (max-width: 520px) { .help-card__list { grid-template-columns: 1fr; } .help-card__list dd { margin-bottom: 4px; } }
 
 /* Copy diagnostics (components.js diagnosticsButton) */

@@ -180,7 +180,7 @@ export function renderSensorAlert(link, alerts) {
   const list = [...(alerts ?? [])].sort((a, b) => SENSOR_ALERT_ORDER.indexOf(a.kind) - SENSOR_ALERT_ORDER.indexOf(b.kind));
   link.hidden = !list.length;
   if (!list.length) return;
-  const text = `${list[0].text}${list.length > 1 ? ` · +${list.length - 1}` : ""} ›`;
+  const text = `${list[0].text}${list.length > 1 ? ` · +${list.length - 1}` : ""}\u00A0›`;
   if (link.textContent !== text) link.textContent = text;
   // the recording warning is about the computer, not a sensor: it doesn't open the sensor comparison
   const sensors = list[0].kind !== "recording";
@@ -615,32 +615,41 @@ export function rpeColor(rpe) {
   return zoneColor(rpe <= 2 ? 1 : rpe <= 4 ? 2 : rpe <= 5 ? 3 : rpe <= 6 ? 4 : rpe <= 8 ? 5 : 6);
 }
 
+const HELP_MS = 25_000; // over a ride: the card leaves on its own after this
 /**
  * A short explanation shown the first time a view opens (remembered per browser), and again on demand.
- * items: [[term, what it means], …]. Works with touch: no hover needed. Returns { open, maybeOpen }.
+ * items: [[term, what it means], …]. Works with touch: no hover needed. Returns { open, maybeOpen, close }.
+ * over: an element to lie over instead of the middle of the window (a ride's chart, so every number stays in
+ * view); such a card also closes with any key, which still does its job, and shown by itself after 25 s.
  */
-export function helpCard(key, { title, items, note = "" }) {
+export function helpCard(key, { title, items, note = "", over = null }) {
   const seen = () => { try { return localStorage.getItem(`wd.help.${key}`) === "1"; } catch { return true; } };
   let card = null;
+  let timer = null;
   const close = () => {
-    card?.remove();
+    if (!card) return;
+    clearTimeout(timer);
+    card.remove();
     card = null;
     try { localStorage.setItem(`wd.help.${key}`, "1"); } catch { /* shows again next time */ }
     removeEventListener("keydown", onKey, true);
   };
-  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (over && !["Tab", "Shift", "Enter"].includes(e.key)) close();
+  };
   const open = () => {
     if (card) return;
-    card = el("div", { class: "help-card", role: "dialog", "aria-modal": "false", "aria-label": title },
+    card = el("div", { class: `help-card${over ? " help-card--over" : ""}`, role: "dialog", "aria-modal": "false", "aria-label": title },
       el("div", { class: "help-card__head" }, el("span", { class: "mono", text: title }),
         el("button", { class: "btn btn--sm btn--primary", type: "button", text: "Got it", onclick: close })),
       el("dl", { class: "help-card__list" }, ...items.flatMap(([term, text]) => [el("dt", { text: term }), el("dd", { text })])),
       note ? el("p", { class: "help-card__note", text: note }) : null);
-    document.body.append(card);
+    (over ?? document.body).append(card);
     addEventListener("keydown", onKey, true);
-    card.querySelector("button").focus();
+    if (!over) card.querySelector("button").focus(); // over a ride the Space key keeps pausing
   };
-  return { open, maybeOpen: () => { if (!seen()) open(); } };
+  return { open, close, maybeOpen: () => { if (!seen()) { open(); if (over) timer = setTimeout(close, HELP_MS); } } };
 }
 
 // ---------- a workout as a strip of zone blocks (plans, library) ----------
@@ -861,7 +870,7 @@ const SHORTCUTS = {
     ["+ / −", "zoom the chart in or out"], ["F", "the whole workout (or climb) in the chart"], SOUND_KEY,
     ["G", "on a climb: the ghost of your best ride on or off"],
     ["↑ / ↓", "nerd mode: this interval 5 W harder or easier"], ["S", "nerd mode: skip to the next phase (twice)"],
-    ["P", "save the screen as a picture"], ["Esc", "hide the controls"],
+    ["P", "save the screen as a picture"], ["Tab", "the menu, while riding"], ["Esc", "hide the controls"],
     ["Double tap", "touch screens: tap the chart twice to pause or resume"],
   ],
   "/big.html": [["Space", "pause or resume"], ["N", "back to the workout, in nerd mode"], ["B", "back to the workout"],

@@ -90,6 +90,8 @@ wattdisco/
 │       ├── components.js     strip/tabs, sensor chips, neon buttons
 │       ├── live.js           WebSocket client, state store
 │       ├── charts.js         workout chart, HR/power curves, live traces and heartbeat rings (canvas)
+│       ├── ride-view.js      shared by the ride screens: hidden menu, finished intervals, phase bar, 3 · 2 · 1 and "interval done"
+│       ├── road.js           the road just ahead on a climb, and its next bend and steep part
 │       ├── workout.css  zones.css   page styles (one .css per page when needed)
 │       ├── zones.html        FTP, weight, power zones, heart rate zones
 │       ├── launch.html  connect.html  sensors.html  editor.html  ready.html

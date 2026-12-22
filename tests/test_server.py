@@ -298,6 +298,9 @@ def test_ride_stop_summary_fit_delete_and_restart(client, tmp_path):
     new_id = client.post("/api/ride/start").json()["id"]
     assert new_id and client.get("/api/state").json()["ride"]["active"]
     assert client.post("/api/ride/start").status_code == 409
+    riding = client.get("/api/workout").json()["name"]  # a refused start leaves the running ride's workout alone
+    assert client.post("/api/ride/start", json={"workout_id": "just-ride"}).status_code == 409
+    assert client.get("/api/workout").json()["name"] == riding != "Just ride"
 
 
 def test_start_routes(client):
