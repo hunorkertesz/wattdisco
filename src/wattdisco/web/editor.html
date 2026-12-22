@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Watt Disco – Workout editor</title>
 <link rel="stylesheet" href="/theme.css">
 <script src="/transitions.js"></script>
@@ -19,9 +19,16 @@
   }
   .name:hover, .name:focus { outline: none; border-bottom-color: var(--line-strong); }
   .pickrow { display: flex; align-items: center; gap: var(--gap-buttons); flex-wrap: wrap; }
+  .menu { position: relative; }
+  .menu__list { position: absolute; z-index: 45; top: calc(100% + 8px); left: 0; min-width: 240px; padding: 14px; display: flex; flex-direction: column; gap: var(--gap-buttons);
+    border: 1.5px solid var(--cyan); border-radius: 14px; background: var(--card); box-shadow: 0 0 16px rgba(61, 217, 255, .45), 0 12px 30px rgba(0, 0, 0, .6); }
+  .menu__list .nsel__button { width: 100%; }
+  .card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-buttons); }
+  .card__head .chip-group { flex: none; flex-wrap: nowrap; }
+  #sheet-done { display: none; }
   .top__actions { display: flex; gap: var(--gap-buttons); flex-wrap: wrap; }
   .pickgroup { display: inline-flex; align-items: center; gap: var(--gap-buttons); }
-  .body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; flex: 1; min-height: 0; }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 32px; flex: 1; min-height: 0; }
   .left { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
   .palette { display: flex; gap: var(--gap-chips); flex-wrap: wrap; }
   .add {
@@ -29,7 +36,11 @@
     border: 1.5px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--white);
     font-family: var(--font-mono); font-size: 12px; letter-spacing: .1em; cursor: pointer;
   }
-  @media (pointer: coarse) { .add { min-height: 44px; } }
+  @media (pointer: coarse) {
+    .add { min-height: 44px; }
+    .setting { grid-template-columns: minmax(0, 1fr) auto 76px auto; }
+    .setting > .nsel { width: calc(76px + 88px + 2 * var(--gap-chips)); }
+  }
   .add:hover { border-color: var(--cyan); }
   .add i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
   .chart { width: 100%; flex: 1; min-height: 140px; display: block; cursor: pointer; border-radius: 8px; }
@@ -46,17 +57,44 @@
   .text-box__actions { display: flex; justify-content: flex-end; }
   .totals { display: flex; gap: 12px 32px; flex-wrap: wrap; }
   .card { width: auto; gap: clamp(8px, 1.5vh, 14px); padding: clamp(12px, 2vh, 20px) 20px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-  .field { display: flex; flex-direction: column; gap: 6px; }
-  .field select { width: 100%; border-radius: var(--r-field); border-color: var(--line-strong); box-shadow: none; color: var(--white); font-family: var(--font); font-size: 16px; letter-spacing: 0; text-transform: none; height: var(--h-md); }
   .text {
     width: 100%; height: var(--h-md); padding: 0 14px; border: var(--ctl-border) solid var(--line-strong); border-radius: var(--r-field);
     background: var(--row); color: var(--white); font-size: 16px; font-variant-numeric: tabular-nums;
   }
-  .text:focus, .field select:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .text:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
   .text[aria-invalid="true"] { border-color: var(--pink); box-shadow: 0 0 8px var(--pink); }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-buttons); }
+  /* one setting per row: its name, then − value + */
+  .rows { display: flex; flex-direction: column; gap: var(--gap-chips); }
+  .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto 84px auto; align-items: center; gap: var(--gap-chips); }
+  .setting > .nsel { grid-column: 2 / -1; width: calc(84px + 2 * var(--h-md) + 2 * var(--gap-chips)); }
+  .setting__name { display: flex; flex-direction: column; min-width: 0; color: var(--white); font-size: 14px; line-height: 1.25; }
+  .setting__name small { min-height: 15px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .setting__name small:empty { display: none; }
+  .setting__name small.is-error { color: var(--pink-soft); }
+  .setting .text { padding: 0 6px; text-align: center; }
+  .setting .btn--icon { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .setting--first { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .rows__foot { display: flex; gap: var(--gap-chips); flex-wrap: wrap; padding-top: 2px; }
+  .level { padding: 3px 10px; border: 1.5px solid var(--c); border-radius: 999px; color: var(--c); }
+  .level:empty { display: none; }
+  .notes { min-height: var(--h-sm); display: flex; align-items: center; gap: 4px 24px; flex-wrap: wrap; }
+  .advice { margin: 0; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; color: var(--yellow-soft); font-size: 14px; line-height: 1.35; }
+  /* the start of a new workout */
+  .start { width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; gap: 14px; }
+  .start > * { flex: none; }
+  .start h3 { margin: 0; font-size: 16px; }
+  .goals { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-buttons); }
+  .goal { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: var(--ctl-border) solid var(--line-strong); border-left: 4px solid var(--c);
+    border-radius: 12px; background: var(--row); color: var(--white); font: inherit; text-align: left; cursor: pointer; }
+  .goal b { font-size: 16px; }
+  .goal span { color: var(--muted); font-size: 13px; line-height: 1.35; }
+  .goal:hover { border-color: var(--c); }
+  .goal[aria-pressed="true"] { border-color: var(--c); box-shadow: 0 0 10px var(--c); }
+  .start__result { min-height: 5.2em; }
+  .start__actions { position: sticky; bottom: calc(-1 * clamp(16px, 3vw, 28px)); padding: 10px 0 clamp(12px, 3vw, 20px); margin-bottom: calc(-1 * clamp(12px, 3vw, 20px)); background: var(--card); display: flex; justify-content: flex-end; gap: var(--gap-buttons); flex-wrap: wrap; }
+  @media (max-width: 480px) { .goals { grid-template-columns: 1fr; gap: 8px; } }
   .phase-title { color: var(--c, var(--yellow)); }
-  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-buttons); }
+  .buttons { display: grid; grid-template-columns: auto auto 1fr 1fr; gap: var(--gap-buttons); }
   .left .totals { flex: none; align-items: center; }
   /* plain-words summary of the workout, in watts */
   .describe { margin: 0; color: var(--white); font-size: clamp(15px, 2.2vh, 18px); line-height: 1.35; }
@@ -67,18 +105,46 @@
   @media (max-height: 760px) and (min-width: 821px) {
     .add { height: var(--h-sm); padding: 0 10px; gap: 6px; font-size: 11px; letter-spacing: .06em; }
     .describe { font-size: 14px; }
+    .left { gap: 8px; }
+    .totals { gap: 6px 16px; }
+    .chart { min-height: 120px; }
   }
-  .status { min-height: 18px; }
+  .advice:empty, .status:empty { display: none; }
+  #discard { margin-left: auto; font: 500 12px var(--font-mono); }
   .status.is-ok { color: var(--teal); }
   .status.is-error { color: var(--pink); }
   .status a { color: var(--cyan-soft); }
   .linkish { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
   [hidden] { display: none !important; }
-  @media (max-width: 1000px) and (min-width: 821px) { .body { grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; } }
+  @media (max-width: 1000px) and (min-width: 821px) { .body { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; } #count { display: none; } .totals { gap: 6px 16px; } .scale__v { min-width: 3.5em; } }
   @media (max-width: 820px) {
     .page { height: auto; min-height: 100dvh; }
+    .top__left { flex-basis: 100%; }
     .body { grid-template-columns: 1fr; }
     .chart { flex: none; height: 260px; }
+  }
+  /* phones: Save stays in reach at the bottom, and a block's settings come up over it while the chart stays in view */
+  @media (max-width: 600px) {
+    body { --bar: calc(68px + env(safe-area-inset-bottom, 0px)); } /* clear of the iPhone's home indicator */
+    .page main { padding-bottom: calc(var(--bar) + 16px); }
+    .is-sheet .page main { padding-bottom: calc(var(--bar) + 16px + 56dvh); }
+    .top__actions { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; height: var(--bar); padding: 10px 12px 0; align-items: flex-start; gap: 8px; flex-wrap: nowrap;
+      border-top: 1px solid var(--line-strong); background: var(--bg); }
+    .top__actions #cancel { display: none; } /* the tabs lead back */
+    .top__actions #save { flex: 1; padding: 0 8px; }
+    .top__actions #save-ride { flex: 1.8; padding: 0 8px; }
+    .palette { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: 4px var(--gutter); scrollbar-width: none; }
+    .add { flex: none; }
+    .chart { height: 220px; scroll-margin-top: 44px; }
+    .describe { scroll-margin-top: 8px; }
+    .totals { gap: 8px 16px; }
+    .body .card { display: none; position: fixed; z-index: 40; left: 0; right: 0; bottom: max(var(--bar), var(--keys, 0px)); max-height: min(56dvh, 100dvh - var(--keys, 0px) - 12px); padding: 12px var(--gutter) 14px; border-radius: 18px 18px 0 0; overscroll-behavior: contain; }
+    .is-sheet .body .card { display: flex; }
+    #sheet-done { display: inline-flex; }
+    .phase-title { letter-spacing: 1px; white-space: nowrap; }
+    .setting { grid-template-columns: minmax(0, 1fr) 48px 84px 48px; }
+    .setting > .nsel { width: calc(84px + 96px + 2 * var(--gap-chips)); }
+    .toast { bottom: calc(var(--bar) + 16px); }
   }
 </style>
 </head>
@@ -93,19 +159,26 @@
         <div class="pickrow">
           <span id="choose"></span>
           <button class="btn" type="button" id="new">+ New</button>
-          <button class="btn" type="button" id="import" title="Workout files from Zwift (.zwo), TrainerRoad or others (.erg, .mrc)">Import</button>
-          <input type="file" id="import-file" accept=".zwo,.erg,.mrc" multiple hidden>
-          <button class="btn" type="button" id="as-text" title="See and type the workout as text, like 10m warmup, 5x(4m @105%, 3m @55%), 10m cooldown">As text</button>
-          <span class="pickgroup"><label class="mono" for="category">Category</label>
-          <span id="category"></span></span>
+          <div class="menu">
+            <button class="btn" type="button" id="menu" aria-expanded="false" aria-controls="menu-list">More</button>
+            <div class="menu__list" id="menu-list" hidden>
+              <button class="btn" type="button" id="import" title="Workout files from Zwift (.zwo), TrainerRoad or others (.erg, .mrc)">Import a file</button>
+              <input type="file" id="import-file" accept=".zwo,.erg,.mrc" multiple hidden>
+              <button class="btn" type="button" id="as-text" title="See and type the workout as text, like 10m warmup, 5x(4m @105%, 3m @55%), 10m cooldown">As text</button>
+              <span class="mono">Category</span>
+              <span id="category"></span>
+              <button class="btn btn--danger-line" type="button" id="delete-workout" hidden>Delete this workout</button>
+            </div>
+          </div>
           <span class="mono" id="builtin-note" hidden>Built-in · saving makes your own copy</span>
         </div>
       </div>
       <div class="top__actions">
-        <button class="btn" type="button" id="undo" title="Undo (Ctrl/⌘+Z)" disabled>↶ Undo</button>
-        <button class="btn" type="button" id="redo" title="Redo (Shift+Ctrl/⌘+Z)" disabled>↷ Redo</button>
-        <a class="btn" href="/ready.html" id="cancel">Cancel</a>
-        <button class="btn btn--primary" type="button" id="save">Save workout</button>
+        <button class="btn btn--icon" type="button" id="undo" aria-label="Undo" title="Undo (Ctrl/⌘+Z)" disabled>↶</button>
+        <button class="btn btn--icon" type="button" id="redo" aria-label="Redo" title="Redo (Shift+Ctrl/⌘+Z)" disabled>↷</button>
+        <a class="btn" href="/ready.html" id="cancel" title="Back to Train. What you changed stays here as a draft">Back</a>
+        <button class="btn" type="button" id="save">Save</button>
+        <button class="btn btn--primary" type="button" id="save-ride">Save and ride</button>
       </div>
     </div>
 
@@ -114,11 +187,12 @@
         <div class="palette" id="palette" aria-label="Add a phase"></div>
         <p class="describe" id="describe" aria-live="polite"></p>
         <canvas class="chart" id="chart" tabindex="0" role="img"
-                aria-label="Workout phases. Click a phase to edit it; left and right arrows move between phases."></canvas>
+                aria-label="The workout. Click a block to edit it, pull its top edge for power or its right edge for time; arrow keys: left and right pick a block, up and down change its power, with Shift left and right change its time."></canvas>
         <div class="totals">
+          <span class="level mono" id="level"></span>
           <span class="mono" id="total"></span>
+          <span class="mono" id="load" title="Training load: an hour at your FTP is 100"></span>
           <span class="mono" id="count"></span>
-          <span class="mono" id="avg"></span>
           <!-- all work intervals harder or easier together; warm-up, recoveries and cool-down stay -->
           <span class="scale" role="group" aria-label="Interval power">
             <span class="mono">Intervals</span>
@@ -127,524 +201,29 @@
             <button class="btn btn--sm btn--icon" type="button" id="scale-up" aria-label="All intervals 5 W harder" title="All intervals 5 W harder">+</button>
           </span>
         </div>
-        <span class="mono status" id="status" role="status"></span>
-        <button class="linkish mono" type="button" id="delete-workout" hidden>Delete this workout</button>
+        <div class="notes"><p class="advice" id="advice" role="status"></p>
+          <span class="mono status" id="status" role="status"></span>
+          <button class="linkish mono" type="button" id="discard" hidden>Discard changes</button></div>
       </section>
 
       <section class="card" aria-labelledby="phase-title">
-        <span class="mono phase-title" id="phase-title">Phase</span>
+        <div class="card__head">
+          <span class="mono phase-title" id="phase-title">Block</span>
+          <span id="unit"></span>
+          <button class="btn btn--sm" type="button" id="sheet-done">Done</button>
+        </div>
         <div class="buttons">
-          <button class="btn" type="button" id="left" aria-label="Move phase earlier">◀ Move</button>
-          <button class="btn" type="button" id="right" aria-label="Move phase later">Move ▶</button>
-          <button class="btn" type="button" id="duplicate">Duplicate</button>
+          <button class="btn btn--icon" type="button" id="left" aria-label="Move earlier" title="Move earlier">◀</button>
+          <button class="btn btn--icon" type="button" id="right" aria-label="Move later" title="Move later">▶</button>
+          <button class="btn" type="button" id="duplicate" title="Add the same block again after this one">Copy</button>
           <button class="btn" type="button" id="delete">Delete</button>
         </div>
-        <div class="field">
-          <span class="mono" id="kind-label">Type</span>
-          <span id="kind"></span>
-        </div>
-        <div class="field">
-          <label class="mono" for="duration">Duration · m:ss</label>
-          <input class="text" id="duration" inputmode="numeric" autocomplete="off">
-        </div>
-        <div class="pair">
-          <div class="field">
-            <label class="mono" for="watts">Power · W</label>
-            <input class="text" id="watts" type="number" inputmode="numeric" min="1">
-            <span class="mono" id="pct"></span>
-          </div>
-          <div class="field">
-            <label class="mono" for="watts-end">Ramp to · W</label>
-            <input class="text" id="watts-end" type="number" inputmode="numeric" min="1" placeholder="steady">
-            <span class="mono" id="pct-end"></span>
-          </div>
-        </div>
-        <div class="field">
-          <label class="mono" for="cadence">Cadence target · rpm</label>
-          <input class="text" id="cadence" type="number" inputmode="numeric" min="30" max="160" placeholder="free">
-        </div>
+        <div class="rows" id="rows"></div>
       </section>
     </div>
   </main>
 </div>
 
-<script type="module">
-import { PHASE_LABEL, el, fmtClock, neonSelect, renderStrip, setZoneTops, toast, workoutOptions, zoneColor, zoneOf } from "/components.js";
-import { drawWorkoutPreview } from "/charts.js";
-
-const $ = (id) => document.getElementById(id);
-renderStrip($("strip"), { active: "workouts" });
-
-async function api(url, options = {}) {
-  const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail ?? `request failed (${r.status})`);
-  return body;
-}
-
-// climbs are roads, not phases: ridden from the Ready screen, never edited here
-const editable = (lib) => ({ ...lib, workouts: lib.workouts.filter((w) => !w.climb && !w.open), // climbs and Just ride: not phases
-  categories: lib.categories.filter((c) => c.id !== "climb" && c.id !== "ride") });
-const settings = await api("/api/settings");
-setZoneTops(settings.zone_tops);
-const FTP = settings.ftp;
-let library = editable(await api("/api/workouts"));
-const DEFAULTS = library.phase_defaults;
-const KINDS = Object.keys(DEFAULTS);
-$("ftp-line").textContent = `Workout editor · FTP ${FTP} W`;
-
-// ---------- state ----------
-let current = null; // {id, builtin, name, phases: [{kind, seconds, pct, pct_end, cadence}]}
-let sel = 0;
-let dirty = false;
-let hits = [];
-let scaled = 0; // W added to every work interval since this workout was loaded
-const REST = ["warmup", "cooldown", "recovery"];
-const isWork = (p) => !REST.includes(p.kind);
-const STEP = 5;
-
-const watts = (pct) => Math.round(pct * FTP);
-const label = (k) => PHASE_LABEL[k] ?? k.toUpperCase();
-const parseDuration = (text) => {
-  const m = String(text).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$|^(\d+)$/);
-  if (!m) return null;
-  if (m[4] !== undefined) return Number(m[4]) * 60; // plain minutes
-  return (Number(m[1] ?? 0) * 3600) + Number(m[2]) * 60 + Number(m[3]);
-};
-const fmtDuration = (s) => (s >= 3600 ? fmtClock(s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
-
-function markDirty() {
-  dirty = true;
-  setStatus("");
-  remember();
-}
-
-// ---------- undo and redo ----------
-// A snapshot after every change; changes within 0.7 s (typing a number) make one step. Ctrl/⌘+Z and Shift+Ctrl/⌘+Z
-// (or Ctrl+Y) outside the text boxes, or the buttons. Loading another workout starts a new list.
-let steps = [];
-let at = -1;
-let lastStep = 0;
-const snapshot = () => JSON.stringify({ name: current.name, category: current.category, phases: current.phases, sel, scaled });
-function remember(fresh = false) {
-  if (!current) return;
-  const now = performance.now();
-  const shot = snapshot();
-  if (fresh) { steps = [shot]; at = 0; }
-  else if (shot !== steps[at]) {
-    steps = steps.slice(0, at + 1);
-    if (now - lastStep < 700 && at > 0) steps[at] = shot; else { steps.push(shot); at += 1; }
-    if (steps.length > 200) { steps.shift(); at -= 1; }
-  }
-  lastStep = now;
-  showSteps();
-}
-function showSteps() {
-  $("undo").disabled = at <= 0;
-  $("redo").disabled = at >= steps.length - 1;
-}
-function goTo(i) {
-  if (i < 0 || i >= steps.length) return;
-  at = i;
-  const s = JSON.parse(steps[at]);
-  Object.assign(current, { name: s.name, category: s.category, phases: s.phases });
-  sel = Math.min(s.sel, current.phases.length - 1);
-  scaled = s.scaled;
-  $("name").value = current.name;
-  category.set(current.category);
-  dirty = true;
-  lastStep = 0;
-  render();
-  showSteps();
-}
-$("undo").addEventListener("click", () => goTo(at - 1));
-$("redo").addEventListener("click", () => goTo(at + 1));
-addEventListener("keydown", (e) => {
-  if (!(e.metaKey || e.ctrlKey) || e.target.closest?.("input, textarea")) return; // a text box keeps its own undo
-  const k = e.key.toLowerCase();
-  if (k === "z" && !e.shiftKey) { e.preventDefault(); goTo(at - 1); }
-  else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); goTo(at + 1); }
-});
-addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
-
-function setStatus(text, kind = "", link = null) {
-  const s = $("status");
-  s.className = `mono status${kind ? ` is-${kind}` : ""}`;
-  s.replaceChildren(text);
-  if (link) s.append(" · ", el("a", { href: link.href, text: link.text }));
-}
-
-// ---------- chooser ----------
-const chooser = neonSelect({
-  label: "Workout to edit",
-  onChange: (id) => {
-    if (dirty && !confirm("Discard your changes to this workout?")) { chooser.set(current.id); return; }
-    sel = 0;
-    load(library.workouts.find((w) => w.id === id));
-  },
-});
-$("choose").replaceWith(chooser);
-function renderChooser() {
-  chooser.setOptions(workoutOptions(library.workouts, library.categories));
-  chooser.set(current?.id ?? null);
-}
-const category = neonSelect({
-  label: "Category",
-  options: library.categories.map((c) => ({ value: c.id, label: c.label })),
-  value: "custom",
-  onChange: (v) => { current.category = v; markDirty(); },
-});
-$("category").replaceWith(category);
-
-function load(spec) {
-  current = { id: spec.id ?? null, builtin: !!spec.builtin, name: spec.name, category: spec.category ?? "custom",
-    phases: spec.phases.map((p) => ({ ...p })), test: spec.test ?? null, mode: spec.mode ?? null };
-  category.set(current.category);
-  sel = Math.min(sel, current.phases.length - 1);
-  dirty = false;
-  scaled = 0;
-  $("name").value = current.name;
-  $("builtin-note").hidden = !current.builtin;
-  $("delete-workout").hidden = !current.id || current.builtin;
-  $("cancel").href = current.id ? `/ready.html?workout=${current.id}` : "/ready.html";
-  history.replaceState(null, "", current.id ? `?id=${current.id}` : location.pathname);
-  renderChooser();
-  render();
-  remember(true);
-}
-
-
-$("new").addEventListener("click", () => {
-  if (dirty && !confirm("Discard your changes to this workout?")) return;
-  sel = 1;
-  load({ name: "New workout", category: "custom", phases: ["warmup", "sweetspot", "cooldown"].map(phaseOf) });
-  dirty = true;
-  $("name").select();
-});
-
-// ---------- import (.zwo, .erg, .mrc) ----------
-$("import").addEventListener("click", () => {
-  if (dirty && !confirm("Discard your changes to this workout?")) return;
-  $("import-file").click();
-});
-$("import-file").addEventListener("change", async () => {
-  const files = [...$("import-file").files];
-  $("import-file").value = "";
-  let last = null;
-  const done = [];
-  const failed = [];
-  for (const file of files) {
-    try {
-      const result = await api("/api/workouts/import", { method: "POST",
-        body: JSON.stringify({ filename: file.name, text: await file.text() }) });
-      last = result.workout;
-      done.push(result.notes.length ? `${last.name} (${result.notes.join("; ")})` : last.name);
-    } catch (e) {
-      failed.push(`${file.name}: ${e.message}`);
-    }
-  }
-  if (last) {
-    library = editable(await api("/api/workouts"));
-    sel = 0;
-    load(last);
-  }
-  const text = [done.length ? `Imported ${done.join(", ")}` : "", ...failed].filter(Boolean).join(" · ");
-  setStatus(text, failed.length ? "error" : "ok", last ? { href: `/ready.html?workout=${last.id}`, text: "Ride it ›" } : null);
-});
-
-$("name").addEventListener("input", () => { current.name = $("name").value; markDirty(); });
-
-// ---------- palette ----------
-function phaseOf(kind) {
-  const d = DEFAULTS[kind];
-  return { kind, seconds: d.seconds, pct: d.pct, pct_end: d.pct_end, cadence: d.cadence };
-}
-$("palette").replaceChildren(...KINDS.map((kind) => {
-  const c = zoneColor(zoneOf(DEFAULTS[kind].pct * FTP, FTP));
-  return el("button", { class: "add", type: "button", style: `--c:${c}`, title: `Add ${label(kind).toLowerCase()} after the selected phase`,
-    onclick: () => { current.phases.splice(sel + 1, 0, phaseOf(kind)); sel += 1; markDirty(); render(); } },
-    el("i"), label(kind));
-}));
-
-// ---------- chart ----------
-function inWatts() {
-  return { name: current.name, phases: current.phases.map((p) => ({ ...p, watts: watts(p.pct), watts_end: p.pct_end == null ? null : watts(p.pct_end) })) };
-}
-function drawChart() { hits = drawWorkoutPreview($("chart"), inWatts(), FTP, { selected: sel }); }
-$("chart").addEventListener("click", (e) => {
-  if (dragged) { dragged = false; return; } // the end of a drag, not a click
-  const x = e.clientX - $("chart").getBoundingClientRect().left;
-  const hit = hits.find((h) => x >= h.x0 && x < h.x1);
-  if (hit) { sel = hit.i; render(); }
-});
-// Drag a phase along the chart to move it; it swaps with a neighbour as the pointer passes that one's middle.
-let drag = null;
-let dragged = false;
-const chartX = (e) => e.clientX - $("chart").getBoundingClientRect().left;
-$("chart").addEventListener("pointerdown", (e) => {
-  const hit = hits.find((h) => chartX(e) >= h.x0 && chartX(e) < h.x1);
-  if (hit) drag = { i: hit.i, x: chartX(e), moved: false };
-});
-$("chart").addEventListener("pointermove", (e) => {
-  if (!drag) return;
-  const x = chartX(e);
-  if (!drag.moved && Math.abs(x - drag.x) < 6) return;
-  if (!drag.moved) { drag.moved = true; $("chart").setPointerCapture(e.pointerId); $("chart").classList.add("is-dragging"); }
-  const next = hits[drag.i + 1], prev = hits[drag.i - 1];
-  let to = drag.i;
-  if (next && x > (next.x0 + next.x1) / 2) to = drag.i + 1;
-  else if (prev && x < (prev.x0 + prev.x1) / 2) to = drag.i - 1;
-  if (to !== drag.i) {
-    const [p] = current.phases.splice(drag.i, 1);
-    current.phases.splice(to, 0, p);
-    drag.i = to;
-    sel = to;
-    markDirty();
-    render();
-  }
-});
-const endDrag = () => { if (drag?.moved) { dragged = true; $("chart").classList.remove("is-dragging"); } drag = null; };
-$("chart").addEventListener("pointerup", endDrag);
-$("chart").addEventListener("pointercancel", endDrag);
-$("chart").addEventListener("keydown", (e) => {
-  if (e.key === "ArrowLeft" && sel > 0) { sel -= 1; render(); e.preventDefault(); }
-  if (e.key === "ArrowRight" && sel < current.phases.length - 1) { sel += 1; render(); e.preventDefault(); }
-});
-new ResizeObserver(() => current && drawChart()).observe($("chart"));
-
-// ---------- phase card ----------
-const kind = neonSelect({
-  label: "Phase type",
-  options: KINDS.map((k) => ({
-    value: k,
-    label: label(k).charAt(0) + label(k).slice(1).toLowerCase(),
-    color: zoneColor(zoneOf(DEFAULTS[k].pct * FTP, FTP)),
-  })),
-  value: "warmup",
-  onChange: (v) => { current.phases[sel].kind = v; markDirty(); render(); },
-});
-kind.classList.add("nsel--field");
-kind.button.setAttribute("aria-labelledby", "kind-label");
-$("kind").replaceWith(kind);
-
-function renderCard() {
-  const p = current.phases[sel];
-  const c = zoneColor(zoneOf(watts(Math.max(p.pct, p.pct_end ?? 0)), FTP));
-  $("phase-title").textContent = `Phase ${sel + 1} of ${current.phases.length} · ${label(p.kind)}`;
-  $("phase-title").style.setProperty("--c", c);
-  const keep = document.activeElement;
-  kind.set(p.kind);
-  if (keep !== $("duration")) $("duration").value = fmtDuration(p.seconds);
-  if (keep !== $("watts")) $("watts").value = watts(p.pct);
-  if (keep !== $("watts-end")) $("watts-end").value = p.pct_end == null ? "" : watts(p.pct_end);
-  if (keep !== $("cadence")) $("cadence").value = p.cadence ?? "";
-  $("pct").textContent = `${Math.round(p.pct * 100)} % FTP`;
-  $("pct-end").textContent = p.pct_end == null ? "" : `${Math.round(p.pct_end * 100)} % FTP`;
-  $("left").disabled = sel === 0;
-  $("right").disabled = sel === current.phases.length - 1;
-  $("delete").disabled = current.phases.length === 1;
-}
-
-// ---------- description ----------
-const same = (a, b) => a.kind === b.kind && a.seconds === b.seconds && a.pct === b.pct && (a.pct_end ?? null) === (b.pct_end ?? null);
-const power = (p) => (p.pct_end == null ? `${watts(p.pct)} W` : `${watts(p.pct)}–${watts(p.pct_end)} W`);
-const one = (p) => `${fmtDuration(p.seconds)} @ <b>${power(p)}</b>`;
-const word = (k) => ({ vo2: "VO2", test: "FTP test" }[k] ?? label(k).charAt(0) + label(k).slice(1).toLowerCase());
-const named = (p) => `${word(p.kind)} ${one(p)}`;
-const rest = (p) => one(p).replace(" @", " recovery @");
-
-/** A run of phases in words, folding repeats: "5 × 8:00 @ 297 W, 4:00 recovery @ 150 W". */
-function sequence(list, top = false) {
-  if (!list.length) return [];
-  // the repeating block that covers most of the run from its start (shortest block on a tie)
-  let best = { n: 1, reps: 1, covered: 1 };
-  for (let n = 1; n < list.length; n++) {
-    let reps = 1;
-    while ((reps + 1) * n <= list.length && list.slice(reps * n, (reps + 1) * n).every((p, i) => same(p, list[i]))) reps += 1;
-    let covered = reps * n;
-    const tail = list.slice(covered, covered + n);
-    if (n > 1 && tail.length === n - 1 && tail.every((p, i) => same(p, list[i])) && covered + tail.length === list.length) {
-      reps += 1; // the last repeat without its recovery
-      covered = list.length;
-    }
-    if (reps > 1 && covered > best.covered) best = { n, reps, covered };
-  }
-  if (best.reps === 1) {
-    const [p, ...more] = list;
-    return [top ? named(p) : isWork(p) ? one(p) : rest(p), ...sequence(more, top)];
-  }
-  const block = list.slice(0, best.n);
-  const inner = block.length === 1 ? one(block[0])
-    : block.length === 2 && isWork(block[0]) && !isWork(block[1]) ? `${one(block[0])}, ${rest(block[1])}`
-    : `(${sequence(block).join(" + ")})`;
-  return [`${best.reps} × ${inner}`, ...sequence(list.slice(best.covered), top)];
-}
-
-/** Plain words: "Warm-up 10:00 @ 120–190 W · 5 × 8:00 @ 297 W, 4:00 recovery @ 150 W · Cool-down …" */
-function describe(phases) {
-  const first = phases.findIndex(isWork);
-  if (first < 0) return phases.map(named).join(" · ");
-  let last = phases.length - 1 - [...phases].reverse().findIndex(isWork);
-  // recoveries straight after the last interval belong to the set
-  while (last + 1 < phases.length && phases[last + 1].kind === "recovery") last += 1;
-  const main = phases.slice(first, last + 1);
-  const parts = phases.slice(0, first).map(named);
-  const work = main.filter(isWork);
-  if (work.length > 6 && work.length === main.length && work.every((p) => p.seconds === work[0].seconds && p.pct_end == null)) {
-    parts.push(`${work.length} steps of ${fmtDuration(work[0].seconds)} from <b>${watts(work[0].pct)}</b> to <b>${watts(work.at(-1).pct)} W</b>`);
-  } else parts.push(...sequence(main, true));
-  parts.push(...phases.slice(last + 1).map(named));
-  return parts.join(" · ");
-}
-
-// ---------- scale all intervals ----------
-function scale(by) {
-  const shift = (pct) => Math.round(((watts(pct) + by) / FTP) * 10000) / 10000;
-  const work = current.phases.filter(isWork);
-  const lowest = Math.min(...work.map((p) => watts(Math.min(p.pct, p.pct_end ?? p.pct))));
-  if (!work.length || lowest + by < 0.2 * FTP) return; // same floor as a single phase
-  for (const p of work) {
-    p.pct = shift(p.pct);
-    if (p.pct_end != null) p.pct_end = shift(p.pct_end);
-  }
-  scaled += by;
-  markDirty();
-  render();
-}
-$("scale-up").addEventListener("click", () => scale(STEP));
-$("scale-down").addEventListener("click", () => scale(-STEP));
-
-function render() {
-  drawChart();
-  renderCard();
-  $("describe").innerHTML = describe(current.phases);
-  $("scale-v").textContent = `${scaled > 0 ? "+" : scaled < 0 ? "−" : "±"}${Math.abs(scaled)} W`;
-  $("scale-up").disabled = $("scale-down").disabled = !current.phases.some(isWork);
-  const total = current.phases.reduce((a, p) => a + p.seconds, 0);
-  const work = current.phases.filter(isWork).length;
-  const avg = current.phases.reduce((a, p) => a + p.seconds * (p.pct + (p.pct_end ?? p.pct)) / 2, 0) / total;
-  $("total").textContent = `Total ${fmtDuration(total)}`;
-  $("count").textContent = `${work} interval${work === 1 ? "" : "s"}`;
-  $("avg").textContent = `Avg ${watts(avg)} W · ${Math.round(avg * 100)} % FTP`;
-}
-
-function edit(field, value, valid) {
-  const input = $(field);
-  input.setAttribute("aria-invalid", String(!valid));
-  if (!valid) return;
-  value();
-  markDirty();
-  render();
-}
-$("duration").addEventListener("input", () => {
-  const s = parseDuration($("duration").value);
-  edit("duration", () => { current.phases[sel].seconds = s; }, s !== null && s >= 10 && s <= 4 * 3600);
-});
-$("duration").addEventListener("blur", renderCard);
-$("watts").addEventListener("input", () => {
-  const w = Number($("watts").value);
-  edit("watts", () => { current.phases[sel].pct = Math.round((w / FTP) * 10000) / 10000; }, w >= 0.2 * FTP && w <= 2.5 * FTP);
-});
-$("watts-end").addEventListener("input", () => {
-  const raw = $("watts-end").value.trim();
-  const w = Number(raw);
-  edit("watts-end", () => { current.phases[sel].pct_end = raw === "" ? null : Math.round((w / FTP) * 10000) / 10000; },
-    raw === "" || (w >= 0.2 * FTP && w <= 2.5 * FTP));
-});
-$("cadence").addEventListener("input", () => {
-  const raw = $("cadence").value.trim();
-  const c = Number(raw);
-  edit("cadence", () => { current.phases[sel].cadence = raw === "" ? null : c; }, raw === "" || (c >= 30 && c <= 160));
-});
-for (const id of ["watts", "watts-end", "cadence"]) $(id).addEventListener("blur", renderCard);
-
-const move = (by) => {
-  const [p] = current.phases.splice(sel, 1);
-  sel += by;
-  current.phases.splice(sel, 0, p);
-  markDirty(); render();
-};
-$("left").addEventListener("click", () => move(-1));
-$("right").addEventListener("click", () => move(1));
-$("duplicate").addEventListener("click", () => {
-  current.phases.splice(sel + 1, 0, { ...current.phases[sel] });
-  sel += 1; markDirty(); render();
-});
-$("delete").addEventListener("click", () => {
-  current.phases.splice(sel, 1);
-  sel = Math.max(0, sel - 1); markDirty(); render();
-});
-
-// ---------- the workout as text (core/workout_text.py) ----------
-// Opens with the workout written out; Apply puts what was typed in its place (one step: Undo takes it back).
-$("as-text").addEventListener("click", async () => {
-  const r = await fetch("/api/workouts/to-text", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ phases: current.phases }) }).then((x) => x.json()).catch(() => ({ text: "" }));
-  const area = el("textarea", { class: "text-box__area", rows: 8, spellcheck: "false", "aria-label": "The workout as text" });
-  area.value = r.text ?? "";
-  const msg = el("p", { class: "mono text-box__msg", role: "status" });
-  const close = () => { box.remove(); removeEventListener("keydown", onKey, true); $("as-text").focus(); };
-  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
-  const apply = async () => {
-    const res = await fetch("/api/workouts/from-text", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: area.value }) });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) { msg.textContent = body.detail ?? "Can't read that"; msg.classList.add("is-error"); return; }
-    current.phases = body.phases;
-    sel = 0;
-    scaled = 0;
-    markDirty();
-    render();
-    close();
-    setStatus(body.notes.length ? `From text · ${body.notes.join(" · ")}` : "From text · Undo puts it back", "ok");
-  };
-  const box = el("div", { class: "keys-overlay", role: "dialog", "aria-label": "The workout as text",
-    onclick: (e) => { if (e.target === box) close(); } },
-    el("div", { class: "card text-box" },
-      el("div", { class: "keys-card__head" }, el("h2", { class: "neon-title", text: "As text" }),
-        el("button", { class: "btn btn--sm", type: "button", text: "Cancel", onclick: close })),
-      el("p", { class: "mono text-box__help", text: "Each part: its length, then any of a power, a type and a cadence. "
-        + "10m warmup · 4m @105% · 30s @400W · 10m @50-75% · 8m sweet spot · 95rpm · 5x(4m @105%, 3m @55%) · commas or new lines between parts." }),
-      area, msg,
-      el("div", { class: "text-box__actions" },
-        el("button", { class: "btn btn--primary", type: "button", text: "Apply", onclick: apply }))));
-  document.body.append(box);
-  addEventListener("keydown", onKey, true);
-  area.focus();
-});
-
-// ---------- save / delete ----------
-$("save").addEventListener("click", async () => {
-  const body = JSON.stringify({ name: current.name, category: current.category, phases: current.phases,
-    test: current.test, mode: current.mode });
-  $("save").disabled = true;
-  try {
-    const saved = current.id
-      ? await api(`/api/workouts/${current.id}`, { method: "PUT", body })
-      : await api("/api/workouts", { method: "POST", body });
-    library = editable(await api("/api/workouts"));
-    load(saved);
-    setStatus("Saved", "ok", { href: `/ready.html?workout=${saved.id}`, text: "Ride it ›" });
-    toast(`"${saved.name}" saved to your workouts`);
-  } catch (e) {
-    setStatus(e.message, "error");
-  }
-  $("save").disabled = false;
-});
-
-$("delete-workout").addEventListener("click", async () => {
-  if (!confirm(`Delete "${current.name}"? This cannot be undone.`)) return;
-  try {
-    await api(`/api/workouts/${current.id}`, { method: "DELETE" });
-    library = editable(await api("/api/workouts"));
-    sel = 0;
-    load(library.workouts[0]);
-    setStatus("Workout deleted", "ok");
-  } catch (e) { setStatus(e.message, "error"); }
-});
-
-const wanted = new URLSearchParams(location.search).get("id");
-load(library.workouts.find((w) => w.id === wanted) ?? library.workouts.find((w) => w.id === library.selected) ?? library.workouts[0]);
-</script>
+<script type="module" src="/editor.js"></script>
 </body>
 </html>

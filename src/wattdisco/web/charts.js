@@ -629,16 +629,17 @@ export function drawTargetDiffChart(canvas, summary) {
  * The whole workout as zone-coloured blocks with neon edges and a dashed FTP line.
  * `selected`: index of a phase to highlight. Returns [{i, x0, x1}] for hit testing.
  */
-export function drawWorkoutPreview(canvas, workout, ftp, { selected = null } = {}) {
+export function drawWorkoutPreview(canvas, workout, ftp, { selected = null, lit = null, box: around = null, scale = null } = {}) {
   const { ctx, w, h } = fit(canvas);
   if (!workout || !workout.phases.length) return [];
   const top = 26; // room for the phase power labels
   const bottom = h - 24;
   const plotH = bottom - top;
-  const total = workout.phases.reduce((a, p) => a + p.seconds, 0);
+  // the editor holds the scale still while a block is pulled longer or higher (it only ever grows)
+  const total = Math.max(scale?.total ?? 0, workout.phases.reduce((a, p) => a + p.seconds, 0));
   const x = (s) => (s / total) * w;
   const maxW = Math.max(ftp, ...workout.phases.map((p) => Math.max(p.watts, p.watts_end ?? 0)));
-  const pMax = Math.ceil((maxW * 1.15) / 150) * 150; // grid lines in thirds land on round watts
+  const pMax = Math.max(scale?.pMax ?? 0, Math.ceil((maxW * 1.15) / 150) * 150); // grid lines in thirds land on round watts
   const yP = (watts) => bottom - (Math.max(0, watts) / pMax) * plotH;
 
   ctx.strokeStyle = css("--line");
@@ -659,11 +660,12 @@ export function drawWorkoutPreview(canvas, workout, ftp, { selected = null } = {
     const xa = (s) => (s === s0 ? x(s) + gap : s === s1 ? x(s) - gap : x(s));
     const segs = zoneSegments(s0, s1, w0, w1, ftp);
     const isSel = i === selected;
+    const bright = isSel || lit?.has(i); // the same part in every repeat of a set
     for (const seg of segs) {
       const color = zoneColor(seg.zone);
       const fill = ctx.createLinearGradient(0, Math.min(yP(seg.wa), yP(seg.wb)), 0, bottom);
-      fill.addColorStop(0, hexToRgba(color, isSel ? 0.7 : 0.4));
-      fill.addColorStop(1, hexToRgba(color, isSel ? 0.25 : 0.08));
+      fill.addColorStop(0, hexToRgba(color, bright ? 0.7 : 0.4));
+      fill.addColorStop(1, hexToRgba(color, bright ? 0.25 : 0.08));
       ctx.beginPath();
       ctx.moveTo(xa(seg.a), yP(seg.wa)); ctx.lineTo(xa(seg.b), yP(seg.wb));
       ctx.lineTo(xa(seg.b), bottom); ctx.lineTo(xa(seg.a), bottom); ctx.closePath();
@@ -674,20 +676,23 @@ export function drawWorkoutPreview(canvas, workout, ftp, { selected = null } = {
     }
     ctx.beginPath(); ctx.moveTo(xa(s0), bottom); ctx.lineTo(xa(s0), yP(w0)); neonStroke(ctx, zoneColor(segs[0].zone));
     ctx.beginPath(); ctx.moveTo(xa(s1), yP(w1)); ctx.lineTo(xa(s1), bottom); neonStroke(ctx, zoneColor(segs[segs.length - 1].zone));
-    if (isSel) {
-      ctx.save();
-      ctx.strokeStyle = css("--white");
-      ctx.setLineDash([3, 4]);
-      ctx.strokeRect(x(s0) + 0.5, top - 6, x(s1) - x(s0) - 1, bottom - top + 6);
-      ctx.restore();
-    }
-    hits.push({ i, x0: x(s0), x1: x(s1) });
+    hits.push({ i, x0: x(s0), x1: x(s1), y0: yP(w0), y1: yP(w1) });
     labels.push({ i, x: (x(s0) + x(s1)) / 2, width: x(s1) - x(s0), y: yP(Math.max(w0, w1)),
       // the zone in words where the block has room for it; a narrow block keeps the watts only
       full: `Z${segs[segs.length - 1].zone} ${w1 === w0 ? `${w0} W` : `${w0}–${w1} W`}`,
       text: w1 === w0 ? `${w0} W` : `${w0}–${w1} W`, color: zoneColor(segs[segs.length - 1].zone) });
     s0 = s1;
   });
+
+  hits.scale = { total, pMax, plotH, bottom, w };
+  const [from, to] = around ?? [selected, selected]; // a dashed frame round the selection
+  if (hits[from] && hits[to]) {
+    ctx.save();
+    ctx.strokeStyle = css("--white");
+    ctx.setLineDash([3, 4]);
+    ctx.strokeRect(hits[from].x0 + 0.5, top - 6, hits[to].x1 - hits[from].x0 - 1, bottom - top + 6);
+    ctx.restore();
+  }
 
   // FTP reference line
   const yF = Math.round(yP(ftp)) + 0.5;

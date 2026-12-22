@@ -872,8 +872,9 @@ const SHORTCUTS = {
   "/progress.html": [["Esc", "back from an enlarged panel"], ["Wheel / drag", "zoom and move a chart"],
     ["Double-click", "reset a chart"]],
   "/breakdown.html": [["1", "power"], ["2", "heart rate"]],
-  "/editor.html": [["← / →", "the previous or next phase (chart selected)"], ["Ctrl/⌘ Z", "undo"],
-    ["Shift Ctrl/⌘ Z", "redo (also Ctrl Y)"], ["Drag", "move a phase along the chart"]],
+  "/editor.html": [["← / →", "the previous or next block (chart selected)"], ["↑ / ↓", "its power, 5 W at a time"],
+    ["Shift ← / →", "its time"], ["Ctrl/⌘ Z", "undo"],
+    ["Shift Ctrl/⌘ Z", "redo (also Ctrl Y)"], ["Drag", "the top edge for power, the right edge for time, the block itself to move it"]],
 };
 
 let keysCard = null;

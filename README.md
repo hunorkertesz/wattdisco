@@ -159,6 +159,10 @@ records every sensor you connect, compares them while you ride, and tells you in
 - **FTP tests.** Ramp test and 20 min test set your FTP; any ride with a better 20 minutes suggests a new one.
 
 **Workouts and your data**
+- **A workout in two questions**: what do you want to train, and how long? Then change it with − and +, or pull the blocks
+  on the chart. Intervals are one block (5 × 4:00 hard, 3:00 easy), and the editor says how hard the workout is and warns
+  when it asks for more than most riders can hold. Type times and powers your way ("4 min", "90s", "105%"); the name
+  follows, unsaved changes wait for you as a draft, and **Save and ride** takes you straight to the start.
 - **Write a workout as text**: `10m warmup, 5x(4m @105%, 3m @55%), 10m cooldown` in the editor's As text box, with undo,
   redo and phases you drag along the chart.
 - **Back up and restore** your rides, workouts and settings as one file (About › Your data), to keep them or move them
