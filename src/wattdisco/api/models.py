@@ -92,11 +92,27 @@ class PlanIn(BaseModel):
     plan: str
     days: int | None = None  # days per week; None: as the plan is written
     minutes: int | None = None  # session length; None: as written
+    weekdays: list[int] | None = None  # training days, 0 Monday to 6 Sunday; None: no dates
+    event: str | None = None  # YYYY-MM-DD the plan should lead up to
 
 
 class PlanOptionsIn(BaseModel):
     days: int | None = None
     minutes: int | None = None
+
+
+class PlanDatesIn(BaseModel):
+    weekdays: list[int] | None = None
+
+
+class PlanAdjustIn(BaseModel):
+    how: str  # easier, harder, keep, back
+
+
+class OwnPlanIn(BaseModel):
+    name: str
+    about: str = ""
+    weeks: list[dict]
 
 
 class UploadIn(BaseModel):

@@ -61,7 +61,7 @@
 
 .week {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) 72px;
+  grid-template-columns: 150px minmax(0, 1fr) 48px;
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
@@ -80,10 +80,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   min-height: 50px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   color: var(--white);
@@ -142,7 +142,7 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
 .bweek__sessions { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .bsess {
   display: grid;
-  grid-template-columns: 24px minmax(180px, 1.3fr) minmax(120px, 1fr) minmax(0, 1.6fr) 64px 64px 60px;
+  grid-template-columns: 24px minmax(180px, 1.7fr) minmax(120px, .9fr) minmax(0, 1.6fr) 64px 64px 60px;
   align-items: center;
   gap: 14px;
   padding: 8px 12px;
@@ -254,4 +254,68 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
   .week { grid-template-columns: 1fr; gap: 6px; }
   .week__name { flex-direction: row; gap: 10px; align-items: baseline; }
   .how { grid-template-columns: 1fr; }
+}
+
+/* ---------- why: what a session, a week and a plan are for ---------- */
+.guide dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 24px; margin: 0; padding: 4px 4px 10px; border-bottom: 1px solid var(--line); }
+.guide dt { font-size: 11px; color: var(--cyan-soft); margin-bottom: 3px; }
+.guide dd { margin: 0; color: var(--white); font-size: 13px; line-height: 1.45; }
+.guide a, .report__next a b { color: var(--cyan-soft); }
+.bweek__about { margin: 0; padding: 0 4px; color: var(--white); font-size: 13px; line-height: 1.4; }
+.why { margin: 0; display: grid; gap: 2px; }
+.why dt { font-size: 11px; color: var(--cyan-soft); }
+.why dd { margin: 0 0 6px; color: var(--white); font-size: 13px; line-height: 1.4; }
+.next__when { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-buttons); color: var(--white); font-size: 14px; }
+
+/* small cards: start a plan, training days, help me choose */
+.sheet__row { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.sheet__note, .sheet__error { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.sheet__error { color: var(--pink-soft); }
+.sheet__error:empty { display: none; }
+.sheet__date { width: 220px; height: var(--h-md); padding: 0 14px; font-size: 16px; color-scheme: dark; }
+.sheet__result { display: flex; flex-direction: column; gap: 10px; min-height: 120px; padding-top: 12px; border-top: 1px solid var(--line); }
+.plan-sheet > .btn { align-self: flex-start; }
+
+/* the plan is finished */
+.report { display: flex; flex-direction: column; gap: 12px; }
+.report__lines { display: flex; flex-direction: column; }
+.report__line { display: grid; grid-template-columns: 1fr auto 84px; gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--white); font-variant-numeric: tabular-nums; }
+.report__line .mono { text-transform: none; }
+.report__line > :last-child { text-align: right; font-size: 13px; }
+.report__line b:not(.is-up) { color: var(--muted); font-weight: 500; }
+.report__line .is-up { color: var(--teal); }
+.report__note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.report__next { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.report__next a { color: var(--white); text-decoration: none; }
+
+/* the rider's own plans */
+.choices--own { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(230px, 1fr); overflow-y: auto; }
+.build__names { flex: 1 1 320px; display: flex; gap: var(--gap-buttons); flex-wrap: wrap; }
+.build__text { flex: 1 1 200px; width: auto; min-width: 0; height: var(--h-md); padding: 0 14px; font-size: 15px; font-weight: 500; }
+.build__status { align-self: center; color: var(--pink-soft); font-size: 13px; }
+.build__head { align-items: center; }
+.build__focus { flex: 0 1 280px; height: var(--h-sm); font-size: 14px; }
+.build__tools { display: inline-flex; gap: var(--gap-chips); }
+.build__sessions { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.build__session { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; background: var(--row); border: 1px solid var(--line); border-radius: 10px; }
+.build__session .nsel { flex: 1 1 100%; }
+.build__session .nsel__button { width: 100%; justify-content: space-between; }
+.build__meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.build__icon { width: var(--h-xs); height: var(--h-xs); font-size: 13px; }
+.build__session--add { border-style: dashed; }
+.build__weeks { padding-bottom: 60px; }
+.build__session .nsel__text { font-family: var(--font); font-size: 13px; letter-spacing: 0; text-transform: none; }
+.build__session .nsel__button { padding: 0 12px; gap: 6px; }
+.build__session .nsel__list { left: 0; right: 0; width: auto; min-width: 0; max-width: none; } /* as wide as its tile: the weeks never scroll sideways */
+.build__status:empty { display: none; }
+@media (max-width: 1100px) { .choices--own { grid-auto-rows: auto; overflow: visible; } }
+@media (max-width: 600px) {
+  .bsess__name { flex-wrap: wrap; gap: 4px 8px; }
+  .bsess__name b { white-space: normal; }
+}
+
+/* iPhone and iPad show nothing at all in an empty date field */
+@supports (-webkit-touch-callout: none) {
+  .sheet__date { min-height: var(--h-md); }
+  .sheet__date.is-empty::before { content: "Pick a date"; color: var(--muted); font-weight: 400; white-space: nowrap; }
 }

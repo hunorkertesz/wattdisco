@@ -722,7 +722,7 @@ def test_training_plan_api_and_ride_ticks_off(tmp_path):
         r = c.post("/api/plan", json={"plan": "short-4"}).json()
         weeks = [len(p["weeks"]) for p in r["plans"]]
         assert weeks == sorted(weeks) and len(r["plans"]) == len(plans.PLANS)  # shortest first
-        assert [g["id"] for g in r["groups"]] == list(plans.GROUPS) and all(p["group"] in plans.GROUPS for p in r["plans"])
+        assert [g["id"] for g in r["groups"]] == [*plans.GROUPS, "own"] and all(p["group"] in plans.GROUPS for p in r["plans"])
         assert r["active"]["next"]["workout_id"] == "ftp-ramp-test"
         assert c.get("/api/workouts").json()["selected"] == "ftp-ramp-test"  # the next session is lined up
         assert (tmp_path / "plan.json").exists()
@@ -1429,3 +1429,55 @@ def test_update_check_is_off_unless_given(client, tmp_path):
         assert c.get("/api/update").json()["available"] == "1.1.0"
         off = c.put("/api/update", json={"on": False}).json()
         assert off["on"] is False and off["available"] is None
+
+
+def test_plan_chooser_dates_adjusting_and_report(tmp_path):
+    from datetime import date, timedelta
+
+    c, _ = idle_client(tmp_path)
+    with c:
+        assert c.get("/api/plans/choose?goal=ftp&days=3&experience=trained").json()["plan"] == "short-4"
+        assert c.get("/api/plans/choose?goal=x&days=3&experience=trained").status_code == 400
+        assert c.get("/api/plan/report").status_code == 409
+        r = c.get("/api/plans").json()
+        assert r["notes"]["vo2-4x4"]["how"] and r["goals"] and r["experience"]
+        assert c.get("/api/workouts/vo2-4x4--60m").json()["about"] == r["notes"]["vo2-4x4"]
+
+        assert c.post("/api/plan", json={"plan": "event-8", "event": "yesterday"}).status_code == 400
+        assert c.post("/api/plan", json={"plan": "event-8", "weekdays": [9, 1]}).status_code == 400
+        event = (date.today() + timedelta(days=80)).isoformat()
+        a = c.post("/api/plan", json={"plan": "event-8", "event": event, "weekdays": [0, 2, 5]}).json()["active"]
+        assert a["event_date"] == event and a["event_days"] == 80 and a["days"] == 3 and a["next"]["date"] >= a["start_on"]
+        a = c.put("/api/plan/dates", json={"weekdays": [1, 3]}).json()["active"]
+        assert a["weekdays"] == [1, 3] and a["days"] == 2
+        assert c.put("/api/plan/dates", json={"weekdays": [1]}).status_code == 400
+        assert c.put("/api/plan/dates", json={"weekdays": None}).json()["active"]["next"]["date"] is None
+
+        assert c.post("/api/plan/adjust", json={"how": "back"}).status_code == 409
+        assert c.post("/api/plan/adjust", json={"how": "easier"}).status_code == 200
+        assert c.get("/api/plan/report").json()["sessions"] == {"ridden": 0, "elsewhere": 0, "skipped": 0}
+
+
+def test_own_plans_with_own_workouts(tmp_path):
+    phases = [{"kind": "threshold", "seconds": 1200, "pct": 1.0, "pct_end": None, "cadence": None}]
+    c, _ = idle_client(tmp_path)
+    with c:
+        mine = c.post("/api/workouts", json={"name": "Mine", "category": "custom", "phases": phases}).json()["id"]
+        plan = {"name": "My plan", "weeks": [{"focus": "Go", "light": False, "sessions": [mine, "endurance-45"]}]}
+        assert c.post("/api/plans/own", json={**plan, "weeks": []}).status_code == 400
+        saved = c.post("/api/plans/own", json=plan).json()
+        plan_id = saved["saved"]
+        assert next(p for p in saved["plans"] if p["id"] == plan_id)["weeks"][0]["sessions"][0]["name"] == "Mine"
+        a = c.post("/api/plan", json={"plan": plan_id}).json()["active"]
+        assert a["custom"] and a["next"]["workout_id"] == mine
+        assert c.delete(f"/api/workouts/{mine}").status_code == 409  # the running plan needs it
+        c.put(f"/api/workouts/{mine}", json={"name": "Mine, longer", "category": "custom", "phases": phases * 2})
+        assert c.get("/api/plan/next").json()["name"] == "Mine, longer"
+        changed = c.put(f"/api/plans/own/{plan_id}", json={**plan, "name": "Better"}).json()
+        assert changed["active"]["name"] == "My plan"  # the running plan keeps its own copy
+        assert c.put("/api/plans/own/own-gone-000000", json=plan).status_code == 404
+        assert c.delete("/api/plan").status_code == 200 and c.delete(f"/api/workouts/{mine}").status_code == 200
+        assert c.post("/api/plan", json={"plan": plan_id}).status_code == 409  # its workout is gone
+        missing = next(p for p in c.get("/api/plans").json()["plans"] if p["id"] == plan_id)["weeks"][0]["sessions"][0]
+        assert missing["missing"] and missing["name"] == "Deleted workout"
+        assert all(p["id"] != plan_id for p in c.delete(f"/api/plans/own/{plan_id}").json()["plans"])

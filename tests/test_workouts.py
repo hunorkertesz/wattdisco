@@ -81,9 +81,9 @@ def test_builtin_library_by_type():
     from wattdisco.core.workouts import CATEGORIES
 
     counts = Counter(w["category"] for w in BUILTIN.values())
-    six = {"endurance", "sweetspot", "threshold", "vo2", "sprint"}
-    expected = {"test": 2, "tempo": 4, "strength": 5, "climb": 4, "ride": 1}
-    assert counts == {c: 6 if c in six else expected[c] for c in CATEGORIES if c != "custom"}
+    assert counts == {"endurance": 14, "tempo": 4, "sweetspot": 7, "threshold": 9, "vo2": 7, "sprint": 6, "strength": 5,
+                      "climb": 4, "test": 2, "ride": 1}
+    assert set(counts) == set(CATEGORIES) - {"custom"}
     for wid, spec in BUILTIN.items():  # strength stays seated above the 50 rpm where ERG lets go
         if spec["category"] == "strength":
             assert all(p["cadence"] >= 55 for p in spec["phases"] if p["kind"] not in ("warmup", "cooldown")), wid
@@ -96,7 +96,7 @@ def test_builtin_library_by_type():
             continue
         validate(spec)  # every built-in passes the editor's own rules
         d = describe(spec, 250)
-        assert 20 * 60 <= d["seconds"] <= 2 * 3600, wid
+        assert 20 * 60 <= d["seconds"] <= 3 * 3600, wid  # the long rides: up to 3 h
         assert d["intervals"] >= 1, wid
 
 

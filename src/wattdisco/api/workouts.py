@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 from wattdisco.api.models import WorkoutFileIn, WorkoutIn, WorkoutTextIn
-from wattdisco.core import workout_text
+from wattdisco.core import plans, workout_text
 from wattdisco.core.climb import Profile
 from wattdisco.core.climb_import import ClimbFileError, import_climb
 from wattdisco.core.workout_import import WorkoutFileError, import_workout
@@ -115,12 +115,18 @@ def add_routes(app: FastAPI, ride: Ride) -> None:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         spec = await asyncio.to_thread(ride.workouts.get, new_id)
+        if plans.uses_workout(ride.plan, new_id):  # the running plan shows the workout as it is now
+            state = json.loads(json.dumps(ride.plan))
+            state["workouts"][new_id] = spec
+            await asyncio.to_thread(ride.save_plan, state)
         if new_id == ride.workout_id and not ride.active:
             ride.use_workout(new_id, spec)
         return workout_info(spec)
 
     @app.delete("/api/workouts/{workout_id}")
     async def delete_workout(workout_id: str):
+        if plans.uses_workout(ride.plan, workout_id):
+            raise HTTPException(status_code=409, detail="your training plan uses this workout: end the plan first")
         try:
             await asyncio.to_thread(ride.workouts.delete, workout_id)
         except ValueError as e:

@@ -150,12 +150,14 @@ records every sensor you connect, compares them while you ride, and tells you in
 - **Trainer calibration.** A spin-down over Bluetooth, step by step, for trainers that offer it.
 
 **Train**
-- **Workouts.** 40+ built-ins by type (endurance, tempo, sweet spot, threshold, VO2 max, sprints, strength, FTP tests),
+- **Workouts.** 50+ built-ins by type (endurance, tempo, sweet spot, threshold, VO2 max, sprints, strength, FTP tests),
   your own in the editor, or imported from `.zwo`, `.erg` and `.mrc` files. Star your favourites, filter by type and
   length, search ("4x8", "vo2"), or browse them all as cards. FTP and weight change right on the ready screen.
-- **Training plans.** 13 multi-week plans in four groups: getting started, raising your FTP, top-end power, and
-  climbing and long days. From First steps (easy) to Threshold and VO2 max (very hard), tailored to how many days a week
-  you ride and how long a session can be. The plan suggests the next session; ride it, skip it, or mark it done outdoors.
+- **Training plans.** 17 multi-week plans in five groups: getting started, raising your FTP, top-end power, climbing and
+  long days, and events and upkeep. Three questions help you choose. Every plan, week and workout says what it is for and
+  how it should feel. Tailored to how many days a week you ride and how long a session can be; pick training days or
+  the date of your event if you like. The plan suggests the next session, and an easier, harder or repeated week when your
+  rides ask for it. At the end you see what it brought. Copy a plan and change it, or build your own.
 - **FTP tests.** Ramp test and 20 min test set your FTP; any ride with a better 20 minutes suggests a new one.
 
 **Workouts and your data**
@@ -289,7 +291,7 @@ Everything stays on your computer, in your own app folder:
 | Windows | `%LOCALAPPDATA%\Watt Disco` |
 | Linux | `~/.local/share/Watt Disco` |
 
-Rides (`rides/`, one `.jsonl` per ride with every sample), workouts and climbs, settings, the training plan, FTP
+Rides (`rides/`, one `.jsonl` per ride with every sample), workouts and climbs, settings, the training plan, your own plans, FTP
 history, the Strava sign-in and a log of what the app did (`logs/`). Set `WATTDISCO_DATA` to use another folder.
 Something not working? **Copy diagnostics** on the Devices screen shows the app's versions, your devices and the end of
 the log, to paste into an [issue](https://github.com/hunorkertesz/wattdisco/issues).

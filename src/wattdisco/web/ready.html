@@ -79,6 +79,7 @@
   .pick__desc { font-size: 14px; color: var(--muted); line-height: 1.35; }
   .chip-group .chip { padding: 0 var(--pad-md); }
   .plan-next { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 14px; color: var(--white); }
+  .desc-line { display: flex; align-items: center; gap: 10px; }
   .plan-next .mono { color: var(--pink-soft); }
   .plan-next a { color: var(--cyan-soft); }
   .hint { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.35; }
@@ -203,7 +204,8 @@
         <a class="back-link mono" id="back-plan" href="/plan.html" hidden>‹ Training plan</a>
         <span class="mono" id="ready-line">Ready to ride</span>
         <h1 class="neon-title" id="title">Workout</h1>
-        <span class="mono" id="desc"></span>
+        <span class="desc-line"><span class="mono" id="desc"></span>
+          <button class="info-btn" type="button" id="about" title="What this workout is for and how to ride it" aria-label="About this workout" hidden>i</button></span>
       </div>
       <canvas class="preview" id="preview" role="img" aria-label="Workout preview"></canvas>
       <!-- sensor check: what each connected sensor reads right now, so a dead strap shows before the start -->
@@ -348,7 +350,7 @@
 </div>
 
 <script type="module">
-import { LENGTHS, LOW_BATTERY, chipGroup, driftText, el, fmtClock, neonSelect, renderDeviceChips, renderStrip, setZoneTops, workoutOptions } from "/components.js";
+import { LENGTHS, LOW_BATTERY, chipGroup, driftText, el, fmtClock, helpCard, neonSelect, renderDeviceChips, renderStrip, setZoneTops, workoutOptions } from "/components.js";
 import { drawClimbProfile, drawWorkoutPreview } from "/charts.js";
 import { CLIMB_CREDIT } from "/road.js";
 import { KG_PER_LB, distance as inDistance, distanceUnit, imperial, setUnits, weight as inWeight, weightUnit } from "/units.js";
@@ -589,7 +591,7 @@ function renderPlanNext() {
   if (!planNext) return;
   $("plan-where").textContent = `Plan · week ${planNext.week} of ${planNext.weeks}`;
   if (selected.id === planNext.workout_id) {
-    $("plan-what").textContent = `Session ${planNext.session} of ${planNext.sessions} · ${planNext.focus}`;
+    $("plan-what").textContent = `Session ${planNext.session} of ${planNext.sessions} · ${planNext.focus}${planNext.date ? ` · ${new Date(`${planNext.date}T12:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}` : ""}`;
   } else {
     $("plan-what").replaceChildren(`Next session: ${planNext.name} · `,
       el("a", { href: `?workout=${planNext.workout_id}`, text: "ride that instead",
@@ -635,6 +637,9 @@ function renderWorkout() {
   $("title").textContent = selected.name;
   document.title = `Watt Disco – ${selected.name}`;
   $("desc").textContent = selected.text;
+  $("about").hidden = !selected.about; // built-in workouts are explained
+  $("about").onclick = () => helpCard("workout-about", { title: selected.name, items: [["What it trains", selected.about.trains],
+    ["How it should feel", selected.about.feel], ["How to ride it", selected.about.how], ["Too hard today?", selected.about.easier]] }).open();
   $("duration").textContent = open ? "Open" : `${climb ? "~" : ""}${fmtClock(selected.seconds)}`; // a climb: at 75 % FTP
   $("avg-label").textContent = climb ? "Distance" : open ? "Target" : "Avg power";
   $("avg").textContent = climb ? `${inDistance(selected.length / 1000).toFixed(1)} ${distanceUnit()}` : open ? "None" : `${Math.round(selected.avg_power)} W`;

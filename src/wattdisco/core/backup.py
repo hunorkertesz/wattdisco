@@ -1,6 +1,6 @@
 """Back up and restore the rider's own data as one .zip file.
 
-A backup holds the rides (every file in rides/), the rider's workouts and climbs, the settings, the FTP history and
+A backup holds the rides (every file in rides/), the rider's workouts, climbs and own plans, the settings, the FTP history and
 the training plan, plus a small manifest. It leaves out what belongs to this computer or is private: the Strava
 sign-in (sign in again after a restore), the Bluetooth devices (their ids differ per computer), logs, the latest
 simulated ride and the deleted-rides bin.
@@ -20,8 +20,8 @@ from pathlib import Path
 MANIFEST = "watt-disco-backup.json"
 FORMAT = 1
 FILES = ("settings.json", "ftp_history.json", "plan.json")
-FOLDERS = ("rides", "workouts")
-NAME = re.compile(r"^(settings\.json|ftp_history\.json|plan\.json|(rides|workouts)/[A-Za-z0-9._-]{1,120})$")
+FOLDERS = ("rides", "workouts", "plans")
+NAME = re.compile(r"^(settings\.json|ftp_history\.json|plan\.json|(rides|workouts|plans)/[A-Za-z0-9._-]{1,120})$")
 MAX_TOTAL = 4_000_000_000  # bytes once unpacked: far above years of rides, well below a zip bomb
 MAX_FILES = 200_000
 

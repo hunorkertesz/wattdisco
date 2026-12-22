@@ -278,6 +278,7 @@ class Ride:
         self.workout_id = DEFAULT_WORKOUT_ID  # the library workout behind self.workout
         self.ftp_history = FtpHistory(data_dir)
         self.plans = plans.PlanStore(data_dir)
+        self.own_plans = plans.OwnPlans(data_dir / "plans")
         self.plan = self.plans.load()  # the rider's training plan, None without one
         self.select_plan_workout()
         self.bench = CompareBench(self.bus, clock, name_of=self._device_name)
@@ -335,7 +336,10 @@ class Ride:
         """Line up the plan's next session (never mid-ride); the rider can still pick another workout."""
         workout_id = plans.next_workout(self.plan)
         if workout_id and not self.active:
-            self.use_workout(workout_id)
+            try:
+                self.use_workout(workout_id)
+            except (KeyError, ValueError):  # one of the rider's own workouts, gone since: they pick another
+                log.warning("the plan's next workout %s is not in the library", workout_id)
 
     def save_plan(self, state: dict | None) -> None:
         """Keep the plan in memory and on disk, and line up its next session."""

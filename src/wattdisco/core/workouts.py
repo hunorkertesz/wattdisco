@@ -15,6 +15,7 @@ from pathlib import Path
 
 from wattdisco.config import DEFAULT_FTP
 from wattdisco.core import climb, stats
+from wattdisco.core.workout_notes import NOTES
 from wattdisco.models import Phase, Workout
 
 KINDS = ("warmup", "endurance", "tempo", "sweetspot", "threshold", "vo2", "sprint", "recovery", "cooldown", "test")
@@ -97,6 +98,20 @@ BUILTIN = {
         _phase("cooldown", 300, 0.55, 0.40)),
     "endurance-60-tempo-finish": _w("endurance", "Endurance 60 · tempo finish",
         WARMUP, _phase("endurance", 1800, 0.68), _phase("tempo", 600, 0.82), COOLDOWN),
+    "endurance-60-steps": _w("endurance", "Endurance 60 · steps",
+        WARMUP, _phase("endurance", 840, 0.62), _phase("endurance", 840, 0.68), _phase("endurance", 720, 0.74), COOLDOWN),
+    "endurance-60-rolling": _w("endurance", "Endurance 60 · rolling",
+        WARMUP, *_repeat(5, _phase("endurance", 360, 0.64, cadence=90), _phase("endurance", 120, 0.75, cadence=80)), COOLDOWN),
+    "endurance-75": _w("endurance", "Endurance 75", WARMUP, _phase("endurance", 3300, 0.67), COOLDOWN),
+    "endurance-90-rolling": _w("endurance", "Endurance 90 · rolling",
+        WARMUP, *_repeat(7, _phase("endurance", 480, 0.64, cadence=90), _phase("endurance", 120, 0.75, cadence=80)), COOLDOWN),
+    "endurance-90-tempo-finish": _w("endurance", "Endurance 90 · tempo finish",
+        WARMUP, _phase("endurance", 3000, 0.67), _phase("tempo", 1200, 0.80), COOLDOWN),
+    "endurance-150": _w("endurance", "Endurance 2 h 30", WARMUP, _phase("endurance", 7800, 0.65), COOLDOWN),
+    "endurance-3h": _w("endurance", "Endurance 3 h", WARMUP, _phase("endurance", 9600, 0.64), COOLDOWN),
+    "openers-40": _w("endurance", "Openers 40",
+        WARMUP, _phase("endurance", 600, 0.65), *_repeat(4, _phase("vo2", 60, 1.10), _phase("recovery", 120, 0.50)),
+        _phase("cooldown", 480, 0.55, 0.40)),
     # ---------- tempo ----------
     "tempo-3x10": _w("tempo", "Tempo 3 × 10",
         WARMUP, *_repeat(3, _phase("tempo", 600, 0.82), _phase("recovery", 300, 0.55)), COOLDOWN),
@@ -119,6 +134,8 @@ BUILTIN = {
         WARMUP, *_repeat(2, _phase("sweetspot", 1200, 0.89), _phase("recovery", 360, 0.50)), COOLDOWN),
     "sweet-spot-3x15": _w("sweetspot", "Sweet spot 3 × 15",
         WARMUP, *_repeat(3, _phase("sweetspot", 900, 0.90), _phase("recovery", 300, 0.50)), COOLDOWN),
+    "sweet-spot-3x20": _w("sweetspot", "Sweet spot 3 × 20",
+        WARMUP, *_repeat(3, _phase("sweetspot", 1200, 0.89), _phase("recovery", 360, 0.50)), COOLDOWN),
     "sweet-spot-over-unders": _w("sweetspot", "Sweet spot over-unders 3 × 12",
         WARMUP,
         *_repeat(3, *_repeat(4, _phase("sweetspot", 120, 0.88), _phase("threshold", 60, 0.97)),
@@ -141,6 +158,12 @@ BUILTIN = {
         WARMUP, *_repeat(2, _phase("threshold", 1200, 0.98), _phase("recovery", 360, 0.50)), COOLDOWN),
     "threshold-5x6": _w("threshold", "Threshold 5 × 6",
         WARMUP, *_repeat(5, _phase("threshold", 360, 1.03), _phase("recovery", 180, 0.50)), COOLDOWN),
+    "threshold-3x12": _w("threshold", "Threshold 3 × 12",
+        WARMUP, *_repeat(3, _phase("threshold", 720, 1.00), _phase("recovery", 360, 0.50)), COOLDOWN),
+    "threshold-3x15": _w("threshold", "Threshold 3 × 15",
+        WARMUP, *_repeat(3, _phase("threshold", 900, 0.97), _phase("recovery", 360, 0.50)), COOLDOWN),
+    "threshold-30-steady": _w("threshold", "Threshold 30 steady",
+        _phase("warmup", 900, 0.40, 0.80), _phase("recovery", 180, 0.50), _phase("threshold", 1800, 0.97), COOLDOWN),
     # ---------- VO2 max ----------
     "vo2-5x3": _w("vo2", "VO2 max 5 × 3",
         _phase("warmup", 720, 0.40, 0.75),
@@ -149,6 +172,10 @@ BUILTIN = {
     "vo2-4x4": _w("vo2", "VO2 max 4 × 4",
         _phase("warmup", 720, 0.40, 0.75),
         *_repeat(4, _phase("vo2", 240, 1.15), _phase("recovery", 240, 0.50)),
+        _phase("cooldown", 540, 0.60, 0.40)),
+    "vo2-5x4": _w("vo2", "VO2 max 5 × 4",
+        _phase("warmup", 720, 0.40, 0.75),
+        *_repeat(5, _phase("vo2", 240, 1.15), _phase("recovery", 240, 0.50)),
         _phase("cooldown", 540, 0.60, 0.40)),
     "vo2-6x2": _w("vo2", "VO2 max 6 × 2",
         _phase("warmup", 720, 0.40, 0.75),
@@ -383,6 +410,10 @@ OPEN_RIDE_SECONDS = 6 * 3600
 BUILTIN[JUST_RIDE_ID] = {"name": "Just ride", "category": "ride", "mode": "free", "open": True,
                          "phases": [{"kind": "ride", "seconds": OPEN_RIDE_SECONDS, "pct": 0.65, "pct_end": None, "cadence": None}]}
 
+# What each one is for, how it feels and how to ride it, in plain words (core/workout_notes.py).
+for _id, _note in NOTES.items():
+    BUILTIN[_id]["about"] = _note
+
 
 def _validate_climb(name: str, data: dict) -> dict:
     segments = (data.get("climb") or {}).get("segments")
@@ -449,7 +480,7 @@ def describe(spec: dict, ftp: int) -> dict:
 
     The same workouts are described on every visit to Ready, the editor and the plans, so the answer is kept
     per workout and FTP (a changed workout is a different key)."""
-    return dict(_described(json.dumps(spec, sort_keys=True, default=str), ftp))
+    return dict(_described(json.dumps({k: v for k, v in spec.items() if k != "about"}, sort_keys=True, default=str), ftp))
 
 
 @functools.lru_cache(maxsize=1024)
