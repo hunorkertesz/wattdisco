@@ -1,9 +1,17 @@
+import asyncio
+import json
+import threading
+from dataclasses import asdict
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from wattdisco.config import load_settings
-from wattdisco.core import plans
+from wattdisco.core import plans, rides
 from wattdisco.core.clock import Clock
+from wattdisco.core.recorder import new_ride_id
 from wattdisco.core.workouts import default_workout
 from wattdisco.models import Phase, Workout
 from wattdisco.core.workout import WorkoutPlayer
@@ -1264,3 +1272,108 @@ def test_a_ride_loop_step_that_fails_is_logged_and_the_loop_goes_on(caplog):
     with pytest.raises(asyncio.CancelledError):  # stopping the app still ends the loop
         with _carry_on("test step"):
             raise asyncio.CancelledError
+
+
+def test_a_ride_cannot_start_while_the_last_one_is_saved(client):
+    ride = client.app.state.ride
+    real, gate = ride.store.finish, threading.Event()
+
+    def slow(ride_id):
+        gate.wait(5)
+        real(ride_id)
+
+    ride.store.finish = slow
+    first = ride.ride_id
+
+    async def overlap():
+        stop = asyncio.create_task(ride.stop_ride())
+        await asyncio.sleep(0.05)
+        assert ride.finishing and not ride.active
+        for again in (ride.start_ride, ride.continue_ride):
+            with pytest.raises(ValueError, match="still being saved"):
+                again()
+        gate.set()
+        return await stop
+
+    assert client.portal.call(overlap) == first
+    assert ride.review_id == first
+    second = client.post("/api/ride/start").json()["id"]
+    assert ride.ride_id == second and client.post("/api/ride/stop").json()["id"] == second
+
+
+def test_a_damaged_summary_is_made_again(client):
+    store = client.app.state.ride.store
+    ride_id = client.post("/api/ride/stop").json()["id"]
+    good = client.get(f"/api/rides/{ride_id}/summary").json()
+    for bad in (store.path(ride_id, ".summary.json").read_text()[:100], "", "[]"):
+        store.path(ride_id, ".summary.json").write_text(bad)
+        store.path(ride_id, ".sensors.json").write_text(bad)
+        assert [r["id"] for r in store.list(include_sim=True)] == [ride_id]
+        assert client.get(f"/api/rides/{ride_id}/summary").json() == good
+        assert store.sensors(ride_id)["version"]
+    assert not list(store.path(ride_id).parent.glob("*.tmp"))
+
+
+def test_a_full_disk_at_the_end_of_a_ride_still_shows_its_summary(client, monkeypatch):
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    async def _apply_test(_ride_id):
+        full()
+
+    counted = []
+
+    async def _count_for_plan(ride_id):
+        counted.append(ride_id)
+
+    ride = client.app.state.ride
+    ride_id = ride.ride_id
+    monkeypatch.setattr(rides, "write_atomic", full)
+    monkeypatch.setattr(ride, "_apply_test", _apply_test)
+    monkeypatch.setattr(ride, "_count_for_plan", _count_for_plan)
+    assert client.post("/api/ride/stop").json() == {"id": ride_id}
+    assert ride.review_id == ride.last_ride_id == ride_id and ride.ride_id is None and not ride.finishing
+    assert counted == [ride_id]  # one failed step does not stop the next
+    assert client.get(f"/api/rides/{ride_id}/summary").status_code == 200
+
+
+def test_other_websites_are_refused(tmp_path):
+    ride = Ride(SimSource(WORKOUT), WORKOUT, Clock(speed=20), data_dir=tmp_path)
+    own, evil = {"origin": "http://127.0.0.1:38517"}, {"origin": "https://evil.example"}
+    with TestClient(create_app(ride, local_only=True), base_url="http://127.0.0.1:38517") as c:
+        assert c.get("/api/state").status_code == 200  # a page visit has no Origin
+        assert c.post("/api/smoothing", json={"value": "3s"}, headers=own).status_code == 200
+        for headers in (evil, {"origin": "null"}, {"origin": "http://127.0.0.1:9999"}, {"host": "evil.example"},
+                        {"host": "evil.example", "origin": "http://evil.example"}):
+            assert c.post("/api/ride/stop", headers=headers).status_code == 403, headers
+            with pytest.raises(WebSocketDisconnect), c.websocket_connect("ws://127.0.0.1:38517/ws", headers=headers):
+                pass
+        assert ride.active
+        with c.websocket_connect("ws://127.0.0.1:38517/ws", headers=own) as ws:
+            assert ws.receive_json()["type"] == "hello"
+        for host in ("localhost:8000", "LOCALHOST", "[::1]:8000", "[::1]"):
+            assert c.get("/api/state", headers={"host": host}).status_code == 200, host
+    # served to the rider's network on purpose (`serve --host`): any name, but still only its own pages
+    other = Ride(SimSource(WORKOUT), WORKOUT, Clock(speed=20), data_dir=tmp_path / "other")
+    with TestClient(create_app(other), base_url="http://192.168.1.5:8000") as c:
+        assert c.post("/api/smoothing", json={"value": "3s"}, headers=evil).status_code == 403
+        assert c.post("/api/smoothing", json={"value": "3s"}, headers={"origin": "http://192.168.1.5:8000"}).status_code == 200
+
+
+def test_a_new_ftp_keeps_a_continued_workout(tmp_path):
+    started = datetime.now(timezone.utc).replace(microsecond=0)
+    ride_id = new_ride_id(started.astimezone())
+    (tmp_path / "rides").mkdir()
+    lines = [{"type": "meta", "id": ride_id, "started": started.isoformat(), "ftp": 250, "weight_kg": 75, "sim": False,
+              "workout": {**asdict(WORKOUT), "name": "My own", "seconds": WORKOUT.seconds}, "workout_id": "gone"},
+             *({"type": "tick", "t": t, "elapsed": t, "mode": "erg", "power": 150, "hr": 120} for t in range(1, 31))]
+    (tmp_path / "rides" / f"{ride_id}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    ride = Ride(SimSource(WORKOUT), default_workout(250), Clock(), data_dir=tmp_path, autostart=False,
+                workout_factory=default_workout)
+    with TestClient(create_app(ride)) as c:
+        assert c.post("/api/ride/continue").json() == {"id": ride_id}
+        for ftp in (300, 200, 250):  # always from the recorded watts, so rounding never adds up
+            assert c.put("/api/settings", json={"ftp": ftp, "weight_kg": 75}).status_code == 200
+            assert (ride.workout.name, ride.workout.ftp) == ("My own", ftp)
+            assert ride.player.workout.phases[1].watts == round(225 * ftp / 250)
+        assert ride.workout.phases == WORKOUT.phases

@@ -208,6 +208,10 @@ class FtmsController:
             raise ConnectionError(f"trainer refused control: {response.text}")
         await self._call(start())  # some trainers answer "not supported"; that is fine
 
+    def can(self, cmd: TrainerCommand) -> bool:
+        """False when this trainer has said it can't do this kind of command at all, so asking again is no use."""
+        return cmd.mode != "sim" or self.simulation is not False
+
     async def apply(self, cmd: TrainerCommand) -> bool:
         if cmd.mode == "erg":
             watts = cmd.watts if self.power_range is None else self.power_range.clamp(cmd.watts)

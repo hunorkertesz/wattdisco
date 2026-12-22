@@ -2,11 +2,11 @@ import asyncio
 
 import pytest
 
-from wattdisco.ble import sources
+from wattdisco.ble import ftms, sources
 from wattdisco.ble.sources import BleManager
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import ManualClock
-from wattdisco.models import Device
+from wattdisco.models import Device, TrainerCommand
 
 
 @pytest.fixture(autouse=True)
@@ -70,3 +70,70 @@ def test_battery_level_updates_the_device():
     sensor._on_battery(None, bytearray([57]))  # unchanged: no new message
     sensor._on_battery(None, bytearray([250]))  # not a percentage: ignored
     assert sensor.device.battery == 57 and seen == [57]
+
+
+def trainer_loop(client, command, seconds, bus=None):
+    """The real control loop and controller over a fake connection; returns once `seconds` have passed."""
+    from wattdisco.core.clock import Clock
+
+    async def go():
+        sensor = sources.LiveSensor(Device("t", "T", {"control"}), None, bus or Bus(), Clock())
+        sensor._on_trainer_command(command)
+        task = asyncio.create_task(sensor._control(client))
+        await asyncio.sleep(seconds)
+        if client.then is not None:
+            sensor._on_trainer_command(client.then)
+            await asyncio.sleep(0.05)
+        assert not task.done()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(go())
+
+
+class RefusingTrainer:
+    """No gradient simulation (the feature bit is off) and, with `refuse`, "operation failed" to every target power."""
+
+    def __init__(self, refuse=False, then=None):
+        self.refuse, self.then, self.targets = refuse, then, []
+
+    async def read_gatt_char(self, uuid):
+        if uuid == ftms.SUPPORTED_POWER_RANGE:
+            raise KeyError(uuid)  # an optional characteristic
+        return bytes(8)
+
+    async def start_notify(self, _uuid, callback):
+        self.callback = callback
+
+    async def write_gatt_char(self, _uuid, data, response=True):
+        if data[0] == 0x05:
+            self.targets.append(int.from_bytes(data[1:3], "little"))
+        result = 0x04 if self.refuse and data[0] == 0x05 else 0x01
+        asyncio.get_running_loop().call_soon(self.callback, None, bytearray([0x80, data[0], result]))
+
+
+def test_a_climb_on_a_trainer_without_simulation_does_not_freeze_the_app():
+    bus, said = Bus(), []
+
+    def heard(status):
+        said.append(status.message)
+        if len(said) > 100:
+            raise SystemExit("the control loop spins")  # not an Exception: the bus would swallow it
+
+    bus.subscribe("trainer_status", heard)
+    client = RefusingTrainer(then=TrainerCommand("erg", 200))
+    trainer_loop(client, TrainerCommand("sim", grade=5.0), 0.05, bus)
+    assert said == ["this trainer can't simulate climbs", "ok"]  # said once, and the next command still works
+    assert client.targets == [200]
+
+
+def test_a_refused_command_is_sent_again_only_after_a_while(monkeypatch):
+    monkeypatch.setattr(sources, "REFUSED_RETRY", 0.1)
+    client = RefusingTrainer(refuse=True)
+    trainer_loop(client, TrainerCommand("erg", 200), 0.35)
+    assert 2 <= len(client.targets) <= 4
+
+    monkeypatch.setattr(sources, "REFUSED_RETRY", 60)
+    client = RefusingTrainer(refuse=True, then=TrainerCommand("erg", 210))
+    trainer_loop(client, TrainerCommand("erg", 200), 0.05)
+    assert client.targets == [200, 210]  # a new command does not wait

@@ -8,17 +8,39 @@ the progress numbers. The folder is emptied when the next simulated ride starts 
 
 import contextlib
 import json
+import logging
 import os
 import time
 from pathlib import Path
 
 from wattdisco.core import fit_import
 from wattdisco.core.compare import CompareBench
+from wattdisco.core.files import write_atomic
 from wattdisco.core.recorder import RIDE_ID, load_ride, ride_path
 from wattdisco.core.sensor_report import REPORT_VERSION, report_csv, sensor_report
 from wattdisco.core.summary import SUMMARY_VERSION, build_summary
 from wattdisco.export.csv_export import ride_csv
 from wattdisco.export.fit import build_fit
+
+
+log = logging.getLogger(__name__)
+
+
+def _cached(path: Path, version: int) -> dict | None:
+    """A kept result, or None when it is missing, damaged or from another version: then it is worked out again."""
+    try:
+        cached = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return cached if isinstance(cached, dict) and cached.get("version") == version else None
+
+
+def _keep(path: Path, result: dict) -> None:
+    """Keep a result for next time. A full disk only means it is worked out again."""
+    try:
+        write_atomic(path, json.dumps(result))
+    except OSError as e:
+        log.warning("could not save %s: %s", path.name, e)
 
 
 def _source_row(sources: dict | None) -> dict | None:
@@ -124,11 +146,11 @@ class RideStore:
         cache = self.path(ride_id, ".summary.json")
         source = self.path(ride_id)
         if cache.exists() and cache.stat().st_mtime >= source.stat().st_mtime:
-            cached = json.loads(cache.read_text())
-            if cached.get("version") == SUMMARY_VERSION:
+            cached = _cached(cache, SUMMARY_VERSION)
+            if cached is not None:
                 return cached
         summary = build_summary(load_ride(source))
-        cache.write_text(json.dumps(summary))
+        _keep(cache, summary)
         return summary
 
     def fit_path(self, ride_id: str, sport_type: str = "VirtualRide") -> Path:
@@ -140,11 +162,12 @@ class RideStore:
         source = self.path(ride_id)
         summary = self.summary(ride_id)
         cache = self.path(ride_id, ".summary.json")
-        if not path.exists() or path.stat().st_mtime < max(source.stat().st_mtime, cache.stat().st_mtime):
+        newest = max(source.stat().st_mtime, cache.stat().st_mtime if cache.exists() else 0)
+        if not path.exists() or path.stat().st_mtime < newest:
             ride = load_ride(source)
             if not ride.ticks:
                 raise ValueError("ride too short to export")
-            path.write_bytes(build_fit(ride, summary, sport_type))
+            write_atomic(path, build_fit(ride, summary, sport_type))
         return path
 
     def csv(self, ride_id: str) -> str:
@@ -195,14 +218,11 @@ class RideStore:
         imported = self.path(ride_id, ".import.jsonl")
         newest = max(source.stat().st_mtime, imported.stat().st_mtime if imported.exists() else 0)
         if cache.exists() and cache.stat().st_mtime >= newest:
-            try:
-                cached = json.loads(cache.read_text())
-                if cached.get("version") == REPORT_VERSION:
-                    return cached
-            except ValueError:
-                pass
+            cached = _cached(cache, REPORT_VERSION)
+            if cached is not None:
+                return cached
         report = sensor_report(self._with_import(ride_id))
-        cache.write_text(json.dumps(report))
+        _keep(cache, report)
         return report
 
     def compare_csv(self, ride_id: str, reference: dict[str, str | None] | None = None) -> str:
@@ -211,13 +231,17 @@ class RideStore:
         return text + "\n" + report_csv(self.sensors(ride_id, reference))
 
     def finish(self, ride_id: str) -> None:
-        """Called once after a ride stops: build the summary, the sensor comparison and the .fit right away."""
-        self.summary(ride_id)
-        self.sensors(ride_id)
-        try:
-            self.fit_path(ride_id)
-        except ValueError:
-            pass
+        """Called once after a ride stops: build the summary, the sensor comparison and the .fit right away.
+
+        Only a head start: what fails here (a full disk) is worked out again when it is asked for, so it never
+        stops the rest of what happens after a ride."""
+        for step in (self.summary, self.sensors, self.fit_path):
+            try:
+                step(ride_id)
+            except ValueError as e:  # a ride too short to export
+                log.info("ride %s: %s", ride_id, e)
+            except Exception:
+                log.exception("ride %s: %s failed", ride_id, step.__name__)
 
     def upload_status(self, ride_id: str) -> dict:
         path = self.path(ride_id, ".strava.json")
@@ -227,7 +251,7 @@ class RideStore:
             return {"state": "none"}
 
     def set_upload_status(self, ride_id: str, status: dict) -> None:
-        self.path(ride_id, ".strava.json").write_text(json.dumps(status))
+        write_atomic(self.path(ride_id, ".strava.json"), json.dumps(status))
 
     def notes(self, ride_id: str) -> dict:
         """How the ride felt (RPE 1–10) and the rider's note."""
@@ -240,7 +264,7 @@ class RideStore:
         data = {"rpe": rpe, "note": note.strip()[:NOTE_CHARS]}
         if rpe is not None and not 1 <= rpe <= 10:
             raise ValueError("feel must be 1 to 10")
-        self.path(ride_id, ".notes.json").write_text(json.dumps(data))
+        write_atomic(self.path(ride_id, ".notes.json"), json.dumps(data))
         return data
 
     @property

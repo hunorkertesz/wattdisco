@@ -4,13 +4,17 @@ Settings live in settings.json in the data folder (see DATA_DIR). Zones are not 
 computed from FTP, so changing FTP moves every zone with it.
 """
 
+import contextlib
 import json
+import logging
 import os
 import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from platformdirs import user_data_dir
+
+log = logging.getLogger(__name__)
 
 APP_NAME = "Watt Disco"
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -180,30 +184,59 @@ class Settings:
         }
 
 
+def _list(value) -> list[str]:
+    if not isinstance(value, list):
+        raise ValueError("not a list")
+    return [str(x) for x in value][:MAX_FAVOURITES]
+
+
+_STORED = {
+    "ftp": int, "weight_kg": float, "strava_auto_upload": bool, "strava_sport_type": str, "strava_private": bool,
+    "hr_method": str, "max_hr": int, "lthr": int, "auto_pause": bool, "sound": bool, "units": str, "setup_done": bool,
+    "favourites": _list,
+}
+
+
 def load_settings(data_dir: Path = DATA_DIR) -> Settings:
-    """Saved settings, or the defaults when there is no (valid) settings file yet."""
+    """Saved settings, or the defaults when there is no settings file yet.
+
+    A value that can't be read only loses itself: the others stay. Without a readable FTP or weight the first-start
+    questions come again, so nobody rides at the default FTP unnoticed. The damaged file is kept as
+    settings.broken.json, since the next change writes a new one.
+    """
     path = data_dir / SETTINGS_FILE
     try:
         raw = json.loads(path.read_text())
-        defaults = Settings()
-        return Settings(
-            ftp=int(raw["ftp"]),
-            weight_kg=float(raw["weight_kg"]),
-            strava_auto_upload=bool(raw.get("strava_auto_upload", defaults.strava_auto_upload)),
-            strava_sport_type=str(raw.get("strava_sport_type", defaults.strava_sport_type)),
-            strava_private=bool(raw.get("strava_private", defaults.strava_private)),
-            hr_method=str(raw.get("hr_method", defaults.hr_method)),
-            max_hr=int(raw.get("max_hr", defaults.max_hr)),
-            lthr=int(raw.get("lthr", defaults.lthr)),
-            auto_pause=bool(raw.get("auto_pause", defaults.auto_pause)),
-            sound=bool(raw.get("sound", defaults.sound)),
-            units=str(raw.get("units", defaults.units)),
-            # settings saved before the first-start questions existed: that rider has set up already
-            setup_done=bool(raw.get("setup_done", True)),
-            favourites=[str(x) for x in raw.get("favourites", [])][:MAX_FAVOURITES],
-        )
-    except (OSError, ValueError, KeyError, TypeError):
+        if not isinstance(raw, dict):
+            raise ValueError("not a settings file")
+    except OSError:
         return Settings()
+    except ValueError as e:
+        _keep_broken(path, str(e))
+        return Settings()
+    values: dict = {}
+    broken = []
+    for key, convert in _STORED.items():
+        if raw.get(key) is None:
+            continue
+        try:
+            value = convert(raw[key])
+            Settings(**{key: value})  # each value is checked on its own
+        except (ValueError, TypeError, OverflowError):
+            broken.append(key)
+        else:
+            values[key] = value
+    if broken:
+        _keep_broken(path, ", ".join(broken))
+    # settings saved before the first-start questions existed: that rider has set up already
+    values["setup_done"] = values.get("setup_done", True) and "ftp" in values and "weight_kg" in values
+    return Settings(**values)
+
+
+def _keep_broken(path: Path, what: str) -> None:
+    log.warning("%s can't be read in full (%s); a copy is kept", path.name, what)
+    with contextlib.suppress(OSError):
+        shutil.copyfile(path, path.with_name("settings.broken.json"))
 
 
 def save_settings(settings: Settings, data_dir: Path = DATA_DIR) -> None:

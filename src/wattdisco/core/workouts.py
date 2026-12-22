@@ -10,6 +10,7 @@ import math
 import re
 import secrets
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 from wattdisco.config import DEFAULT_FTP
@@ -337,6 +338,15 @@ def to_workout(spec: dict, ftp: int) -> Workout:
         phases = [Phase("climb", climb.estimate_seconds(profile, climb.PACE * ftp), w(climb.PACE))]
     return Workout(name=spec["name"], ftp=ftp, phases=phases, test=spec.get("test"), climb=spec.get("climb"),
                    open=bool(spec.get("open")))
+
+
+def rescale(workout: Workout, ftp: int) -> Workout:
+    """The same workout for another FTP, when only its watts are known (a ride continued from its file)."""
+    def w(watts: int) -> int:
+        return round(watts * ftp / workout.ftp)
+
+    return replace(workout, ftp=ftp, phases=[
+        replace(p, watts=w(p.watts), watts_end=None if p.watts_end is None else w(p.watts_end)) for p in workout.phases])
 
 
 def default_workout(ftp: int = DEFAULT_FTP) -> Workout:

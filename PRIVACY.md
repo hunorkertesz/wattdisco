@@ -20,7 +20,7 @@ Everything is in your own app folder (macOS `~/Library/Application Support/Watt 
 | What | Why |
 |---|---|
 | Rides: every sample from your sensors (power, cadence, heart rate and beat-to-beat intervals, left/right balance, the pedal stroke's peak torque and crank angles, temperature where a sensor sends it), the workout, your FTP and weight at the time; on a climb also the virtual distance, height, speed and gradient each second | The ride summary, the sensor comparison, history, progress and the files you export |
-| Settings: FTP, weight, heart rate zones, units, favourites, sound on or off | Zones and targets |
+| Settings: FTP, weight, heart rate zones, units, favourites, sound on or off. If the file is ever damaged, a copy is kept as `settings.broken.json` | Zones and targets |
 | Training plan progress, FTP history, how each ride felt and your notes | Plans, progress and history |
 | Climbs you import from a GPX file: their name, distance and gradients only. The GPS positions in the file are not kept | Riding that climb |
 | A .fit file you add to a ride's sensor comparison (from a bike computer or watch that recorded the same ride): each second's power, heart rate and cadence with its time, and the file's name, in `<ride>.import.jsonl` next to the ride. Positions, speed, distance and everything else in the file are never read or kept; **Remove .fit** deletes it | Comparing your sensors with that device (it shows in the comparison, its CSV and its share picture). It never goes into the ride's summary, its .fit, its ride CSV or a Strava upload |
@@ -33,9 +33,9 @@ Everything is in your own app folder (macOS `~/Library/Application Support/Watt 
 
 Heart rate counts as health data. It never leaves your computer unless you upload a ride to Strava.
 
-The app's screen is a local web page served on `127.0.0.1`, which only your own computer can reach. Fonts and
-images are bundled with the app; nothing is loaded from the internet. Bluetooth and ANT+ only talk to your
-sensors.
+The app's screen is a local web page served on `127.0.0.1`, which only your own computer can reach. Requests
+from other websites open in your browser are refused. Fonts and images are bundled with the app; nothing is
+loaded from the internet. Bluetooth and ANT+ only talk to your sensors.
 
 **To delete everything:** quit the app and delete the folder above. To delete one ride: the × in History (or
 Discard on its summary); it is gone for good after 7 days, or at once if you also empty `deleted/`.

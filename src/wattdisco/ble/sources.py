@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 RECONNECT_BACKOFF = (1, 2, 5, 10)
 CONNECT_STAGGER = 1.0  # seconds between starting connections, straps first
 SCAN_SECONDS = 10.0
+REFUSED_RETRY = 2.0  # seconds before a command the trainer refused or did not answer is sent again
 ZERO_TIMEOUT = 15.0  # a power meter can take a few seconds to zero
 
 
@@ -139,8 +140,11 @@ class LiveSensor:
             wanted = self._wanted
             if wanted is not None and wanted != applied:
                 try:
-                    if await controller.apply(wanted):
-                        applied = wanted
+                    if await controller.apply(wanted) or not controller.can(wanted):
+                        applied = wanted  # done, or this trainer never can: nothing more until the next command
+                    else:  # refused or no answer: once more in a while, or at once for a new command
+                        with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
+                            await asyncio.wait_for(self._wake.wait(), REFUSED_RETRY)
                 except (BleakError, OSError) as e:
                     self._report(False, wanted, str(e))
                     await asyncio.sleep(1.0)  # avoid a tight loop on a failing trainer

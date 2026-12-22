@@ -124,7 +124,7 @@ class Workout:       name: str; ftp: int; phases: list[Phase]
 ## 4b. Recording and ride files
 
 - `core/recorder.py` writes `rides/<YYYYMMDD-HHMMSS>.jsonl` in the data folder from a writer thread: a `meta` line, every raw sample of every sensor (`power`, `hr`, `metric`, `device`, `trainer`), one `tick` per second (workout position, target, mode, main sensor ids, main power/HR/cadence) and an `end` line. `t` is seconds since the ride started.
-- `core/summary.py` builds the summary from the file with `core/stats.py`; `core/rides.py` caches it as `<id>.summary.json` and writes `<id>.fit` with `export/fit.py`.
+- `core/summary.py` builds the summary from the file with `core/stats.py`; `core/rides.py` caches it as `<id>.summary.json` and writes `<id>.fit` with `export/fit.py`. Files are written whole or not at all (`core/files.py`), and a damaged summary or sensor report is made again from the recording.
 - Sensors keep running between rides. A ride starts from the Ready screen; starting one remembers the connected devices for the next launch.
 - A ride the app never stopped (crash, power cut) has no `end` line. At start the newest real ride from the last 24 hours without one is offered on the Ready screen: continue it (the same file is appended to, `ride_start` set so `t` goes on, the player at the last `elapsed`, paused until the rider pedals) or save it as it is (an `end` line at its last second). Starting another ride saves it as it is.
 - `<id>.notes.json`: how the ride felt (`rpe` 1–10) and a note. Deleting a ride moves all its files to `deleted/` next to `rides/` (`POST /api/rides/{id}/restore` brings them back); files there go for good after 7 days, at start.

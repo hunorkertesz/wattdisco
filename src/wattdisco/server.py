@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.datastructures import Headers
 
 from wattdisco import __version__
 from wattdisco.awake import KeepAwake, NoKeepAwake
@@ -47,6 +48,7 @@ from wattdisco.core.climb import DIFFICULTIES, ClimbPlayer, Profile
 from wattdisco.core.climb_import import ClimbFileError, import_climb
 from wattdisco.core.metrics import metric_value
 from wattdisco.core import plans, progress
+from wattdisco.core.files import write_atomic
 from wattdisco.core.ftp_history import FtpHistory, rebuild
 from wattdisco.core.recorder import RECORDED_TOPICS, RIDE_ID, Recorder, ended, load_ride, new_ride_id
 from wattdisco.core.rides import RideStore
@@ -63,6 +65,7 @@ from wattdisco.core.workouts import (
     TESTS,
     WorkoutStore,
     describe,
+    rescale,
     to_workout,
 )
 from wattdisco.export.strava import SPORT_TYPES, Strava, StravaError
@@ -312,8 +315,7 @@ class Ride:
             if ride_id is None:
                 self._review_path.unlink(missing_ok=True)
             else:
-                self._review_path.parent.mkdir(parents=True, exist_ok=True)
-                self._review_path.write_text(json.dumps({"ride": ride_id}))
+                write_atomic(self._review_path, json.dumps({"ride": ride_id}))
         except OSError:
             log.warning("could not save the ride to review")
 
@@ -353,10 +355,16 @@ class Ride:
             self.plans.save(state)
         self.select_plan_workout()
 
+    def _check_finished(self) -> None:
+        """The last ride's end still changes the ride's state until its file and results are saved (a few seconds)."""
+        if self.finishing:
+            raise ValueError("The last ride is still being saved. Try again in a moment.")
+
     def start_ride(self, mode: str | None = None, smoothing: str | None = None, power_source: str | None = None,
                    ease: bool = False, wait_for_pedal: bool = False, difficulty: float | None = None) -> str:
         if self.active:
             raise ValueError("a ride is already running")
+        self._check_finished()
         if self.review_id is not None:
             self.set_review(None)  # a new ride: the last one's summary is done with
         if self.interrupted is not None:
@@ -497,6 +505,7 @@ class Ride:
         It starts paused until the rider pedals; the time in between counts as a pause."""
         if self.active:
             raise ValueError("a ride is already running")
+        self._check_finished()
         info = self.interrupted
         if info is None:
             raise ValueError("no interrupted ride")
@@ -505,6 +514,8 @@ class Ride:
         self.workout = Workout(spec["name"], spec["ftp"], [Phase(**{k: p[k] for k in ("kind", "seconds", "watts", "watts_end", "cadence") if k in p}) for p in spec["phases"]],
                                spec.get("test"), spec.get("climb"), bool(spec.get("open")))
         self.workout_id = data.meta.get("workout_id")
+        recorded = self.workout  # a new FTP rescales this workout, not the one picked before
+        self.workout_factory = lambda ftp: rescale(recorded, ftp)
         set_workout = getattr(self.source, "set_workout", None)
         if set_workout:
             set_workout(self.workout)
@@ -600,9 +611,11 @@ class Ride:
         self.last_ride_id = ride_id
         self.ride_id = None
         await asyncio.to_thread(self.set_review, ride_id)  # TRAIN shows its summary until it is dealt with
-        await self._apply_test(ride_id)
-        await self._count_for_plan(ride_id)
-        await self._auto_upload(ride_id)
+        for step in (self._apply_test, self._count_for_plan, self._auto_upload):
+            try:
+                await step(ride_id)
+            except Exception:  # e.g. a full disk: the ride is recorded, and the other steps still run
+                log.exception("ride %s: %s failed", ride_id, step.__name__)
         return ride_id
 
     async def _apply_test(self, ride_id: str) -> None:
@@ -655,8 +668,12 @@ class Ride:
             log.exception("Strava upload failed")
             status = {"state": "error", "message": f"Upload failed: {e.__class__.__name__}"}
         status["at"] = datetime.now(timezone.utc).isoformat()
-        await asyncio.to_thread(self.store.set_upload_status, ride_id, status)
-        self.uploading.pop(ride_id, None)
+        try:
+            await asyncio.to_thread(self.store.set_upload_status, ride_id, status)
+        except OSError:
+            log.exception("could not save the upload's result")
+        finally:
+            self.uploading.pop(ride_id, None)
         if status.get("state") in ("done", "duplicate") and self.review_id == ride_id:
             await asyncio.to_thread(self.set_review, None)  # uploaded: TRAIN is free for the next ride
 
@@ -1218,9 +1235,45 @@ class UploadIn(BaseModel):
     allow_sim: bool = False  # simulated rides need an explicit yes
 
 
-def create_app(ride: Ride, warm: bool = False) -> FastAPI:
+LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
+
+
+class SameSiteOnly:
+    """Only the app's own pages may talk to the local server, not another website open in the rider's browser.
+
+    A request from another site carries that site's Origin, which must be the address asked for. With `local_only`
+    (the server listens on this computer only) that address must be this computer's own name too, so a site can't
+    get in by pointing its own name here. A request without an Origin is a plain page visit (or not a browser).
+    """
+
+    def __init__(self, app, local_only: bool = False) -> None:
+        self.app = app
+        self.local_only = local_only
+
+    def allowed(self, headers: Headers) -> bool:
+        host = headers.get("host", "").lower()
+        name = host if host.endswith("]") else host.rsplit(":", 1)[0]
+        if self.local_only and name not in LOOPBACK:
+            return False
+        origin = headers.get("origin")
+        return origin is None or origin.lower() in (f"http://{host}", f"https://{host}")
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] in ("http", "websocket") and not self.allowed(Headers(scope=scope)):
+            log.warning("refused a request from another site")
+            if scope["type"] == "websocket":
+                await receive()  # the connect message; closing before accepting answers 403
+                await send({"type": "websocket.close", "code": 1008})
+            else:
+                await Response("Not from Watt Disco", status_code=403)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> FastAPI:
     """`warm`: work out the workout and plan numbers in the background at start, so the first visit to
-    Ready, the plans or the editor does not wait for them (the app and `serve` do; tests need not)."""
+    Ready, the plans or the editor does not wait for them (the app and `serve` do; tests need not).
+    `local_only`: the server listens on this computer only, so refuse any other host name (SameSiteOnly)."""
 
     def warm_up() -> None:
         try:
@@ -1243,6 +1296,7 @@ def create_app(ride: Ride, warm: bool = False) -> FastAPI:
 
     app = FastAPI(title="Watt Disco", lifespan=lifespan)
     app.state.ride = ride
+    app.add_middleware(SameSiteOnly, local_only=local_only)
 
     @app.get("/", include_in_schema=False)
     async def index():

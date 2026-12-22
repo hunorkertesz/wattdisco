@@ -44,8 +44,21 @@ def test_save_and_load(tmp_path):
 
 def test_load_missing_or_broken_gives_defaults(tmp_path):
     assert load_settings(tmp_path) == Settings()
-    (tmp_path / "settings.json").write_text(json.dumps({"ftp": 5, "weight_kg": 70}))
+    (tmp_path / "settings.json").write_text("{half a file")
     assert load_settings(tmp_path) == Settings()
+    assert (tmp_path / "settings.broken.json").read_text() == "{half a file"
+
+
+def test_one_bad_value_keeps_the_other_settings(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"ftp": 300, "weight_kg": 80, "max_hr": "abc", "units": "furlongs", "favourites": 3,
+                                "sound": False, "setup_done": True}))
+    assert load_settings(tmp_path) == Settings(ftp=300, weight_kg=80.0, sound=False, setup_done=True)
+    assert json.loads((tmp_path / "settings.broken.json").read_text())["max_hr"] == "abc"  # the next save replaces it
+
+    # no usable FTP: the rest stays, and the first-start questions ask for it again
+    path.write_text(json.dumps({"ftp": 5, "weight_kg": 70, "lthr": 165, "setup_done": True}))
+    assert load_settings(tmp_path) == Settings(weight_kg=70.0, lthr=165, setup_done=False)
 
 
 def test_workout_scales_with_ftp():
