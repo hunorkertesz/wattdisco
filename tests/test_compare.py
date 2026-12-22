@@ -5,6 +5,7 @@ import pytest
 
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import ManualClock
+from wattdisco.core import stats
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.recorder import Recorder, load_ride, ride_path
 from wattdisco.models import HrSample, PowerSample
@@ -212,3 +213,30 @@ def test_no_power_warning_from_the_first_few_seconds():
             assert bench.alerts() == [] and bench.snapshot()["alerts"] == []
     assert [a["kind"] for a in bench.alerts()] == ["power_apart"]  # then a real difference shows
     bench.stop()
+
+
+def test_readings_a_little_late_are_not_missing():
+    """A KICKR CORE sends once a second, up to 0.4 s early or late: some whole seconds stay empty, nothing is lost."""
+    bus, clock = Bus(), ManualClock()
+    bench = CompareBench(bus, clock, name_of=NAMES.get)
+    bench.start(clock.now(), "r1", {"power": "kickr"})
+    start, empty, most = clock.now(), 0, 0
+    for i in range(300):
+        at = start + i + (0.95 if i % 2 else 1.1)  # 1.1, 1.95, 3.1, 3.95: every other second is empty
+        clock.advance(at - clock.now())
+        bus.publish("hr", HrSample(at, "strap", 130))
+        bus.publish("power", PowerSample(at, "kickr", 200, 90.0))
+        bus.publish("hr", HrSample(at + 0.5, "strap", 130))
+        health = bench.snapshot()["power"]["sources"][0]["health"]
+        most = max(most, health["missing_60s"])
+        assert not [a for a in bench.alerts() if a["kind"] == "missing"]
+    empty = 300 - len(bench.channels["power"][0].counts)
+    assert empty > 100 and most == 0
+    for i in range(6):  # now it really stops
+        clock.advance(1)
+        bus.publish("hr", HrSample(clock.now(), "strap", 130))
+    assert bench.snapshot()["power"]["sources"][0]["health"]["missing_60s"] >= 4
+
+
+def test_a_lost_reading_is_still_missing():
+    assert stats.bridged_seconds([0.9, 2.0, 3.1, 5.1, 9.0]) == {1}  # 3.1 to 5.1: one did not come

@@ -29,7 +29,7 @@ from wattdisco.core import hrv, stats
 from wattdisco.core.recorder import RideData
 from wattdisco.core.summary import _hr_zones, _left_share
 
-REPORT_VERSION = 4  # 2: ftp and started, for the breakdown page; 3: heart rate response to half the rise; 4: without cadence lock
+REPORT_VERSION = 5  # 5: a reading a little late is not missing; 2: ftp and started, for the breakdown page; 3: heart rate response to half the rise; 4: without cadence lock
 LABELS = "ABC"
 MAX_SOURCES = len(LABELS)
 
@@ -193,7 +193,8 @@ def _health(r: _Ride, samples, values: list, others: list[list], kind: str) -> d
                 "spikes": 0, "stuck_s": 0, "noise": None}
     first, last = have[0], have[-1] + 1
     active = last - first
-    missing = [values[i] is None for i in range(first, last)]
+    in_time = stats.bridged_seconds([t for t, _ in samples])
+    missing = [values[i] is None and r.moving[i] not in in_time for i in range(first, last)]
     drops = [(a, b) for a, b in _runs(missing) if b - a >= DROPOUT_S]
 
     spikes = 0

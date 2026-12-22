@@ -255,6 +255,16 @@ def ftp_estimate(power: Sequence, kinds: Sequence, test: str | None, ftp: int) -
             "ftp": new, "ftp_before": ftp, "change": new - ftp}
 
 
+# A sensor that sends once a second is never exactly on the second: readings at 1.9, 3.0 and 4.1 s leave second 2
+# empty, and nothing is missing. Only a wait this long means that a reading did not come.
+LATE_S = 1.75
+
+
+def bridged_seconds(times: Sequence[float]) -> set[int]:
+    """The empty whole seconds between two readings that came in time (less than LATE_S apart)."""
+    return {s for a, b in zip(times, times[1:]) if b - a < LATE_S for s in range(math.floor(a) + 1, math.floor(b))}
+
+
 def per_second(samples: Sequence[tuple[float, float]], seconds: int) -> list[float | None]:
     """Average raw samples into whole seconds 0 … seconds-1."""
     sums = [0.0] * seconds

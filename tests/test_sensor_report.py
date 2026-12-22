@@ -117,6 +117,12 @@ def test_health_dropouts_spikes_stuck_and_pauses():
     assert h["rate_hz"] == pytest.approx(1, abs=0.02)
     assert p["sources"][0]["health"]["spikes"] == 0 and p["sources"][0]["health"]["stuck_s"] == 0
     assert p["sources"][0]["health"]["noise"] > 0
+    ride = build()  # a trainer whose readings drift across the whole seconds: some stay empty, none is missing
+    main = sensor_report(ride)["power"]["sources"][0]["id"]
+    ride.power[main] = [(math.floor(t) + (0.95 if int(t) % 2 else 0.1 + (int(t) > 0)), w) for t, w in ride.power[main]]
+    ride.power[main].sort()
+    late = sensor_report(ride)["power"]["sources"][0]["health"]
+    assert late["missing_s"] == 0 and late["dropouts"] == 0
     paused = sensor_report(build(pause=(900, 960)))["power"]["sources"][1]["health"]
     assert paused["missing_s"] == 0 and paused["dropouts"] == 0  # a pause is not a dropout
 

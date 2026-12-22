@@ -52,8 +52,13 @@ class Channel:
     counts: dict[int, int] = field(default_factory=dict)
     latest: float | None = None
     latest_t: float | None = None
+    last_second: int | None = None
+    in_time: set[int] = field(default_factory=set)  # empty seconds between readings that were not late (stats.LATE_S)
 
     def add(self, second: int, value: float, t: float) -> None:
+        if self.latest_t is not None and t - self.latest_t < stats.LATE_S:
+            self.in_time.update(range(self.last_second + 1, second))
+        self.last_second = second
         self.sums[second] = self.sums.get(second, 0.0) + value
         self.counts[second] = self.counts.get(second, 0) + 1
         self.latest, self.latest_t = value, t
@@ -197,16 +202,21 @@ class CompareBench:
         """Readings per second and seconds missing over the last minute, and the last dropout."""
         first = max(0, last - RECENT_S, min(channel.counts, default=last))
         live = [sec for sec in range(first, last) if sec in self.live_seconds]
-        missing = [sec for sec in live if sec not in channel.counts]
+        # the next reading can still come in time
+        waiting = channel.latest_t is not None and self.elapsed - (channel.latest_t - self.started) < stats.LATE_S
+
+        def is_missing(sec: int) -> bool:
+            return sec not in channel.counts and sec not in channel.in_time and not (waiting and sec > channel.last_second)
+
         last_drop, run = None, 0
         since = max(min(channel.counts, default=last), last - DROPOUT_LOOKBACK_S)
         for sec in sorted(sec for sec in self.live_seconds if since <= sec < last):
-            run = run + 1 if sec not in channel.counts else 0
+            run = run + 1 if is_missing(sec) else 0
             if run >= DROPOUT_S:
                 last_drop = sec
         return {
             "rate_hz": round(channel.readings(first, last) / len(live), 2) if live else None,
-            "missing_60s": len(missing),
+            "missing_60s": sum(map(is_missing, live)),
             "last_dropout_ago_s": None if last_drop is None else last - last_drop,
         }
 

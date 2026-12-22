@@ -480,9 +480,9 @@ function renderExtras(s) {
     const silent = !m || m.value == null;
     tile.querySelector(".extra__label").textContent = m ? (silent ? `${m.label} · NO SIGNAL` : m.label) : key.replace("_", " ");
     tile.querySelector(".extra__label").classList.toggle("is-warn", silent);
-    const shown = m ? metricInUnits(m.key, m.value, m.unit) : null;
-    tile.querySelector(".extra__v").textContent = silent ? "--" : shown.value.toFixed(m.decimals);
-    tile.querySelector(".extra__u").textContent = shown?.unit ?? "";
+    const reading = m ? metricInUnits(m.key, m.value, m.unit) : null; // not "shown": that is the list the × changes
+    tile.querySelector(".extra__v").textContent = silent ? "--" : reading.value.toFixed(m.decimals);
+    tile.querySelector(".extra__u").textContent = reading?.unit ?? "";
     tile.querySelector(".extra__x").setAttribute("aria-label", `Remove ${m?.label ?? key}`);
   }
   box.hidden = shown.length === 0;
