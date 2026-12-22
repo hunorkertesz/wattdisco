@@ -904,9 +904,14 @@ function celebrate(s, records) {
         el("b", { text: `${Math.round(e.watts)} W` }),
         el("small", { text: `+${Math.round(e.watts - e.previous)} W · was ${Math.round(e.previous)} W, ${shortDay(e.previous_date)}` })))),
     el("a", { class: "celebrate__more mono", href: "/progress.html", text: "All your records ›" }));
-  const close = () => { card.classList.add("is-leaving"); setTimeout(() => card.remove(), 400); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    card.classList.add("is-leaving");
+    setTimeout(() => card.remove(), 400);
+  };
   card.addEventListener("click", (e) => { if (!e.target.closest("a")) close(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, { once: true });
+  document.addEventListener("keydown", onKey);
   setTimeout(close, 9000);
   document.body.append(card);
 }

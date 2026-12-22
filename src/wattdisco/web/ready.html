@@ -846,25 +846,27 @@ $("ftp-form").onsubmit = async (e) => {
 // ---------- the ride options in one line; the panels fold away once they are as you like them ----------
 const chosen = (group) => group?.querySelector('[aria-pressed="true"]')?.textContent.trim().toLowerCase();
 function optionsLine() {
+  // each part is [words, value]; a value can be a device's own name, so it goes in as text, never as HTML
   const parts = [];
   const k = kindOf(selected);
   if (k === "climb") {
-    parts.push(`climb at <b>${chosen(difficultyGroup) ?? "100 %"}</b>`, `ghost <b>${chosen(ghostGroup) ?? "on"}</b>`);
+    parts.push(["climb at", chosen(difficultyGroup) ?? "100 %"], ["ghost", chosen(ghostGroup) ?? "on"]);
   } else if (k === "ride") {
-    parts.push("<b>just ride</b>");
+    parts.push(["", "just ride"]);
   } else {
     const m = document.querySelector('[data-mode][aria-checked="true"] .pick__name')?.textContent ?? "";
-    parts.push(`<b>${m}</b>`);
-    if (m === "ERG" && !$("ease-row").hidden) parts.push(`changes <b>${chosen(ease) ?? "step"}</b>`);
+    parts.push(["", m]);
+    if (m === "ERG" && !$("ease-row").hidden) parts.push(["changes", chosen(ease) ?? "step"]);
   }
-  parts.push(`start <b>${chosen(beginGroup) ?? "now"}</b>`, `auto-pause <b>${chosen(autoGroup) ?? "on"}</b>`,
-    `sound <b>${chosen(soundGroup) ?? "on"}</b>`);
+  parts.push(["start", chosen(beginGroup) ?? "now"], ["auto-pause", chosen(autoGroup) ?? "on"],
+    ["sound", chosen(soundGroup) ?? "on"]);
   const source = powerGroup?.querySelector('[aria-pressed="true"]')?.textContent.trim();
-  parts.push(source ? `power from <b>${source}</b>` : "no power source yet");
-  parts.push(`smoothing <b>${chosen(smoothing) ?? "3 s"}</b>`);
+  parts.push(source ? ["power from", source] : ["no power source yet", null]);
+  parts.push(["smoothing", chosen(smoothing) ?? "3 s"]);
   const size = chosen(textGroup);
-  if (size && size !== "normal") parts.push(`numbers <b>${size}</b>`);
-  $("options-text").innerHTML = parts.join(" · ");
+  if (size && size !== "normal") parts.push(["numbers", size]);
+  $("options-text").replaceChildren(...parts.flatMap(([words, value], i) => [
+    i ? " · " : "", words, words && value != null ? " " : "", value != null ? el("b", { text: value }) : ""]));
 }
 let folded = false;
 try { folded = localStorage.getItem("wd.optionsFolded") === "1"; } catch {}

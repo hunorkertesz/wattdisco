@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import zipfile
@@ -69,7 +70,8 @@ def test_restore_refuses_what_isnt_a_backup(tmp_path):
 
 def test_backup_and_restore_over_the_api(tmp_path):
     from wattdisco.core.clock import Clock
-    from wattdisco.core.workouts import default_workout
+    from wattdisco.core import plans
+    from wattdisco.core.workouts import DEFAULT_WORKOUT_ID, default_workout
     from wattdisco.server import Ride, create_app
     from wattdisco.sim.simulator import SimSource
 
@@ -83,5 +85,16 @@ def test_backup_and_restore_over_the_api(tmp_path):
         restored = c.post("/api/restore", content=r.content, headers={"Content-Type": "application/zip"})
         assert restored.status_code == 200 and restored.json()["rides"] == 1
         assert c.get("/api/settings").json()["ftp"] == 250  # applies at once
+        assert ride.workout.ftp == 250  # the workout lined up follows the restored FTP
+        ride.use_workout(ride.workouts.save({"name": "Gone soon", "phases": [{"kind": "warmup", "seconds": 600, "pct": 0.5}]}))
+        ride.workouts.delete(ride.workout_id)
+        (folder / "plan.json").write_text(json.dumps(plans.new_state("short-4", 250)))
+        planned = c.get("/api/backup").content
+        (folder / "plan.json").unlink()
+        assert c.post("/api/restore", content=planned).status_code == 200
+        assert ride.workout_id == plans.next_workout(ride.plan) is not None  # and the restored plan's next session
+        c.portal.call(asyncio.to_thread, ride.save_plan, None)
+        ride.workout_id = "gone-000000"
+        assert c.post("/api/restore", content=r.content).status_code == 200 and ride.workout_id == DEFAULT_WORKOUT_ID
         assert c.post("/api/restore", content=b"nope").status_code == 400
         assert c.get("/api/data-folder").json()["path"] == str(folder)

@@ -218,8 +218,8 @@ class LiveSensor:
                         if control:
                             control.cancel()
                             await asyncio.gather(control, return_exceptions=True)
-            except (BleakError, TimeoutError, OSError) as e:
-                print(f"connect failed: {self.device.name}: {e}")
+            except Exception as e:  # whatever the Bluetooth stack throws: say "lost" and try again, never hang
+                log.warning("connect failed: %s: %s: %s", self.device.name, e.__class__.__name__, e)
             self._set_state("lost")
             delay = RECONNECT_BACKOFF[min(attempt, len(RECONNECT_BACKOFF) - 1)]
             attempt += 1

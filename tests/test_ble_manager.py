@@ -9,6 +9,9 @@ from wattdisco.core.clock import ManualClock
 from wattdisco.models import Device, TrainerCommand
 
 
+REAL_RUN = sources.LiveSensor.run
+
+
 @pytest.fixture(autouse=True)
 def no_bluetooth(monkeypatch):
     """LiveSensor.run without a radio: connect at once, then wait until cancelled."""
@@ -137,3 +140,31 @@ def test_a_refused_command_is_sent_again_only_after_a_while(monkeypatch):
     client = RefusingTrainer(refuse=True, then=TrainerCommand("erg", 210))
     trainer_loop(client, TrainerCommand("erg", 200), 0.05)
     assert client.targets == [200, 210]  # a new command does not wait
+
+
+def test_any_error_while_connecting_is_tried_again(monkeypatch):
+    tries = []
+
+    class Client:
+        def __init__(self, *_, **__):
+            pass
+
+        async def __aenter__(self):
+            tries.append(1)
+            raise ValueError("something the Bluetooth stack never said it would raise")
+
+        async def __aexit__(self, *_):
+            pass
+
+    monkeypatch.setattr(sources, "BleakClient", Client)
+    monkeypatch.setattr(sources, "RECONNECT_BACKOFF", (0.01,))
+
+    async def go():
+        device = Device("pm", "PM", {"power"})
+        task = asyncio.create_task(REAL_RUN(sources.LiveSensor(device, object(), Bus(), ManualClock())))
+        await asyncio.sleep(0.1)
+        assert not task.done() and device.state == "lost" and len(tries) > 1
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(go())

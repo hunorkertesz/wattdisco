@@ -251,6 +251,7 @@ class Ride:
         self.workout = workout
         self.clock = clock
         self.settings = settings or Settings(ftp=workout.ftp)
+        self._settings_lock = asyncio.Lock()  # one change at a time: each starts from the one before
         self.workout_factory = workout_factory  # rebuilds the workout for a new FTP
         self.data_dir = data_dir
         self.bus = Bus()
@@ -627,7 +628,7 @@ class Ride:
         ftp = min(max(est["ftp"], FTP_RANGE[0]), FTP_RANGE[1])
         if ftp != self.settings.ftp:
             log.info("FTP test %s: FTP %d -> %d W", ride_id, self.settings.ftp, ftp)
-            await self.update_settings(replace(self.settings, ftp=ftp), source=est["source"], ride_id=ride_id)
+            await self.change_settings({"ftp": ftp}, source=est["source"], ride_id=ride_id)
 
     async def _count_for_plan(self, ride_id: str) -> None:
         """Tick off the plan's next session when this ride was it (not simulated, ridden to the end)."""
@@ -943,24 +944,46 @@ class Ride:
         self.ftp_entries(current=before)
         self.ftp_history.add(ftp, before, source, ride_id)
 
-    async def update_settings(self, settings: Settings, source: str = "manual", ride_id: str | None = None) -> None:
-        """Save new settings, rescale the built-in workout to the new FTP, refresh every browser.
+    async def change_settings(self, change: dict, source: str = "manual", ride_id: str | None = None) -> Settings:
+        """Change and save these settings only, rescale the workout to a new FTP, refresh every browser.
 
         An FTP change goes into the FTP history with its source (a test, a ride's best 20 min, or by hand).
+        ValueError when a value is out of range; nothing changes then.
         """
-        await asyncio.to_thread(save_settings, settings, self.data_dir)
-        ftp_changed = settings.ftp != self.settings.ftp
-        if ftp_changed:
-            await asyncio.to_thread(self._log_ftp, self.settings.ftp, settings.ftp, source, ride_id)
-        self.settings = settings
+        async with self._settings_lock:  # two changes close together must not undo each other
+            settings = replace(self.settings, **change)
+            await asyncio.to_thread(save_settings, settings, self.data_dir)
+            ftp_changed = settings.ftp != self.settings.ftp
+            if ftp_changed:
+                await asyncio.to_thread(self._log_ftp, self.settings.ftp, settings.ftp, source, ride_id)
+            self.settings = settings
         if ftp_changed and self.workout_factory is not None:
             self.workout = self.workout_factory(settings.ftp)
             self.player.set_workout(self.workout)
             set_workout = getattr(self.source, "set_workout", None)
             if set_workout:
                 set_workout(self.workout)
+        await self.say_hello()
+        return settings
+
+    async def say_hello(self) -> None:
+        """Every open page starts afresh from the settings and the workout as they are now."""
         text = json.dumps(self.hello())
         await asyncio.gather(*(self._send(ws, text) for ws in list(self.clients)))
+
+    async def restore(self, data: bytes) -> dict:
+        """Put a backup's files back and use them at once: settings, plan, and the lined-up workout in the new watts."""
+        async with self._settings_lock:
+            result = await asyncio.to_thread(backup.restore_backup, self.data_dir, data, __version__)
+            self.settings = await asyncio.to_thread(load_settings, self.data_dir)
+            self.plan = await asyncio.to_thread(self.plans.load)
+        try:
+            self.use_workout(self.workout_id or DEFAULT_WORKOUT_ID)
+        except (KeyError, ValueError):  # not in the library any more
+            self.use_workout(DEFAULT_WORKOUT_ID)
+        self.select_plan_workout()
+        await self.say_hello()
+        return result
 
     def command(self, msg: dict) -> None:
         cmd = msg.get("cmd")
@@ -1533,12 +1556,11 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
             raise HTTPException(status_code=409, detail="End the ride first")
         data = await request.body()
         try:
-            result = await asyncio.to_thread(backup.restore_backup, ride.data_dir, data, __version__)
+            return await ride.restore(data)
         except backup.BackupError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
-        ride.settings = await asyncio.to_thread(load_settings, ride.data_dir)  # the restored settings and plan apply now
-        ride.plan = await asyncio.to_thread(ride.plans.load)
-        return result
+        except OSError as e:
+            raise HTTPException(status_code=500, detail=f"could not restore: {e.strerror or e}") from e
 
     @app.put("/api/demo")
     async def demo(body: DemoIn):
@@ -1959,17 +1981,11 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
 
     @app.put("/api/strava/options")
     async def strava_options(body: StravaOptions):
-        s = ride.settings
         if body.sport_type is not None and body.sport_type not in SPORT_TYPES:
             raise HTTPException(status_code=400, detail=f"activity type must be one of {list(SPORT_TYPES)}")
-        new = replace(
-            s,
-            strava_auto_upload=s.strava_auto_upload if body.auto_upload is None else body.auto_upload,
-            strava_sport_type=body.sport_type or s.strava_sport_type,
-            strava_private=s.strava_private if body.private is None else body.private,
-        )
-        await asyncio.to_thread(save_settings, new, ride.data_dir)
-        ride.settings = new
+        sent = {"strava_auto_upload": body.auto_upload, "strava_sport_type": body.sport_type or None,
+                "strava_private": body.private}
+        await ride.change_settings({k: v for k, v in sent.items() if v is not None})
         return await asyncio.to_thread(strava_status)
 
     @app.get("/api/rides/{ride_id}/upload")
@@ -1996,8 +2012,7 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
         except ValueError as e:
             raise HTTPException(status_code=409, detail=str(e)) from e
         # remember the choices for next time and for auto-upload
-        ride.settings = replace(ride.settings, strava_sport_type=body.sport_type, strava_private=body.private)
-        await asyncio.to_thread(save_settings, ride.settings, ride.data_dir)
+        await ride.change_settings({"strava_sport_type": body.sport_type, "strava_private": body.private})
         return {"state": "uploading"}
 
     @app.get("/api/rides/{ride_id}/description")
@@ -2061,13 +2076,12 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False) -> Fast
     async def put_settings(body: SettingsIn):
         fields = ("ftp", "weight_kg", "hr_method", "max_hr", "lthr", "auto_pause", "sound", "units", "setup_done", "favourites")
         change = {k: getattr(body, k) for k in fields if getattr(body, k) is not None}
-        try:  # keep the Strava preferences, change only what was sent
-            settings = replace(ride.settings, **change)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
         source = body.ftp_source if body.ftp_source in ("ramp", "20min", "best20") else "manual"
         ride_id = body.ride_id if source != "manual" and body.ride_id and ride.store.exists(body.ride_id) else None
-        await ride.update_settings(settings, source=source, ride_id=ride_id)
+        try:  # keep the Strava preferences, change only what was sent
+            settings = await ride.change_settings(change, source=source, ride_id=ride_id)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
         return settings.to_dict()
 
     @app.websocket("/ws")

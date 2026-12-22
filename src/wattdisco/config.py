@@ -14,6 +14,8 @@ from pathlib import Path
 
 from platformdirs import user_data_dir
 
+from wattdisco.core.files import write_atomic
+
 log = logging.getLogger(__name__)
 
 APP_NAME = "Watt Disco"
@@ -240,11 +242,7 @@ def _keep_broken(path: Path, what: str) -> None:
 
 
 def save_settings(settings: Settings, data_dir: Path = DATA_DIR) -> None:
-    data_dir.mkdir(parents=True, exist_ok=True)
-    path = data_dir / SETTINGS_FILE
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(settings), indent=2))
-    tmp.replace(path)
+    write_atomic(data_dir / SETTINGS_FILE, json.dumps(asdict(settings), indent=2))
 
 
 DEVICES_FILE = "devices.json"

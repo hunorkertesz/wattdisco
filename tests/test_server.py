@@ -1377,3 +1377,19 @@ def test_a_new_ftp_keeps_a_continued_workout(tmp_path):
             assert (ride.workout.name, ride.workout.ftp) == ("My own", ftp)
             assert ride.player.workout.phases[1].watts == round(225 * ftp / 250)
         assert ride.workout.phases == WORKOUT.phases
+
+
+def test_settings_changed_at_the_same_moment_are_all_kept(client, tmp_path):
+    ride = client.app.state.ride
+
+    async def at_once():
+        await asyncio.gather(*(ride.change_settings(c) for c in (
+            {"ftp": 280}, {"weight_kg": 68.0}, {"strava_private": False}, {"favourites": ["vo2-5x3"]}, {"sound": False})))
+        with pytest.raises(ValueError):
+            await ride.change_settings({"ftp": 5})
+
+    client.portal.call(at_once)
+    for s in (ride.settings, load_settings(tmp_path)):
+        assert (s.ftp, s.weight_kg, s.strava_private, s.favourites, s.sound) == (280, 68.0, False, ["vo2-5x3"], False)
+    assert [e["ftp"] for e in ride.ftp_history.load()][-1] == 280
+    assert client.put("/api/settings", json={"ftp": 5}).status_code == 400
