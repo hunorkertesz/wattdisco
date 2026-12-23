@@ -215,8 +215,7 @@ records every sensor you connect, compares them while you ride, and tells you in
 
 ## Install
 
-Every version is on the [Releases](../../releases) page. This page describes the newest code: parts that are not in the
-download yet come with the next version, and you can [run them from source](#run-from-source) today.
+Every version, with what is new in it, is on the [Releases](../../releases) page.
 
 | System | File | First start |
 |---|---|---|
