@@ -30,7 +30,6 @@ build-backend = "uv_build"
 
 [dependency-groups]
 build = [
-    "pillow>=11",
     "pyinstaller>=6.10",
 ]
 dev = [

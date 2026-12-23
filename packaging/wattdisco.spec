@@ -16,7 +16,8 @@ MAC = sys.platform == "darwin"
 WINDOWS = sys.platform == "win32"
 # The oldest macOS the app runs on: 12, or what the Python that builds it was made for.
 MAC_MIN = max(12, int(float(sysconfig.get_config_var("MACOSX_DEPLOYMENT_TARGET") or 12)))
-ICON = str(ROOT / "packaging" / "icon.png")  # PyInstaller turns it into .icns / .ico (needs Pillow)
+# Both made from icon.png (1024 x 1024); ready-made, so the build needs no image library.
+ICON = str(ROOT / "packaging" / ("icon.ico" if WINDOWS else "icon.icns"))
 
 datas = collect_data_files("wattdisco")  # the pages, fonts and their licences in wattdisco/web
 datas += [(str(ROOT / "LICENSE"), "."), (str(ROOT / "THIRD_PARTY_NOTICES.md"), ".")]
