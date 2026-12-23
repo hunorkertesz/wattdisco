@@ -103,9 +103,9 @@ def test_times_powers_and_cadences_as_riders_type_them():
 
 
 def test_the_type_follows_the_power():
-    from wattdisco.core.workout_import import _zone_kind
+    from wattdisco.core.workout_import import zone_kind
     levels = [0.5, 0.551, 0.7, 0.8, 0.9, 1.0, 1.05, 1.06, 1.2, 1.5, 1.51, 2.0]
-    assert js("data.map((p) => zoneKind(p))", levels) == [_zone_kind(p) for p in levels]
+    assert js("data.map((p) => zoneKind(p))", levels) == [zone_kind(p) for p in levels]
     def after(kind, pct, u=0):
         parts = [phase("vo2", 60, 1.2), phase("recovery", 60, 0.5)]
         parts[u] = phase(kind, 60, pct)

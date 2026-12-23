@@ -32,6 +32,7 @@ class KeepAwake:
         return self._held
 
     def hold(self) -> None:
+        """Keep the screen on from now. Never fails: a screen that dims is no reason to stop a ride."""
         if self._held:
             return
         try:
@@ -47,6 +48,7 @@ class KeepAwake:
             log.warning("could not keep the screen awake: %s", exc)
 
     def release(self) -> None:
+        """Let the screen dim again."""
         if not self._held:
             return
         self._held = False

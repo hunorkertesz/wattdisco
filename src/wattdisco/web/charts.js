@@ -1,6 +1,8 @@
 // Canvas drawing: the workout chart and the live traces under the big numbers.
 
 import { PHASE_LABEL, effortColor, fmtClock, getZoneTops, gradeColor, phaseWatts, zoneColor, zoneOf } from "./components.js";
+import { fit, font } from "./canvas.js";
+import { least, most } from "./util.js";
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -31,26 +33,6 @@ function neonStroke(ctx, color) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.restore();
-}
-
-// Match the canvas backing store to its CSS size and the screen's pixel ratio.
-function fit(canvas) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-  }
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  return { ctx, w, h };
-}
-
-function font(ctx, size, spacing = 0) { // never under 11 px, as the page text
-  ctx.font = `${Math.max(11, size)}px "Martian Mono", ui-monospace, monospace`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = `${spacing}px`;
 }
 
 function niceStep(range, maxLines) {
@@ -107,7 +89,7 @@ function still(canvas, ctx, key, draw) {
 
 const HR_MIN = 60;
 const HR_MAX = 200;
-export const NOW_AT = 0.4; // NOW line sits at 40 % of the window while riding
+const NOW_AT = 0.4; // NOW line sits at 40 % of the window while riding
 
 // Which phase the time falls in (the number of phases once the workout is over).
 function phaseAt(workout, t) {
@@ -139,7 +121,7 @@ export function drawWorkoutChart(canvas, { workout, history, t, span, ftp }) {
   const x = (s) => ((s - start) / visible) * w;
 
   const maxTarget = workout.phases.length ? Math.max(...workout.phases.map((p) => Math.max(p.watts, p.watts_end ?? 0)))
-    : Math.max((ftp ?? workout.ftp) * 0.9, ...(history ?? []).map((pt) => (pt?.[1] ?? 0) * 0.8)); // no target: scale to the ride
+    : most(history.map((point) => (point[1] ?? 0) * 0.8), (ftp ?? workout.ftp) * 0.9); // no target: scale to the ride
   const step = niceStep(maxTarget * 1.4, 5);
   const pMax = Math.ceil((maxTarget * 1.4) / step) * step;
   const yP = (watts) => bottom - (Math.max(0, watts) / pMax) * plotH;
@@ -513,12 +495,12 @@ export function drawSummaryChart(canvas, summary) {
   const x = (s) => (s / seconds) * w;
 
   const maxTarget = workout.climb || workout.open ? 0 : Math.max(...workout.phases.map((p) => Math.max(p.watts, p.watts_end ?? 0)));
-  const maxPower = Math.max(maxTarget, ...series.power.filter((p) => p != null));
+  const maxPower = most(series.power, maxTarget);
   const pMax = Math.ceil((maxPower * 1.15) / 50) * 50;
   const yP = (watts) => bottom - (Math.max(0, watts) / pMax) * plotH;
   const hrs = series.hr.filter((v) => v != null);
-  const hrLo = Math.min(80, ...hrs) - 10;
-  const hrHi = Math.max(180, ...hrs) + 5;
+  const hrLo = least(hrs, 80) - 10;
+  const hrHi = most(hrs, 180) + 5;
   const yH = (bpm) => bottom - ((bpm - hrLo) / (hrHi - hrLo)) * plotH;
 
   ctx.strokeStyle = css("--line");
@@ -531,8 +513,8 @@ export function drawSummaryChart(canvas, summary) {
   // a climb: the road ridden, by time, in the colour of its gradient (it has no target power to draw)
   if (workout.climb && series.altitude) {
     const alts = series.altitude.filter((a) => a != null);
-    const aLo = Math.min(...alts);
-    const aHi = Math.max(aLo + 20, ...alts);
+    const aLo = least(alts);
+    const aHi = most(alts, aLo + 20);
     const yA = (a) => bottom - ((a - aLo) / (aHi - aLo)) * plotH * 0.75;
     for (let i = 1; i < series.elapsed.length; i++) {
       const [e0, e1, a0, a1] = [series.elapsed[i - 1], series.elapsed[i], series.altitude[i - 1], series.altitude[i]];
@@ -597,7 +579,7 @@ export function drawTargetDiffChart(canvas, summary) {
     const win = diffs.slice(Math.max(0, i - 9), i + 1).filter((d) => d != null);
     return diffs[i] == null || !win.length ? null : win.reduce((a, b) => a + b, 0) / win.length;
   });
-  const span = Math.max(20, Math.ceil(Math.max(...smooth.filter((d) => d != null).map(Math.abs), 0) / 10) * 10);
+  const span = Math.max(20, Math.ceil(most(smooth.map((d) => Math.abs(d ?? 0)), 0) / 10) * 10);
   const y = (d) => mid - (Math.max(-span, Math.min(span, d)) / span) * (mid - top);
 
   ctx.strokeStyle = css("--line");
@@ -770,8 +752,8 @@ export function drawCompareChart(canvas, series, colors, window = 120) {
   const { ctx, w, h } = fit(canvas);
   const values = series.values.flat().filter((v) => v != null);
   if (!values.length) return;
-  let lo = Math.min(...values);
-  let hi = Math.max(...values);
+  let lo = least(values);
+  let hi = most(values);
   const pad = Math.max(5, (hi - lo) * 0.15);
   lo = Math.floor((lo - pad) / 5) * 5;
   hi = Math.ceil((hi + pad) / 5) * 5;
@@ -810,7 +792,7 @@ export function drawDiffStrip(canvas, series, colors, window = 120, labels = ["�
   const [ref, ...others] = series.values;
   const diffs = others.map((vals) => ref.map((a, i) => (a == null || vals[i] == null ? null : a - vals[i])));
   const present = diffs.flat().filter((d) => d != null);
-  const span = Math.max(4, ...present.map(Math.abs)) * 1.2;
+  const span = most(present.map(Math.abs), 4) * 1.2;
   const mid = (h - 16) / 2;
   const y = (d) => mid - (d / span) * (mid - 4);
   const n = Math.max(2, window);
@@ -833,8 +815,8 @@ export function drawDiffStrip(canvas, series, colors, window = 120, labels = ["�
 
 // ---------- big numbers ----------
 
-/** Track around the target: the ±5 % band, the target tick and a dot for the rider's power. */
-// color, band and span: another value than power (cadence: its own colour, ±5 rpm on a ±20 rpm track).
+/** Track around the target: the ±5 % band, the target tick and a dot for the rider's power.
+ *  color, band and span: another value than power (cadence: its own colour, ±5 rpm on a ±20 rpm track). */
 export function drawTargetBar(canvas, power, target, ftp, { color: own = null, band: near = null, span: reach = null } = {}) {
   const { ctx, w, h } = fit(canvas);
   const mid = h / 2;
@@ -888,9 +870,29 @@ export function drawProgressStrip(canvas, workout, ftp, elapsed) {
   ctx.beginPath(); ctx.moveTo(nx, 0); ctx.lineTo(nx, h); ctx.stroke();
 }
 
-// A climb: height over distance, each stretch filled in its gradient's colour, the rider as a dot.
-// `profile` is [[metres, height, gradient %], ...]; `distance` the rider's position (null before the start).
-// `window` (metres) shows that much of the road around the rider, mostly ahead; null shows the whole climb.
+/** Just riding, on the ready screen: no blocks to show, only a flat road and what this ride is. */
+export function drawOpenRoad(canvas) {
+  const { ctx, w, h } = fit(canvas);
+  const y = h * 0.72;
+  ctx.save();
+  ctx.strokeStyle = ctx.shadowColor = css("--cyan");
+  ctx.lineWidth = 2;
+  ctx.shadowBlur = 12;
+  ctx.setLineDash([18, 12]);
+  ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  ctx.restore();
+  font(ctx, 12);
+  ctx.fillStyle = css("--muted");
+  ctx.textAlign = "center";
+  ctx.fillText("NO TARGET · YOUR GEARS · YOUR PACE", w / 2, y - 18);
+}
+
+/**
+ * A climb: height over distance, each stretch filled in its gradient's colour, the rider as a dot.
+ * `profile` is [[metres, height, gradient %], ...]; `distance` the rider's position (null before the start).
+ * `window` (metres) shows that much of the road around the rider, mostly ahead; null shows the whole climb.
+ * `ghost`: where your best earlier ride is; `credit`: the open data's credit for a famous climb.
+ */
 export function drawClimbProfile(canvas, profile, { distance = null, imperial = false, window = null, ghost = null, credit = null } = {}) {
   const { ctx, w, h } = fit(canvas);
   if (!profile || profile.length < 2) return;
@@ -949,7 +951,6 @@ export function drawClimbProfile(canvas, profile, { distance = null, imperial = 
   // distance marks along the bottom, the height shown on the left
   font(ctx, 10, 1);
   ctx.fillStyle = css("--muted");
-  ctx.textBaseline = "alphabetic";
   const unit = imperial ? 1609.344 : 1000;
   const shownUnits = span / unit;
   const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10].find((st) => shownUnits / st <= Math.max(2, Math.floor(w / 90))) ?? 20;

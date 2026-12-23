@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from wattdisco.core import stats
+from wattdisco.core.files import write_atomic
 from wattdisco.core.recorder import RideData
 
 MAX_FIT_BYTES = 20_000_000
@@ -32,7 +33,8 @@ def read_fit(data: bytes) -> dict:
     """Each record's time (s since the Unix epoch) with its power, heart rate and cadence."""
     if not data or len(data) > MAX_FIT_BYTES:
         raise FitImportError("That file is empty or too large for a ride (20 MB at most).")
-    from fit_tool import FitFile  # only needed here, so the app starts without reading it
+    # only needed here, so the app starts without reading it
+    from fit_tool import FitFile
     from fit_tool.data_message import DataMessage
 
     try:
@@ -73,10 +75,11 @@ def align(ride: RideData, samples: dict) -> dict:
     seconds = int(ride.ticks[-1]["t"]) + 1 if ride.ticks else 0
     kind = "power" if samples["power"] and any(t.get("power") for t in ride.ticks) else "hr"
     ride_s = _ride_series(ride, kind, seconds)
-    rel = [(t - start - RECORD_COVERS_S, v) for t, v in samples[kind]]
+    # the file's seconds from SEARCH_S before the ride to SEARCH_S after it: every shift is then a slice of it
+    around = stats.per_second([(t - start - RECORD_COVERS_S + SEARCH_S, v) for t, v in samples[kind]], seconds + 2 * SEARCH_S)
     best = None
     for shift in range(-SEARCH_S, SEARCH_S + 1):
-        file_s = stats.per_second([(t + shift, v) for t, v in rel], seconds)
+        file_s = around[SEARCH_S - shift:SEARCH_S - shift + seconds]
         both = sum(a is not None and b is not None for a, b in zip(ride_s, file_s))
         if both < MIN_OVERLAP_S:
             continue
@@ -92,6 +95,7 @@ def align(ride: RideData, samples: dict) -> dict:
 
 
 def clean_name(filename: str) -> str:
+    """The file's name as the comparison shows it."""
     stem = Path(filename or "").stem
     stem = re.sub(r"[^\w .()\-]", "", stem).strip()[:32]
     return f"{stem or 'Imported'} (.fit)"
@@ -144,5 +148,5 @@ def merge(ride: RideData, path: Path) -> RideData:
 
 
 def write(path: Path, lines: list[dict]) -> None:
-    path.write_text("".join(json.dumps(x, separators=(",", ":")) + "\n" for x in lines), encoding="utf-8")
-
+    """Keep the imported lines next to the ride."""
+    write_atomic(path, "".join(json.dumps(x, separators=(",", ":")) + "\n" for x in lines))

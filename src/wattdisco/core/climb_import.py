@@ -33,6 +33,7 @@ def _local(tag: str) -> str:
 
 
 def _points(text: str) -> tuple[str | None, list[tuple[float, float, float | None]]]:
+    """A GPX file's name and its points as (latitude, longitude, height or None)."""
     if "<!DOCTYPE" in text or "<!ENTITY" in text:  # a GPX file never needs them; refuse entity tricks
         raise ClimbFileError("that file has XML features a GPX file doesn't use")
     try:

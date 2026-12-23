@@ -1,6 +1,7 @@
 """Workouts and climbs: the library, the editor, imports."""
 
 import asyncio
+import contextlib
 import json
 
 from fastapi import FastAPI, HTTPException
@@ -40,10 +41,8 @@ def add_routes(app: FastAPI, ride: Ride) -> None:
         # a plan session fitted to a length is made on the fly: list it when it is picked or asked for
         listed = {s["id"] for s in specs}
         for extra in dict.fromkeys(x for x in (ride.workout_id, include) if x and x not in listed):
-            try:
+            with contextlib.suppress(KeyError, ValueError):
                 specs.append(await asyncio.to_thread(ride.workouts.get, extra))
-            except (KeyError, ValueError):
-                pass
         defaults = {k: dict(zip(("seconds", "pct", "pct_end", "cadence"), PHASE_DEFAULTS[k])) for k in KINDS}
         # a long list of plain values: sent as it is, without FastAPI walking through every phase first
         return JSONResponse({"selected": ride.workout_id, "ftp": ride.settings.ftp, "phase_defaults": defaults,
@@ -143,6 +142,5 @@ def add_routes(app: FastAPI, ride: Ride) -> None:
             ride.use_workout(workout_id, await asyncio.to_thread(ride.workouts.get, workout_id))
         except (KeyError, ValueError) as e:
             raise HTTPException(status_code=404, detail="no such workout") from e
-        text = json.dumps(ride.hello())
-        await asyncio.gather(*(ride._send(ws, text) for ws in list(ride.clients)))
+        await ride.say_hello()
         return {"selected": workout_id}

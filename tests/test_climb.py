@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from fitread import read_fit
 
 from wattdisco.ble import ftms
-from wattdisco.core.clock import Clock
 from wattdisco.core.climb import (
     BUILTIN_CLIMBS,
     GRADE_STEP,
@@ -17,6 +16,7 @@ from wattdisco.core.climb import (
     seconds_to_top,
     trainer_grade,
 )
+from wattdisco.core.clock import Clock
 from wattdisco.core.recorder import load_ride
 from wattdisco.core.speed import DRIVETRAIN, Road, resistance, steady_speed
 from wattdisco.core.summary import build_summary
@@ -339,8 +339,11 @@ def test_ghost_rides_along_from_your_best_attempt(tmp_path):
         time.sleep(0.3)
         c.post("/api/devices/sim-trainer/connect")
         assert c.post("/api/ride/start", json={"workout_id": "climb-sa-calobra", "mode": "climb"}).status_code == 200
-        time.sleep(1.0)
-        ghost = c.get("/api/state").json()["climb"]["ghost"]
+        for _ in range(100):  # it is loaded in the background: up to 10 s on a slow computer
+            time.sleep(0.1)
+            ghost = c.get("/api/state").json()["climb"]["ghost"]
+            if ghost and ghost["distance"] > 0:
+                break
         assert ghost is not None and ghost["seconds"] == next(
             t["seconds"] for t in c.get("/api/climbs/climb-sa-calobra/times").json() if t["id"] == fast)
         assert ghost["distance"] > 0 and ghost["gap"] is not None

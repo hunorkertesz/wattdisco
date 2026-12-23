@@ -27,15 +27,35 @@ kept goes on with those of plans_before.json.
 
 import functools
 import json
+import logging
 import re
 import secrets
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from wattdisco.core.plan_library import CHOICES, EASIER, EXPERIENCE, GOALS, GROUPS, HARDER, PLANS
-from wattdisco.core.workouts import BUILTIN, REST_KINDS, TESTS, base_id, builtin_spec, describe, fitted_id
+from wattdisco.core.files import write_atomic
+from wattdisco.core.plan_library import (
+    CHOICES,
+    EASIER,
+    EXPERIENCE,
+    GOALS,
+    GROUPS,
+    HARDER,
+    PLANS,
+)
+from wattdisco.core.workouts import (
+    BUILTIN,
+    REST_KINDS,
+    TESTS,
+    base_id,
+    builtin_spec,
+    describe,
+    fitted_id,
+)
 
-__all__ = ["EXPERIENCE", "GOALS", "GROUPS", "PLANS"]
+__all__ = ["EXPERIENCE", "GOALS", "GROUPS", "PLANS"]  # the plan screen takes these from here
+
+log = logging.getLogger(__name__)
 
 KEY_CATEGORIES = {"sweetspot", "threshold", "vo2", "sprint", "strength", "climb", "test"}  # the hard sessions of a week
 COUNTS_FROM = 0.8  # share of a workout's time a ride needs to count for its session (tests: a result)
@@ -73,6 +93,8 @@ def is_test(workout_id: str, own: dict | None = None) -> bool:
 
 
 def is_key(workout_id: str, own: dict | None = None) -> bool:
+    """Whether a session is one of the week's hard ones (or a test): a built-in by its category, any other by how long
+    and how hard its work is."""
     spec = BUILTIN.get(base_id(workout_id))
     if spec:
         return spec["category"] in KEY_CATEGORIES
@@ -388,6 +410,7 @@ def _round(state: dict, week: int) -> int:
 
 
 def _advance(state: dict, entry: dict) -> None:
+    """Write down what happened to the current session and move on to the next one, or the next week."""
     week, session = state["week"], state["session"]
     state["log"].append({"week": week, "session": session, "round": _round(state, week), "at": _now(), **entry})
     if session + 1 < len(weeks_of(state)[week]["sessions"]):
@@ -677,6 +700,7 @@ class PlanStore:
         self.path = data_dir / "plan.json"
 
     def load(self) -> dict | None:
+        """The running plan's state, or None. A state this version can't use counts as no plan."""
         try:
             state = json.loads(self.path.read_text())
         except (OSError, ValueError):
@@ -689,14 +713,16 @@ class PlanStore:
                 return None
             state["weeks"] = [{"focus": focus, "about": "", "light": light, "long": False, "sessions": list(sessions)}
                               for focus, light, sessions in before]
-        _settle(state)  # a plan saved before undo settled itself
+        try:
+            _settle(state)  # a plan saved before undo settled itself
+            state["log"], state["rounds"], state["started"], state["ftp_start"]  # noqa: B018  all there?
+        except (KeyError, IndexError, TypeError, AttributeError):  # a damaged file must not stop the app from starting
+            log.warning("%s can't be read; no plan is running", self.path.name)
+            return None
         return state
 
     def save(self, state: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state, indent=2))
-        tmp.replace(self.path)
+        write_atomic(self.path, json.dumps(state, indent=2))
 
     def clear(self) -> None:
         self.path.unlink(missing_ok=True)
@@ -746,6 +772,7 @@ class OwnPlans:
             raise KeyError(plan_id) from e
 
     def list(self) -> dict[str, dict]:
+        """The rider's own plans by id. A damaged file is left out, never deleted."""
         out = {}
         for path in sorted(self.dir.glob("own-*.json")) if self.dir.exists() else []:
             try:
@@ -755,15 +782,12 @@ class OwnPlans:
         return dict(sorted(out.items(), key=lambda kv: kv[1]["name"].lower()))
 
     def save(self, data: dict, exists, plan_id: str | None = None) -> str:
+        """Check and store a plan; without an id it is a new one. Returns its id."""
         plan = validate_own(data, exists)
         if plan_id is None:
             slug = re.sub(r"[^a-z0-9]+", "-", plan["name"].lower()).strip("-")[:40] or "plan"
             plan_id = f"own-{slug}-{secrets.token_hex(3)}"
-        path = self._path(plan_id)
-        self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(plan, indent=2))
-        tmp.replace(path)
+        write_atomic(self._path(plan_id), json.dumps(plan, indent=2))
         return plan_id
 
     def delete(self, plan_id: str) -> None:

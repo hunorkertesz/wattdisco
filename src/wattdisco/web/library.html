@@ -34,12 +34,12 @@
 // All workouts as cards: zone strip, length, load and what it is, with the same type, length and search filters as
 // TRAIN. A card's Ride lines it up on TRAIN; Edit opens it in the editor (built-ins are saved as a copy there).
 import { LENGTHS, chipGroup, el, matchesSearch, phaseStrip, renderStrip, searchWords, setZoneTops } from "/components.js";
+import { api, recall, remember } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "workouts" });
 const [library, settings] = await Promise.all([
-  fetch("/api/workouts").then((r) => r.json()),
-  fetch("/api/settings").then((r) => r.json()),
+  api("GET", "/api/workouts"), api("GET", "/api/settings"),
 ]);
 setZoneTops(settings.zone_tops);
 const favourites = new Set(settings.favourites ?? []);
@@ -47,17 +47,15 @@ const workouts = library.workouts.filter((w) => !w.open && !w.climb); // climbs 
 const types = library.categories.filter((c) => workouts.some((w) => (w.category ?? "custom") === c.id));
 const typeLabel = Object.fromEntries(library.categories.map((c) => [c.id, c.label]));
 
-const pref = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* this page only */ } };
-let type = pref("wd.type", "all");
+let type = recall("wd.type", "all");
 if (type !== "all" && !types.some((c) => c.id === type)) type = "all";
-let length = pref("wd.length", "all");
+let length = recall("wd.length", "all");
 let search = "";
 
 $("types").replaceWith(chipGroup([{ value: "all", label: "ALL TYPES" }, ...types.map((c) => ({ value: c.id, label: c.label.toUpperCase() }))],
-  { value: type, label: "Workout type", onChange: (v) => { type = v; keep("wd.type", v); render(); } }));
+  { value: type, label: "Workout type", onChange: (v) => { type = v; remember("wd.type", v); render(); } }));
 $("length").replaceWith(chipGroup(LENGTHS.map(({ value, label }) => ({ value, label })),
-  { value: length, label: "Workout length", onChange: (v) => { length = v; keep("wd.length", v); render(); } }));
+  { value: length, label: "Workout length", onChange: (v) => { length = v; remember("wd.length", v); render(); } }));
 let timer = 0;
 $("search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { search = $("search").value; render(); }, 120); });
 

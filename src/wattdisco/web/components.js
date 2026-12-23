@@ -1,11 +1,13 @@
 // Shared UI pieces for every page: logo, top strip, device chips, chip groups, formatting.
 
-let uid = 0;
+import { dayText, effortLength, recall, remember } from "./util.js";
+
+let uid = 0; // for ids that have to be unique on the page
 
 // App text size, for every screen but the ride screens (they have their own "Ride numbers size"): the whole page
 // is drawn larger, so small labels become readable from further away. Per browser, set on the Zones screen.
-export const UI_SCALES = { normal: 1, large: 1.12, larger: 1.25 };
-export function uiScale() { try { return localStorage.getItem("wd.uiScale") ?? "normal"; } catch { return "normal"; } }
+const UI_SCALES = { normal: 1, large: 1.12, larger: 1.25 };
+export const uiScale = () => recall("wd.uiScale", "normal");
 export function applyUiScale(value = uiScale()) {
   if (document.body?.hasAttribute("data-own-scale")) return;
   const z = UI_SCALES[value] ?? 1;
@@ -16,6 +18,11 @@ export function applyUiScale(value = uiScale()) {
 }
 applyUiScale();
 
+/**
+ * Make an element: el("button", { class: "btn", onclick: start }, "Start"). `text` sets its text, `on…` adds a
+ * listener, true sets an empty attribute; false and null leave the attribute out. Children may be nodes, texts,
+ * lists of them or null.
+ */
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -67,28 +74,25 @@ export function logo({ href = "/" } = {}) {
   );
 }
 
-// Pages that exist so far. The others show as disabled tabs until their build step.
+// The tabs of the top strip.
 const TABS = [
-  { id: "devices", label: "DEVICES", href: "/connect.html", ready: true },
-  { id: "train", label: "TRAIN", href: "/train", ready: true }, // the ride if one is running, else the ready screen
-  { id: "plan", label: "PLAN", href: "/plan.html", ready: true },
-  { id: "workouts", label: "WORKOUTS", href: "/editor.html", ready: true },
+  { id: "devices", label: "DEVICES", href: "/connect.html" },
+  { id: "train", label: "TRAIN", href: "/train" }, // the ride if one is running, else the ready screen
+  { id: "plan", label: "PLAN", href: "/plan.html" },
+  { id: "workouts", label: "WORKOUTS", href: "/editor.html" },
   // only on its own screen: reached from the ride (dock, C) and from a ride's summary
-  { id: "compare", label: "COMPARE", href: "/compare.html", ready: true, onlyActive: true },
-  { id: "zones", label: "ZONES", href: "/zones.html", ready: true },
-  { id: "progress", label: "PROGRESS", href: "/progress.html", ready: true },
-  { id: "history", label: "HISTORY", href: "/history.html", ready: true },
+  { id: "compare", label: "COMPARE", href: "/compare.html", onlyActive: true },
+  { id: "zones", label: "ZONES", href: "/zones.html" },
+  { id: "progress", label: "PROGRESS", href: "/progress.html" },
+  { id: "history", label: "HISTORY", href: "/history.html" },
 ];
 
 // Fills a <header class="strip"> with logo, tabs and an empty device chip area.
 export function renderStrip(header, { active }) {
   const tabs = el("nav", { class: "strip__tabs", "aria-label": "Main" },
     TABS.filter((t) => !t.onlyActive || t.id === active).map((t) =>
-      t.ready
-        ? el("a", { class: `tab${t.id === active ? " is-active" : ""}`, href: t.href,
-            "aria-current": t.id === active ? "page" : null, text: t.label })
-        : el("span", { class: "tab", "aria-disabled": "true", title: "Coming in a later build step", text: t.label }),
-    ),
+      el("a", { class: `tab${t.id === active ? " is-active" : ""}`, href: t.href,
+        "aria-current": t.id === active ? "page" : null, text: t.label })),
   );
   const devices = el("div", { class: "strip__devices", "aria-live": "polite" });
   header.replaceChildren(logo(), tabs, devices);
@@ -110,12 +114,15 @@ export function renderStrip(header, { active }) {
 // list under the dots with every sensor's full name, what it is used for, what it reads now and its battery, and a
 // way to Devices. The list follows the live data while it is open. Found-only devices are left out.
 const ROLE_WORD = { power: "Power", cadence: "Cadence", control: "Trainer control", heart_rate: "Heart rate", temperature: "Temperature" };
+
+/** How a sensor is doing: [its dot's class, what to say about it] ("" when all is well). */
 function devKind(d) {
   if (d.state === "lost") return ["lost", "Lost · reconnecting"];
   if (d.state !== "connected") return ["", d.state.charAt(0).toUpperCase() + d.state.slice(1)];
   if (d.no_data) return ["warn", "No signal"];
   return ["ok", ""];
 }
+
 export function renderDeviceChips(container, devices) {
   const list = devices.filter((d) => d.state !== "found" && d.state !== "disconnected");
   let ui = container._devs;
@@ -169,7 +176,6 @@ export function renderDeviceChips(container, devices) {
   if (!ui.pop.hidden) ui.fill();
 }
 
-// Group of pill buttons where exactly one is pressed (e.g. RAW / 3 S / 10 S).
 // ---------- sensor warning on the ride screens ----------
 
 const SENSOR_ALERT_ORDER = ["recording", "cadence_lock", "power_apart", "missing"];
@@ -188,6 +194,8 @@ export function renderSensorAlert(link, alerts) {
   link.title = `${list.map((a) => a.text).join("\n")}${sensors ? "\nOpen the sensor comparison (C)" : ""}`;
 }
 
+/** A group of pill buttons where exactly one is pressed (RAW / 3 S / 10 S). `group.set(value)` presses one from code;
+ *  `picked(group)` says which it is. */
 export function chipGroup(options, { value, onChange, label, size = "" }) {
   const group = el("div", { class: "chip-group", role: "group", "aria-label": label });
   const buttons = options.map((opt) =>
@@ -202,6 +210,7 @@ export function chipGroup(options, { value, onChange, label, size = "" }) {
   group.set = set;
   return group;
 }
+export const picked = (group) => group?.querySelector('[aria-pressed="true"]')?.dataset.value;
 
 // ---------- workout phases ----------
 
@@ -221,7 +230,7 @@ export const PHASE_LABEL = {
 
 // A climb's gradient bands: the app's own neon, cool to hot as the road gets steeper (teal, cyan, pink,
 // magenta, then white-hot), apart from the power zone colours: zone colours always mean power.
-export const GRADE_BANDS = [
+const GRADE_BANDS = [
   { upTo: 0, label: "≤ 0 %", color: "#2A9D8F" },
   { upTo: 3, label: "0–3 %", color: "#36E3C4" },
   { upTo: 6, label: "3–6 %", color: "#3DD9FF" },
@@ -264,7 +273,6 @@ export function effortColor(watts, ftp) {
   return zoneColor(zoneOf(watts, ftp));
 }
 
-// Options for a workout picker, grouped by category (Endurance, Tempo, … My workouts).
 // Lengths a workout list can be narrowed to (minutes, upper bound inclusive).
 export const LENGTHS = [
   { value: "all", label: "ALL" },
@@ -275,12 +283,11 @@ export const LENGTHS = [
 
 /** Search words: "4x8", "4 × 8" and "4X8" all find "4 × 8"; every word has to be found (in the name, the
  *  description or the type). */
-export function searchWords(text) {
-  return String(text ?? "").toLowerCase().replace(/(\d)\s*[x×]\s*(\d)/g, "$1×$2").split(/\s+/).filter(Boolean);
-}
+const searchable = (text) => String(text ?? "").toLowerCase().replace(/(\d)\s*[x×]\s*(\d)/g, "$1×$2");
+export const searchWords = (text) => searchable(text).split(/\s+/).filter(Boolean);
 export function matchesSearch(w, words) {
   if (!words.length) return true;
-  const hay = `${w.name} ${w.text ?? ""} ${w.category ?? ""}`.toLowerCase().replace(/(\d)\s*[x×]\s*(\d)/g, "$1×$2");
+  const hay = searchable(`${w.name} ${w.text ?? ""} ${w.category ?? ""}`);
   return words.every((word) => hay.includes(word));
 }
 
@@ -463,9 +470,7 @@ export function infoButton(panel, label) {
 // Critical power next to the FTP (Progress and Zones): CP, W′, a ramp test suggestion and an info
 // button that explains the calculation. `cp` is what /api/critical-power returns.
 export function criticalPowerLine(cp) {
-  const LABEL = { 180: "3 min", 300: "5 min", 600: "10 min", 1200: "20 min" };
-  const when = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  const used = cp.points.map((p) => `${LABEL[p.seconds]} ${Math.round(p.watts)} W (${when(p.date)})`).join(" · ");
+  const used = cp.points.map((p) => `${effortLength(p.seconds)} ${Math.round(p.watts)} W (${dayText(p.date)})`).join(" · ");
   const panel = el("div", { class: "info-text cp__info" },
     el("p", {}, el("b", { text: "Critical power (CP)" }), " is the highest power you can keep up for a long time. ",
       el("b", { text: "W′" }), " (W prime) is the extra work you can do above it before you run out, like a battery that refills below CP."),
@@ -482,16 +487,16 @@ export function criticalPowerLine(cp) {
     : cp.status === "below_ftp"
       ? [el("b", { class: "cp__weak", text: `CP ${cp.cp} W?` }), el("span", { class: "cp__why", text: cp.message })]
       : [el("b", { text: "CP --" }), el("span", { class: "cp__why", text: cp.message })];
-  const line = el("div", { class: "cp" },
+  return el("div", { class: "cp" },
     el("div", { class: "cp__row" }, head[0], infoButton(panel, "How critical power is calculated"), el("span", { class: "cp__text" }, head.slice(1))),
     cp.suggest_test ? el("div", { class: "cp__suggest" }, `Your ${cp.message}. `,
       el("a", { href: "/ready.html?workout=ftp-ramp-test", text: "Ride a ramp test ›" })) : null,
     panel);
-  return line;
 }
 
 // ---------- formatting ----------
 
+/** A clock: 75 → "01:15", from an hour "1:01:15". */
 export function fmtClock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   const h = Math.floor(s / 3600);
@@ -526,9 +531,7 @@ export function fmtNum(v, digits = 0) {
   return v == null ? "--" : Number(v).toFixed(digits);
 }
 
-// Downloads (.fit, comparison CSV). In the app window a download link would open the
-// file in place with no way back, so Python shows a Save dialog and writes the file.
-// In a browser the link downloads as usual.
+/** A short message at the bottom of the window. `action` {label, onClick} adds one button (Undo, Show). */
 export function toast(text, { warn = false, action = null, ms = 4000 } = {}) {
   let box = document.querySelector(".toast");
   if (!box) box = document.body.appendChild(el("div", { class: "toast", role: "status", "aria-live": "polite" }));
@@ -543,19 +546,14 @@ export function toast(text, { warn = false, action = null, ms = 4000 } = {}) {
   box._timer = setTimeout(() => box.classList.remove("is-on"), ms);
 }
 
+// Downloads (.fit, comparison CSV). In the app window a download link would open the
+// file in place with no way back, so Python shows a Save dialog and writes the file.
+// In a browser the link downloads as usual.
 document.addEventListener("click", async (e) => {
   const link = e.target.closest?.("a[download]");
   const api = window.pywebview?.api;
   if (!link || !api?.save_file) return;
   e.preventDefault();
-  if (link.href.startsWith("blob:")) { // a picture the page drew (the sensor comparison's share picture)
-    const blob = await (await fetch(link.href)).blob();
-    const b64 = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
-    const result = await api.save_image?.(link.download, b64);
-    if (result?.ok) toast(`Saved · ${result.path}`);
-    else if (!result?.cancelled) toast(`Could not save · ${result?.error ?? "unknown error"}`, { warn: true });
-    return;
-  }
   const url = new URL(link.href, location.href);
   const result = await api.save_file(url.pathname + url.search);
   if (result?.ok) toast(`Saved · ${result.path}`);
@@ -623,7 +621,7 @@ const HELP_MS = 25_000; // over a ride: the card leaves on its own after this
  * view); such a card also closes with any key, which still does its job, and shown by itself after 25 s.
  */
 export function helpCard(key, { title, items, note = "", over = null }) {
-  const seen = () => { try { return localStorage.getItem(`wd.help.${key}`) === "1"; } catch { return true; } };
+  const seen = () => recall(`wd.help.${key}`) === "1";
   let card = null;
   let timer = null;
   const close = () => {
@@ -631,7 +629,7 @@ export function helpCard(key, { title, items, note = "", over = null }) {
     clearTimeout(timer);
     card.remove();
     card = null;
-    try { localStorage.setItem(`wd.help.${key}`, "1"); } catch { /* shows again next time */ }
+    remember(`wd.help.${key}`, "1");
     removeEventListener("keydown", onKey, true);
   };
   const onKey = (e) => {
@@ -653,18 +651,13 @@ export function helpCard(key, { title, items, note = "", over = null }) {
 }
 
 // ---------- a workout as a strip of zone blocks (plans, library) ----------
-export function zoneOfPct(pct) {
-  const tops = getZoneTops();
-  const i = tops.findIndex((top) => pct <= top + 1e-9);
-  return i === -1 ? tops.length + 1 : i + 1;
-}
-// each block as long as its phase and as high as its power, in its zone colour (needs .strip-zones in theme.css)
+// Each block as long as its phase and as high as its power, in its zone colour (needs .strip-zones in theme.css)
 export function phaseStrip(phases) {
   const total = phases.reduce((a, p) => a + p.seconds, 0);
   return el("span", { class: "strip-zones", "aria-hidden": "true" }, phases.map((p) => {
     const pct = p.pct_end == null ? p.pct : Math.max(p.pct, p.pct_end);
-    const top = zoneColor(zoneOfPct(pct));
-    const from = zoneColor(zoneOfPct(Math.min(p.pct, p.pct_end ?? p.pct)));
+    const top = zoneColor(zoneOf(pct, 1));
+    const from = zoneColor(zoneOf(Math.min(p.pct, p.pct_end ?? p.pct), 1));
     return el("i", { style: `flex: ${p.seconds / total}; height: ${Math.min(100, 25 + pct * 55)}%;`
       + ` background: linear-gradient(to right, ${p.pct_end != null && p.pct_end < p.pct ? `${top}, ${from}` : `${from}, ${top}`})` });
   }));
@@ -697,7 +690,7 @@ export function zoomButton(panel, { label = "this panel", onChange, picture = nu
   const name = () => (typeof label === "function" ? label() : label) || "this panel";
   const pic = el("button", { class: "btn btn--sm pic-btn no-picture", type: "button", text: "Picture", hidden: true,
     title: "Save the window as a picture (PNG), like a screenshot",
-    // the app window saves only names like wattdisco-<letters, digits, dashes>.png (app.py SHARE_NAME)
+    // the app window saves only names like wattdisco-<letters, digits, dashes>.png (api/pictures)
     onclick: () => saveScreen(`${picture ?? "wattdisco"}-${name().replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-|-$/g, "").slice(0, 30)}.png`) });
   const show = () => {
     const on = zoomed === panel;
@@ -720,9 +713,10 @@ export function zoomButton(panel, { label = "this panel", onChange, picture = nu
   return button;
 }
 
-// "Copy diagnostics": the app's version, devices and the end of its log (/api/diagnostics), shown before it is
-// copied, so the rider sees what they paste into a bug report. Nothing is sent anywhere.
-export async function copyText(text) {
+// ---------- copy diagnostics ----------
+
+/** Put a text on the clipboard; false when the window doesn't allow it. */
+async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* the app window may not allow it */ }
   const area = el("textarea", { class: "visually-hidden" });
   area.value = text;
@@ -734,6 +728,8 @@ export async function copyText(text) {
   return ok;
 }
 
+/** "Copy diagnostics": the app's version, devices and the end of its log (/api/diagnostics), shown before it is
+ *  copied, so the rider sees what they paste into a bug report. Nothing is sent anywhere. */
 export function diagnosticsButton() {
   let card = null;
   const close = () => { card?.remove(); card = null; removeEventListener("keydown", onKey, true); };
@@ -854,7 +850,7 @@ export async function storePicture(blob, filename) {
   return body.path;
 }
 
-export async function showPicturesFolder() {
+async function showPicturesFolder() {
   const api = window.pywebview?.api;
   if (api?.open_pictures_folder) { await api.open_pictures_folder(); return; }
   const { path } = await (await fetch("/api/pictures/folder")).json(); // a browser can't open a folder: say where
@@ -869,6 +865,7 @@ const SHORTCUTS = {
     ["Space", "pause or resume"], ["N", "nerd mode on or off"], ["B", "big numbers"], ["C", "sensor comparison"],
     ["+ / −", "zoom the chart in or out"], ["F", "the whole workout (or climb) in the chart"], SOUND_KEY,
     ["G", "on a climb: the ghost of your best ride on or off"],
+    ["Shift ↑ / ↓", "the rest of the workout 2 % harder or easier"],
     ["↑ / ↓", "nerd mode: this interval 5 W harder or easier"], ["S", "nerd mode: skip to the next phase (twice)"],
     ["P", "save the screen as a picture"], ["Tab", "the menu, while riding"], ["Esc", "hide the controls"],
     ["Double tap", "touch screens: tap the chart twice to pause or resume"],

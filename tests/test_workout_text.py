@@ -63,3 +63,8 @@ def _routes(client):
     assert client.post("/api/workouts/from-text", json={"text": "nonsense"}).status_code == 400
     text = client.post("/api/workouts/to-text", json={"phases": r.json()["phases"]}).json()["text"]
     assert text == "3x(8m @90%, 4m @55%)"
+
+
+def test_hours_and_minutes_together():
+    phases, _ = from_text("1h30m @65%, 1 h 5 min @70%, 2h @60%", ftp=250)
+    assert [p["seconds"] for p in phases] == [5400, 3900, 7200]

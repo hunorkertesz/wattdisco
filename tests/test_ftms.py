@@ -3,7 +3,12 @@ import asyncio
 import pytest
 
 from wattdisco.ble import ftms
-from wattdisco.ble.ftms import FtmsController, PowerRange, parse_control_response, parse_power_range
+from wattdisco.ble.ftms import (
+    FtmsController,
+    PowerRange,
+    parse_control_response,
+    parse_power_range,
+)
 from wattdisco.models import TrainerCommand
 
 
@@ -204,3 +209,39 @@ def test_spin_down_plain_errors():
         run(calibrate(SpinDownTrainer(finish=0x03)))
     with pytest.raises(ValueError, match="maker's app"):
         run(calibrate(SpinDownTrainer(features=b"", answer=0x02)))  # unknown features, then "not supported"
+
+
+def test_a_command_the_trainer_does_not_know_is_not_asked_for_again():
+    async def go():
+        trainer = FakeTrainer(answers={0x11: [0x02], 0x08: [0x02]})  # neither simulation nor stop
+        c = FtmsController(trainer, lambda *a: None)
+        await c.setup()
+        assert await c.apply(TrainerCommand("free")) is False
+        assert c.can(TrainerCommand("free")) is False and c.can(TrainerCommand("erg", 200)) is True
+
+    run(go())
+
+
+def test_setup_goes_on_when_start_gets_no_answer_and_subscribes_once():
+    class NoStart(FakeTrainer):
+        subscribed = 0
+
+        async def start_notify(self, uuid, callback):
+            self.subscribed += 1
+            await super().start_notify(uuid, callback)
+
+        async def write_gatt_char(self, uuid, data, response=True):
+            if data[0] == 0x07:  # start: optional, and this trainer says nothing
+                return
+            await super().write_gatt_char(uuid, data, response)
+
+    async def go():
+        trainer = NoStart()
+        c = FtmsController(trainer, lambda *a: None)
+        c.RESPONSE_TIMEOUT = 0.05
+        await c.setup()
+        await c.setup()
+        assert trainer.subscribed == 1
+        assert await c.apply(TrainerCommand("erg", 200))
+
+    run(go())

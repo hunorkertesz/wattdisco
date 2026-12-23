@@ -127,7 +127,6 @@
   white-space: nowrap;
 }
 .del:hover, .del:focus-visible { border-color: var(--pink); color: var(--pink-soft); outline: none; }
-.del.is-armed { border-color: var(--pink); background: var(--pink); color: var(--bg); font-size: 12px; box-shadow: 0 0 10px var(--pink); }
 
 .hist [hidden] { display: none; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 16px; text-align: center; }

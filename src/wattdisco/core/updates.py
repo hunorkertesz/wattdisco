@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from wattdisco.core.files import write_atomic
+from wattdisco.core.net import tls_context
 
 log = logging.getLogger(__name__)
 
@@ -35,14 +36,14 @@ def parse(version: str | None) -> tuple[int, int, int] | None:
 
 def fetch_latest() -> str:
     """The tag of the latest published release."""
-    from wattdisco.export.strava import _tls  # the certificates that come with the app
-
     request = urllib.request.Request(LATEST_URL, headers={"User-Agent": "WattDisco", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_S, context=_tls()) as r:
+    with urllib.request.urlopen(request, timeout=TIMEOUT_S, context=tls_context()) as r:
         return str(json.loads(r.read(MAX_ANSWER))["tag_name"])
 
 
 class Updates:
+    """The version check: the rider's choice, the last answer, and when to ask again."""
+
     def __init__(self, path: Path, current: str, fetch: Callable[[], str] = fetch_latest,
                  now: Callable[[], float] = time.time) -> None:
         self.path = path

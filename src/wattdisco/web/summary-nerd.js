@@ -1,7 +1,9 @@
 // The summary's nerd view: zones, deviation from target, pedalling, heart rate drift and recovery, aerobic threshold.
 import { el, fmtClock, getZoneTops, gradeColor, helpCard, infoButton, zoneColor, zoneOf } from "/components.js";
-import { $, LABEL, accent, duration, num, signed } from "/summary-base.js";
+import { COLORS, fit } from "/canvas.js";
+import { $, LABEL, accent, num } from "/summary-base.js";
 import { speed, speedUnit } from "/units.js";
+import { duration, signed } from "/util.js";
 
 // Power by gradient on a climb (core/summary.py _by_grade): one row per gradient band you rode, its swatch
 // in the profile's colour, the time share as a bar under the label.
@@ -68,7 +70,6 @@ export function renderNerd(s) {
   document.querySelectorAll(".col-lr").forEach((c) => { c.hidden = !bal; });
   const ped = s.pedalling;
   const smoothBy = ped?.smoothness != null ? Object.fromEntries(ped.intervals.map((x) => [x.index, x])) : null;
-  const pct = (v) => num(v);
   document.querySelectorAll(".col-smooth").forEach((c) => { c.hidden = !smoothBy; });
   const row = (label, i, cls = "") => el("tr", { class: cls },
     el("td", { text: label }),
@@ -86,7 +87,7 @@ export function renderNerd(s) {
     el("td", { class: "zoom-col", text: i.max_hr == null ? "--" : num(i.max_hr) }),
     el("td", { class: "zoom-col", text: i.avg_cadence == null ? "--" : `${num(i.avg_cadence)} rpm` }),
     el("td", { class: "zoom-col", text: num(i.avg_torque) }),
-    smoothBy ? el("td", { class: "zoom-col col-smooth", text: cls === "all" ? pct(ped.smoothness) : pct(smoothBy[i.index]?.smoothness) }) : null,
+    smoothBy ? el("td", { class: "zoom-col col-smooth", text: num(cls === "all" ? ped.smoothness : smoothBy[i.index]?.smoothness) }) : null,
     el("td", { class: "zoom-col", text: i.hrr == null ? "--" : `−${num(i.hrr)}` }),
     el("td", { class: "zoom-col col-reserve", hidden: true, ...(cls === "all" ? {} : { "data-index": i.index }) }),
     el("td", { class: "zoom-col", text: i.avg_speed == null ? "--" : speed(i.avg_speed * 3.6).toFixed(1) }),
@@ -104,7 +105,7 @@ export function renderNerd(s) {
   $("tiz-donuts").replaceChildren(zoneDonut("Power zones", s.zones, pw), hz ? zoneDonut(`Heart rate zones · ${hz.method === "lthr" ? "threshold" : "max"} ${hz.reference}`, hz.zones, bpm) : null);
   if (hz) {
     $("tiz-hr-head").textContent = `HR · ${hz.method === "lthr" ? "threshold" : "max"} ${hz.reference}`;
-    renderZoneTimes($("tiz-hr"), hz.zones, s.duration, (z) => z.to_bpm == null ? `> ${z.from_bpm - 1} bpm` : z.from_bpm === 0 ? `< ${z.to_bpm + 1} bpm` : `${z.from_bpm}–${z.to_bpm} bpm`);
+    renderZoneTimes($("tiz-hr"), hz.zones, s.duration, bpm);
   }
   renderDeviation(s.deviation);
 
@@ -195,7 +196,6 @@ export async function renderSensorVerdicts(id) {
   if (rows.length) $("sources").hidden = false;
 }
 
-// One row per zone: name, a bar scaled to the ride, time and share.
 // Time in zones as a ring: each zone its share of the circle in its colour; the middle says where most time went.
 function zoneDonut(title, zones, range) {
   const all = zones.reduce((a, z) => a + z.seconds, 0) || 1;
@@ -216,6 +216,7 @@ function zoneDonut(title, zones, range) {
       el("b", { text: z.seconds ? duration(z.seconds) : "--" }), el("span", { class: "mono", text: `${Math.round((z.seconds / all) * 100)} %` })))));
 }
 
+// One row per zone: name, a bar scaled to the longest one, time and share.
 function renderZoneTimes(list, zones, total, range) {
   const all = zones.reduce((sum, z) => sum + z.seconds, 0) || total || 1;
   const most = Math.max(1, ...zones.map((z) => z.seconds));
@@ -314,22 +315,17 @@ export function renderAet(s) {
 }
 
 function drawAet(canvas, d) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { ctx, w, h } = fit(canvas);
   if (!d?.windows.length) return;
   const hrs = d.windows.map((x) => x.hr);
   const lo = Math.floor(Math.min(...hrs) / 10) * 10, hi = Math.ceil(Math.max(...hrs) / 10) * 10;
   const left = 34, right = w - 8, top = 6, bottom = h - 18;
   const x = (v) => left + ((v - lo) / Math.max(1, hi - lo)) * (right - left);
   const y = (a) => bottom - (Math.min(1.75, Math.max(0, a)) / 1.75) * (bottom - top);
-  ctx.font = '11px "Martian Mono", monospace';
-  ctx.fillStyle = "#A99BC9";
+  ctx.fillStyle = COLORS.muted;
   ctx.textAlign = "right"; ctx.textBaseline = "middle";
   for (const a of [0.5, 0.75, 1, 1.5]) {
-    ctx.strokeStyle = a === 0.75 ? "#FFC93C" : "#2A1A44";
+    ctx.strokeStyle = a === 0.75 ? COLORS.yellow : COLORS.line;
     ctx.setLineDash(a === 0.75 ? [4, 3] : []);
     ctx.beginPath(); ctx.moveTo(left, y(a)); ctx.lineTo(right, y(a)); ctx.stroke();
     ctx.fillText(String(a), left - 4, y(a));
@@ -344,9 +340,9 @@ function drawAet(canvas, d) {
   ctx.fillStyle = "rgba(255, 107, 122, .75)";
   for (const p of d.windows) { ctx.beginPath(); ctx.arc(x(p.hr), y(p.alpha1), 2.2, 0, 2 * Math.PI); ctx.fill(); }
   if (d.threshold) {
-    ctx.strokeStyle = "#FFF6E5"; ctx.lineWidth = 1;
+    ctx.strokeStyle = COLORS.white; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x(d.threshold.hr), top); ctx.lineTo(x(d.threshold.hr), bottom); ctx.stroke();
-    ctx.fillStyle = "#FFF6E5"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillStyle = COLORS.white; ctx.textAlign = "left"; ctx.textBaseline = "top";
     ctx.fillText(`${d.threshold.hr} bpm`, Math.min(x(d.threshold.hr) + 4, right - 60), top);
   }
 }

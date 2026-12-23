@@ -41,3 +41,11 @@ dev = [
 [tool.uv.build-backend]
 # Concept screens are a design reference for development, not part of the app or its source download.
 source-exclude = ["design", "**/.DS_Store"]
+
+[tool.ruff]
+line-length = 125
+extend-exclude = ["design"]
+
+[tool.ruff.lint]
+# mistakes (E9, F, B007), sorted imports (I), needless code (C4, PIE)
+select = ["E9", "F", "B007", "I", "C4", "PIE"]

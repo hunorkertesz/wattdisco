@@ -2,6 +2,7 @@
 // Making or changing a plan of your own is in plan-build.js.
 import { chipGroup, el, fmtClock, helpCard, loading, phaseStrip, renderStrip, setZoneTops, toast, zoneColor } from "/components.js";
 import { openBuilder } from "/plan-build.js";
+import { api, recall, remember } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "plan" });
@@ -11,21 +12,12 @@ const ZONE = { endurance: 2, tempo: 3, sweetspot: 4, threshold: 5, vo2: 6, sprin
 const minutes = (s) => `${Math.round(s / 60)} min`;
 const hours = (s) => { const h = s / 3600; return h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1)} h`; };
 
-async function call(method, url, body) {
-  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.detail ?? "That did not work");
-  return data;
-}
-
 // ---------- tailoring: days per week and session length ----------
 // Before a plan starts, the choice previews every plan and is used when one starts (remembered per browser).
 // On a running plan it changes the plan from the current week on.
-const pref = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const DAYS = [{ value: "", label: "As planned" }, ...[2, 3, 4, 5, 6].map((d) => ({ value: String(d), label: String(d) }))];
 const LENGTHS = [{ value: "", label: "As planned" }, ...[45, 60, 75, 90, 120].map((m) => ({ value: String(m), label: `${m} min` }))];
-const opts = { days: pref("wd.plan.days", ""), minutes: pref("wd.plan.minutes", "") };
+const opts = { days: recall("wd.plan.days", ""), minutes: recall("wd.plan.minutes", "") };
 const query = () => {
   const q = new URLSearchParams();
   if (opts.days) q.set("days", opts.days);
@@ -44,13 +36,13 @@ function tailorControls(id, values, onChange) {
 }
 async function previewWith(next) {
   Object.assign(opts, next);
-  keep("wd.plan.days", opts.days);
-  keep("wd.plan.minutes", opts.minutes);
-  render(await call("GET", `/api/plans${query()}`));
+  remember("wd.plan.days", opts.days);
+  remember("wd.plan.minutes", opts.minutes);
+  try { render(await api("GET", `/api/plans${query()}`)); } catch (e) { toast(e.message, { warn: true }); }
 }
 async function changeRunning(next) {
   $("status").textContent = "";
-  try { render(await call("PUT", "/api/plan/options", body(next))); } catch (e) { $("status").textContent = e.message; }
+  try { render(await api("PUT", "/api/plan/options", body(next))); } catch (e) { $("status").textContent = sentence(e.message); }
 }
 
 const params = new URLSearchParams(location.search);
@@ -105,7 +97,7 @@ function startSheet(p, active) {
     go.disabled = true;
     error.textContent = "";
     try {
-      await call("POST", "/api/plan", { plan: p.id, ...body(opts), weekdays, event: date.value || null });
+      await api("POST", "/api/plan", { plan: p.id, ...body(opts), weekdays, event: date.value || null });
       location.href = "/plan.html";
     } catch (e) { go.disabled = false; error.textContent = sentence(e.message); }
   } });
@@ -129,7 +121,7 @@ function chooseSheet(data) {
   const ask = async () => {
     if (!answer.goal || !answer.days || !answer.experience) return;
     let r;
-    try { r = await call("GET", `/api/plans/choose?${new URLSearchParams(answer)}`); }
+    try { r = await api("GET", `/api/plans/choose?${new URLSearchParams(answer)}`); }
     catch (e) { result.replaceChildren(el("p", { class: "sheet__error", text: sentence(e.message) })); return; }
     const p = data.plans.find((x) => x.id === r.plan);
     result.replaceChildren(
@@ -137,7 +129,7 @@ function chooseSheet(data) {
       el("p", { class: "sheet__note", text: r.why }),
       el("div", { class: "btn-row" },
         el("button", { class: "btn btn--primary", type: "button", text: "Look at the plan", onclick: () => {
-          keep("wd.plan.days", answer.days);
+          remember("wd.plan.days", answer.days);
           location.href = `/plan.html?view=${r.plan}`;
         } })));
   };
@@ -198,7 +190,7 @@ function renderDetail(p, active) {
   $("d-delete").hidden = !own;
   $("d-delete").onclick = async () => {
     if (!confirm(`Delete ${p.name}? This can't be undone. Your rides and workouts stay.`)) return;
-    try { await call("DELETE", `/api/plans/own/${encodeURIComponent(p.id)}`); location.href = "/plan.html"; }
+    try { await api("DELETE", `/api/plans/own/${encodeURIComponent(p.id)}`); location.href = "/plan.html"; }
     catch (e) { toast(sentence(e.message), { warn: true }); }
   };
   const status = { done: "✓", elsewhere: "✓", skipped: "–", next: "›" };
@@ -237,15 +229,14 @@ const levelTag = (p) => el("span", { class: "level", style: `--lvl: var(--zone-$
 
 // ---------- choosing ----------
 // Four groups of plans, one shown at a time; the group last looked at is remembered per browser.
-let group = null;
-try { group = localStorage.getItem("wd.planGroup"); } catch {}
+let group = recall("wd.planGroup");
 
 function renderChoices(plans, groups) {
   document.title = "Watt Disco – Training plans";
   if (!groups.some((g) => g.id === group)) group = groups[0].id;
   const pick = (id) => {
     group = id;
-    try { localStorage.setItem("wd.planGroup", id); } catch {}
+    remember("wd.planGroup", id);
     renderChoices(plans, groups);
   };
   $("groups").replaceChildren(chipGroup(groups.map((g) => ({ value: g.id, label: g.name })),
@@ -354,7 +345,7 @@ function datesSheet(p) {
   const note = el("p", { class: "sheet__note", text: daysNote(weekdays) });
   const error = el("p", { class: "sheet__error", role: "status" });
   const save = el("button", { class: "btn btn--primary", type: "button", text: "Save", onclick: async () => {
-    try { const data = await call("PUT", "/api/plan/dates", { weekdays }); close(); render(data); }
+    try { const data = await api("PUT", "/api/plan/dates", { weekdays }); close(); render(data); }
     catch (e) { error.textContent = sentence(e.message); }
   } });
   const close = sheet("Training days",
@@ -391,7 +382,7 @@ function renderHint(p) {
 const EFFORT = { 5: "Best 5 s", 60: "Best 1 min", 300: "Best 5 min", 1200: "Best 20 min" };
 async function renderReport(p) {
   $("next-where").textContent = "Plan complete";
-  const r = await call("GET", "/api/plan/report").catch(() => null);
+  const r = await api("GET", "/api/plan/report").catch(() => null);
   const change = (from, to, best) => {
     if (from == null || to == null) return el("span", { class: "muted", text: "--" });
     const d = to - from;
@@ -399,7 +390,7 @@ async function renderReport(p) {
   };
   const line = (name, from, to, best = false) => el("div", { class: "report__line" }, el("span", { text: name }),
     el("span", { class: "mono", text: `${from ?? "--"} → ${to ?? "--"} W` }), change(from, to, best));
-  const next = el("button", { class: "btn btn--primary", type: "button", text: "Choose the next plan", onclick: async () => render(await call("DELETE", "/api/plan")) });
+  const next = el("button", { class: "btn btn--primary", type: "button", text: "Choose the next plan", onclick: () => act("DELETE", "/api/plan") });
   if (!r) { $("finished").replaceChildren(next); return; }
   $("finished").replaceChildren(
     el("div", { class: "facts" },
@@ -418,7 +409,7 @@ async function act(method, url, button, send) {
   if (button) button.disabled = true;
   $("status").textContent = "";
   let data;
-  try { data = await call(method, url, send); } catch (e) { $("status").textContent = e.message; }
+  try { data = await api(method, url, send); } catch (e) { $("status").textContent = sentence(e.message); }
   if (button) button.disabled = false;
   if (data) render(data);
 }
@@ -429,5 +420,5 @@ $("end").onclick = (e) => {
   if (confirm("End this plan? Your rides stay in History.")) act("DELETE", "/api/plan", e.currentTarget);
 };
 
-try { setZoneTops((await call("GET", "/api/settings")).zone_tops); } catch { /* default zones */ }
-render(await loading(call("GET", `/api/plans${building ? "" : query()}`))); // a copy starts from the plan as written
+try { setZoneTops((await api("GET", "/api/settings")).zone_tops); } catch { /* default zones */ }
+render(await loading(api("GET", `/api/plans${building ? "" : query()}`))); // a copy starts from the plan as written

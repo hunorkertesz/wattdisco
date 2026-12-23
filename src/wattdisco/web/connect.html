@@ -119,18 +119,12 @@
 
 <script type="module">
 import { ROLE_LABEL, batteryBadge, deviceHelp, diagnosticsButton, el, renderDeviceChips, renderStrip, signalBars } from "/components.js";
+import { api } from "/util.js";
 document.getElementById("diag-slot").append(diagnosticsButton()); // versions, devices and the log, for a bug report
 
 const $ = (id) => document.getElementById(id);
 const strip = renderStrip($("strip"), { active: "devices" });
 const ROLE_ORDER = ["power", "cadence", "control", "heart_rate", "temperature"];
-
-async function api(url, options = {}) {
-  const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail ?? `request failed (${r.status})`);
-  return body;
-}
 
 function setStatus(text, kind = "") {
   $("status").textContent = text;
@@ -166,7 +160,7 @@ function makeRow(id) {
   return row;
 }
 
-function renderRow(d, data) {
+function renderRow(d) {
   const row = rows[d.id] ??= makeRow(d.id);
   const connected = d.state === "connected";
   row.querySelector(".name").textContent = d.name.toUpperCase();
@@ -238,7 +232,7 @@ function render() {
   if (!data) return;
   const found = new Set(data.devices.map((d) => d.id));
   const missing = data.remembered.filter((m) => !found.has(m.id));
-  const wantedRows = [...data.devices.map((d) => renderRow(d, data)), ...missing.map(renderMissing)];
+  const wantedRows = [...data.devices.map(renderRow), ...missing.map(renderMissing)];
   const box = $("devices");
   if (wantedRows.length !== box.children.length || wantedRows.some((r, i) => box.children[i] !== r)) {
     box.replaceChildren(...wantedRows); // only when the list changed, so focus stays put
@@ -285,26 +279,26 @@ function render() {
   ].filter(Boolean).join(" and ") + " found";
   $("continue").href = multi ? "/sensors.html" : "/ready.html";
 
-  renderDeviceChips(strip.devices, data.devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));
+  renderDeviceChips(strip.devices, data.devices);
 }
 
 async function setDemo(on) {
   $("demo-btn").disabled = true;
-  try { data = await api("/api/demo", { method: "PUT", body: JSON.stringify({ on }) }); setStatus(""); render(); }
+  try { data = await api("PUT", "/api/demo", { on }); setStatus(""); render(); }
   catch (e) { setStatus(e.message, "error"); }
   $("demo-btn").disabled = false;
 }
 $("demo-btn").addEventListener("click", () => setDemo(!(data?.demo?.on)));
 
 async function refresh() {
-  try { data = await api("/api/devices"); render(); } catch {}
+  try { data = await api("GET", "/api/devices"); render(); } catch { /* asked again in a second */ }
 }
 
 async function act(id) {
   const d = data.devices.find((x) => x.id === id);
   const verb = d.state === "found" || d.state === "disconnected" ? "connect" : "disconnect";
   busy.add(id); render();
-  try { data = await api(`/api/devices/${encodeURIComponent(id)}/${verb}`, { method: "POST" }); setStatus(""); }
+  try { data = await api("POST", `/api/devices/${encodeURIComponent(id)}/${verb}`); setStatus(""); }
   catch (e) { setStatus(e.message, "error"); }
   busy.delete(id); render();
 }
@@ -313,7 +307,7 @@ async function toggleRole(id, role) {
   const current = new Set(rows[id].currentRoles);
   current.has(role) ? current.delete(role) : current.add(role);
   try {
-    data = await api(`/api/devices/${encodeURIComponent(id)}/role`, { method: "POST", body: JSON.stringify({ roles: [...current] }) });
+    data = await api("POST", `/api/devices/${encodeURIComponent(id)}/role`, { roles: [...current] });
     render();
   } catch (e) { setStatus(e.message, "error"); }
 }
@@ -350,11 +344,11 @@ const calibration = (() => {
     card.className = `help-card calib-card calib-card--${stage}`;
     if (stage === "success" || stage === "error") { clearInterval(timer); timer = null; refresh(); }
   };
-  const poll = async () => show(await fetch("/api/calibration").then((r) => r.json()).catch(() => null));
+  const poll = async () => show(await api("GET", "/api/calibration").catch(() => null));
   const start = async () => {
     show({ stage: "starting" });
-    const r = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/calibrate`, { method: "POST" });
-    if (!r.ok) { show({ stage: "error", message: (await r.json().catch(() => ({}))).detail ?? "The trainer isn't ready." }); return; }
+    try { await api("POST", `/api/devices/${encodeURIComponent(deviceId)}/calibrate`); }
+    catch (e) { show({ stage: "error", message: e.message }); return; }
     clearInterval(timer);
     timer = setInterval(poll, 300);
   };
@@ -387,7 +381,7 @@ async function zero(id) {
   busy.add(`zero:${id}`); render();
   setStatus(`Zeroing ${name}… keep the cranks still`);
   try {
-    const r = await api(`/api/devices/${encodeURIComponent(id)}/zero-offset`, { method: "POST" });
+    const r = await api("POST", `/api/devices/${encodeURIComponent(id)}/zero-offset`);
     setStatus(`${name} zeroed · offset ${r.offset}`, "ok");
   } catch (e) { setStatus(e.message, "error"); }
   busy.delete(`zero:${id}`);
@@ -395,14 +389,14 @@ async function zero(id) {
 }
 
 async function rescan() {
-  try { await api("/api/scan", { method: "POST" }); } catch (e) { setStatus(e.message, "error"); }
+  try { await api("POST", "/api/scan"); } catch (e) { setStatus(e.message, "error"); }
   refresh();
 }
 
 $("rescan").addEventListener("click", rescan);
 $("auto").addEventListener("click", async () => {
   const on = $("auto").getAttribute("aria-checked") !== "true";
-  try { data = await api("/api/devices/auto-connect", { method: "PUT", body: JSON.stringify({ enabled: on }) }); render(); }
+  try { data = await api("PUT", "/api/devices/auto-connect", { enabled: on }); render(); }
   catch (e) { setStatus(e.message, "error"); }
 });
 

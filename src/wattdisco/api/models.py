@@ -1,6 +1,5 @@
 """What the screens send to the routes."""
 
-
 from pydantic import BaseModel
 
 

@@ -13,6 +13,7 @@ from wattdisco.core.smoothing import SMOOTHING_WINDOWS
 
 
 async def _scan(args: argparse.Namespace) -> int:
+    """`wattdisco scan`: find the sensors, connect to the usable ones and print a live line per second."""
     from wattdisco.console import print_devices, print_live
     from wattdisco.core.bus import Bus
     from wattdisco.core.clock import Clock
@@ -63,6 +64,7 @@ async def _scan(args: argparse.Namespace) -> int:
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
+    """Run the scan until it ends or Ctrl+C."""
     try:
         return asyncio.run(_scan(args))
     except KeyboardInterrupt:
@@ -103,9 +105,11 @@ def _cmd_app(args: argparse.Namespace) -> int:
     return run_window(args.sim, args.speed, args.timeout, args.smoothing, fullscreen=args.fullscreen)
 
 
-def _common(p: argparse.ArgumentParser) -> None:
+def _common(p: argparse.ArgumentParser, scan_seconds: float = 10.0) -> None:
+    """The options every command has."""
     p.add_argument("--sim", action="store_true", help="use simulated sensors")
-    p.add_argument("--timeout", type=float, default=10.0, help="Bluetooth scan time in seconds (default 10)")
+    p.add_argument("--timeout", type=float, default=scan_seconds,
+                   help=f"Bluetooth scan time in seconds (default {scan_seconds:g})")
     p.add_argument(
         "--smoothing", choices=list(SMOOTHING_WINDOWS), default="3s", help="power display smoothing (default 3s)"
     )
@@ -115,6 +119,7 @@ def _common(p: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """The command line: `app` (the default), `serve` and `scan`."""
     parser = argparse.ArgumentParser(
         prog="wattdisco",
         description="Watt Disco – Built with AI, by cyclists for cyclists.",
@@ -123,8 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     scan = sub.add_parser("scan", help="find power and heart rate sensors and print live values")
-    scan.add_argument("--sim", action="store_true", help="use simulated sensors riding a fake workout")
-    scan.add_argument("--timeout", type=float, default=20.0, help="scan time in seconds (default 20)")
+    _common(scan, scan_seconds=20.0)
     scan.add_argument(
         "--duration",
         type=float,
@@ -133,12 +137,6 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: until Ctrl+C, or the end of the workout with --sim)",
     )
     scan.add_argument("--list-only", action="store_true", help="only list devices, do not connect")
-    scan.add_argument(
-        "--smoothing", choices=list(SMOOTHING_WINDOWS), default="3s", help="power display smoothing (default 3s)"
-    )
-    scan.add_argument(
-        "--speed", type=float, default=1.0, help="with --sim: run the ride this many times faster than real time"
-    )
     scan.set_defaults(func=_cmd_scan)
 
     app = sub.add_parser("app", help="open Watt Disco in its own window (the default)")
@@ -156,6 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Start the command asked for and return its exit code."""
     argv = sys.argv[1:] if argv is None else list(argv)
     # No command (or only options such as --sim): open the app window.
     if not argv or (argv[0].startswith("-") and argv[0] not in ("-h", "--help", "--version")):

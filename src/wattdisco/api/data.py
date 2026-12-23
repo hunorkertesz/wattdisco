@@ -32,8 +32,6 @@ def add_routes(app: FastAPI, ride: Ride, updates: Updates | None) -> None:
         await asyncio.to_thread(updates.set_on, body.on)
         return await asyncio.to_thread(updates.status)
 
-    # ---------- backup and restore (core/backup.py) ----------
-
     # ---------- pictures: saved into one folder, never a Save dialog (nothing pops up during a ride) ----------
 
     @app.post("/api/pictures")
@@ -73,6 +71,8 @@ def add_routes(app: FastAPI, ride: Ride, updates: Updates | None) -> None:
         """Where the rides, workouts and settings live, for the About screen."""
         return {"path": str(ride.data_dir)}
 
+    # ---------- backup and restore (core/backup.py) ----------
+
     @app.get("/api/backup")
     async def get_backup():
         """Rides, workouts, settings, FTP history and plan as one .zip (no Strava sign-in, no device ids)."""
@@ -92,6 +92,8 @@ def add_routes(app: FastAPI, ride: Ride, updates: Updates | None) -> None:
             raise HTTPException(status_code=400, detail=str(e)) from e
         except OSError as e:
             raise HTTPException(status_code=500, detail=f"could not restore: {e.strerror or e}") from e
+
+    # ---------- demo mode ----------
 
     @app.put("/api/demo")
     async def demo(body: DemoIn):

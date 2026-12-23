@@ -13,7 +13,12 @@ from bleak import BleakClient
 from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 
-from wattdisco.ble import BATTERY_LEVEL, CYCLING_POWER_CONTROL_POINT, CYCLING_POWER_MEASUREMENT, HEART_RATE_MEASUREMENT
+from wattdisco.ble import (
+    BATTERY_LEVEL,
+    CYCLING_POWER_CONTROL_POINT,
+    CYCLING_POWER_MEASUREMENT,
+    HEART_RATE_MEASUREMENT,
+)
 from wattdisco.ble.ftms import FtmsController
 from wattdisco.ble.heart_rate import parse_heart_rate
 from wattdisco.ble.power import (
@@ -26,7 +31,13 @@ from wattdisco.ble.power import (
 from wattdisco.ble.scanner import connect_order, discover
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import Clock
-from wattdisco.models import Device, HrSample, PowerSample, TrainerCommand, TrainerStatus
+from wattdisco.models import (
+    Device,
+    HrSample,
+    PowerSample,
+    TrainerCommand,
+    TrainerStatus,
+)
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +45,7 @@ RECONNECT_BACKOFF = (1, 2, 5, 10)
 CONNECT_STAGGER = 1.0  # seconds between starting connections, straps first
 SCAN_SECONDS = 10.0
 REFUSED_RETRY = 2.0  # seconds before a command the trainer refused or did not answer is sent again
+SETUP_RETRY = 5.0  # seconds before asking again for control of a trainer that did not give it
 ZERO_TIMEOUT = 15.0  # a power meter can take a few seconds to zero
 
 
@@ -82,7 +94,7 @@ class LiveSensor:
             response = await asyncio.wait_for(future, ZERO_TIMEOUT)
         except (BleakError, KeyError) as e:
             raise ValueError(f"{self.device.name} does not support zero offset") from e
-        except (TimeoutError, asyncio.TimeoutError) as e:
+        except TimeoutError as e:
             raise ValueError(f"{self.device.name} did not answer") from e
         finally:
             with contextlib.suppress(Exception):
@@ -92,6 +104,7 @@ class LiveSensor:
         return response.value if response.value is not None else 0
 
     def _report(self, ok: bool, cmd: TrainerCommand | None, message: str) -> None:
+        """Tell the rest of the app whether the trainer took a command, on the bus."""
         self.bus.publish(
             "trainer_status",
             TrainerStatus(
@@ -105,17 +118,21 @@ class LiveSensor:
         )
 
     async def _control(self, client) -> None:
-        """Apply trainer commands for as long as this connection lasts."""
+        """Apply trainer commands for as long as this connection lasts.
+
+        A trainer that doesn't give control (busy waking up, or held by another app) is asked again every few
+        seconds, so ERG starts by itself once it can."""
         controller = FtmsController(client, self._report)
-        try:
-            await controller.setup()
-        except (BleakError, TimeoutError, ConnectionError, OSError) as e:
-            self._report(False, self._wanted, f"no trainer control: {e}")
-            return
-        applied: TrainerCommand | None = None
+        while True:
+            try:
+                await controller.setup()
+                break
+            except (BleakError, OSError) as e:  # OSError: no answer in time, or the trainer refused
+                self._report(False, self._wanted, f"no trainer control: {str(e) or 'the trainer did not answer'}")
+                await asyncio.sleep(SETUP_RETRY)
         self._controller = controller
         try:
-            await self._control_loop(controller, applied)
+            await self._control_loop(controller)
         finally:
             self._controller = None
 
@@ -132,7 +149,9 @@ class LiveSensor:
             self._reapply = True  # some trainers reset after a spin-down: send the current command again
             self._wake.set()
 
-    async def _control_loop(self, controller: FtmsController, applied: TrainerCommand | None) -> None:
+    async def _control_loop(self, controller: FtmsController) -> None:
+        """Send the wanted command whenever it changes, and again while the trainer refuses it."""
+        applied: TrainerCommand | None = None  # the last command that is dealt with
         while True:
             self._wake.clear()
             if self._reapply:
@@ -143,7 +162,7 @@ class LiveSensor:
                     if await controller.apply(wanted) or not controller.can(wanted):
                         applied = wanted  # done, or this trainer never can: nothing more until the next command
                     else:  # refused or no answer: once more in a while, or at once for a new command
-                        with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
+                        with contextlib.suppress(TimeoutError):
                             await asyncio.wait_for(self._wake.wait(), REFUSED_RETRY)
                 except (BleakError, OSError) as e:
                     self._report(False, wanted, str(e))
@@ -156,6 +175,7 @@ class LiveSensor:
         self.bus.publish("device", self.device)
 
     def _on_power(self, _char, data: bytearray) -> None:
+        """A power packet arrived. A packet that can't be read is dropped: the next one comes within a second."""
         now = self.clock.now()
         try:
             m = parse_cycling_power(data)
@@ -182,6 +202,7 @@ class LiveSensor:
             log.debug("%s: no battery level (%s)", self.device.name, e)
 
     def _on_hr(self, _char, data: bytearray) -> None:
+        """A heart rate packet arrived."""
         now = self.clock.now()
         try:
             m = parse_heart_rate(data)
@@ -190,6 +211,7 @@ class LiveSensor:
         self.bus.publish("hr", HrSample(t=now, device_id=self.device.id, bpm=m.bpm, rr=m.rr))
 
     async def run(self) -> None:
+        """Stay connected until cancelled: connect, listen, and try again with growing pauses after a loss."""
         attempt = 0
         while True:
             disconnected = asyncio.Event()
@@ -262,6 +284,7 @@ class BleManager:
             self.bus.publish("device", device)
 
     async def run(self, bus: Bus, clock: Clock) -> None:
+        """Scan once and connect what is wanted; each device then has a task of its own. Runs until cancelled."""
         self.bus, self.clock = bus, clock
         try:
             if self._preloaded is not None:
@@ -281,6 +304,7 @@ class BleManager:
             self._scan_task = asyncio.create_task(self._scan())
 
     async def _scan(self) -> None:
+        """One scan. A failed one (Bluetooth off, no permission) is logged and counts as nothing found."""
         try:
             found = await discover(self.scan_seconds)
         except (BleakError, OSError) as e:
@@ -291,8 +315,11 @@ class BleManager:
         await self._add_found(found)
 
     async def _add_found(self, found: list[tuple[Device, BLEDevice, int]]) -> None:
+        """Take over what a scan found: new devices are listed, and wanted ones connect."""
         for device, ble_device, rssi in found:
             self._ble[device.id] = ble_device
+            if device.id in self._sensors:  # its next connection uses what the scan just saw
+                self._sensors[device.id].ble_device = ble_device
             try:
                 known = self._device(device.id)
                 known.rssi = rssi
@@ -307,6 +334,7 @@ class BleManager:
                 await asyncio.sleep(CONNECT_STAGGER)
 
     def connect(self, device_id: str) -> None:
+        """Connect a device now and whenever it is seen again."""
         device = self._device(device_id)
         self._wanted.add(device_id)
         task = self._tasks.get(device_id)
@@ -319,6 +347,7 @@ class BleManager:
         self._tasks[device_id] = asyncio.create_task(self._sensors[device_id].run())
 
     def disconnect(self, device_id: str) -> None:
+        """Drop a device and leave it alone until the rider connects it again."""
         device = self._device(device_id)
         self._wanted.discard(device_id)
         task = self._tasks.pop(device_id, None)

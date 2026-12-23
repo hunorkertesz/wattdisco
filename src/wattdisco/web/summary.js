@@ -1,16 +1,19 @@
 // The ride summary screen: loads the ride, draws the basic view and puts the other parts together.
 import { drawSummaryChart } from "/charts.js";
 import { chipGroup, effortColor, el, fmtClock, getZoneTops, neonSelect, renderStrip, savePicture, saveScreen, zoneColor, zoomButton } from "/components.js";
-import { $, accent, duration, num, progressData, rideRows, shortDay } from "/summary-base.js";
+import { $, accent, num, progressData, rideRows } from "/summary-base.js";
 import { drawCharts, setupCompare } from "/summary-changes.js";
 import { askAfterRide, feel, openFeelPop, renderFeel, showFeelAsk, skippedToday } from "/summary-feel.js";
 import { renderDid, renderFade, setupBests, setupCadence, setupReserve } from "/summary-insights.js";
 import { nerdHelp, renderAet, renderDrift, renderHrr, renderNerd, renderSensorVerdicts } from "/summary-nerd.js";
 import { drawTrend, setupTrend } from "/summary-trend.js";
-import { distance, distanceUnit, imperial, speed, speedUnit } from "/units.js";
+import { distance, distanceUnit, height, heightText, heightUnit, speed, speedUnit } from "/units.js";
+import { EFFORTS, dayText, duration, effortLength, recall, recallJson, remember, saveSettings, whyNot } from "/util.js";
 
 renderStrip($("strip"), { active: "train" });
 
+
+/** The ride named in the address, else the latest one; null (and a note on the page) when there is none. */
 async function load() {
   const params = new URLSearchParams(location.search);
   let id = params.get("ride");
@@ -72,14 +75,16 @@ function renderClimbTiles(s) {
   $("climb-time").textContent = c.top ? duration(c.seconds) : duration(s.duration);
   $("climb-wkg").textContent = num(c.w_per_kg, 2);
   $("climb-vam").textContent = num(c.vam);
-  $("climb-up").textContent = imperial() ? num(c.climbed * 3.28084) : num(c.climbed);
-  $("climb-up-unit").textContent = imperial() ? "ft" : "m";
+  $("climb-up").textContent = num(height(c.climbed));
+  $("climb-up-unit").textContent = heightUnit();
   // speed on the climb's road, not a flat-road estimate
   $("speed-label").textContent = "Avg speed";
   $("speed-tile").title = "On the climb's road, from your power, your weight and the real gradient";
   $("avg-speed").textContent = num(speed(c.avg_speed * 3.6), 1);
   accent("climb_wkg", c.avg_power, s.ftp);
 }
+
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 // Best times up this climb: real rides that reached the top, fastest first; this ride marked.
 async function renderClimbTimes(s) {
@@ -92,17 +97,13 @@ async function renderClimbTimes(s) {
   const rank = times.findIndex((t) => t.id === s.id);
   const head = $("climb-times-head");
   head.classList.toggle("is-best", rank === 0 && times.length > 0);
-  if (!c.top) head.replaceChildren(`Top not reached this time · ${num(c.climbed)} of ${num(c.ascent)} m climbed`);
+  if (!c.top) head.replaceChildren(`Top not reached this time · ${heightText(c.climbed)} of ${heightText(c.ascent)} climbed`);
   else if (s.sim) head.replaceChildren(el("b", { text: duration(c.seconds) }), " · simulated, so not in your best times");
   else if (rank === 0) head.replaceChildren(el("b", { text: `${duration(c.seconds)} ★` }), times.length > 1 ? " · your best time up this climb" : " · your first time up this climb");
   else if (rank > 0) head.replaceChildren(el("b", { text: duration(c.seconds) }),
-    ` · ${rank + 1}${["st", "nd", "rd"][rank] ?? "th"} of ${times.length} · ${duration(c.seconds - times[0].seconds)} behind your best`);
+    ` · ${ordinal(rank + 1)} of ${times.length} · ${duration(c.seconds - times[0].seconds)} behind your best`);
   else head.replaceChildren(el("b", { text: duration(c.seconds) }));
-  const thisYear = new Date().getFullYear();
-  const when = (t) => {
-    const d = new Date(t.started);
-    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() !== thisYear ? { year: "2-digit" } : {}) });
-  };
+  const when = (t) => dayText(t.started, new Date(t.started).getFullYear() !== new Date().getFullYear() && "2-digit");
   const shown = times.slice(0, 5);
   if (rank >= 5) shown.push(times[rank]); // this ride, even when it is not among the five fastest
   $("climb-times-list").replaceChildren(...(shown.length ? shown.map((t) => el("li", { class: t.id === s.id ? "is-this" : "" },
@@ -119,12 +120,8 @@ async function renderClimbTimes(s) {
 const RULE = { ramp: "75 % of your best minute", "20min": "95 % of your 20 min", best20: "95 % of your best 20 min" };
 // `source` says where the FTP came from for the FTP history: a test, a ride's best 20 min, or by hand (undo).
 async function putFtp(ftp, source = "manual", rideId = null) {
-  const current = await (await fetch("/api/settings")).json();
-  const r = await fetch("/api/settings", {
-    method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ftp, weight_kg: current.weight_kg, ftp_source: source, ride_id: rideId }),
-  });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? "Could not save the FTP");
+  const r = await saveSettings({ ftp, ftp_source: source, ride_id: rideId });
+  if (!r.ok) throw new Error(await whyNot(r, "Could not save the FTP"));
   return (await r.json()).ftp;
 }
 
@@ -132,8 +129,7 @@ async function renderFtp(s) {
   const est = s.ftp_estimate;
   if (!est) return;
   const key = `wd.ftp-dismissed.${s.id}`;
-  let dismissed = false;
-  try { dismissed = localStorage.getItem(key) === "1"; } catch {}
+  let dismissed = recall(key) === "1";
   let ftp = (await (await fetch("/api/settings")).json()).ftp;
   const test = est.source !== "best20";
   const basis = `${RULE[est.source]}, ${Math.round(est.best_w)} W`;
@@ -173,7 +169,7 @@ async function renderFtp(s) {
   }
   $("ftp-dismiss").onclick = () => {
     dismissed = true;
-    try { localStorage.setItem(key, "1"); } catch {}
+    remember(key, "1");
     show();
   };
   show();
@@ -191,19 +187,17 @@ const CELEBRATED = "wd.celebratedRecords";
 function celebrate(s, records) {
   const list = Object.values(records);
   if (!list.length || Date.now() - new Date(s.started).getTime() > 2 * 86400e3) return;
-  let seen = [];
-  try { seen = JSON.parse(localStorage.getItem(CELEBRATED) ?? "[]"); } catch { /* private window */ }
+  const seen = recallJson(CELEBRATED, []);
   if (seen.includes(s.id)) return;
-  try { localStorage.setItem(CELEBRATED, JSON.stringify([...seen, s.id].slice(-50))); } catch { /* private window */ }
-  const LABEL = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min" };
+  remember(CELEBRATED, [...seen, s.id].slice(-50));
   const card = el("div", { class: "celebrate", role: "status" },
     el("div", { class: "celebrate__burst", "aria-hidden": "true" }, ...Array.from({ length: 14 }, (_, i) => el("i", { style: `--i:${i}` }))),
     el("span", { class: "celebrate__title", text: list.length === 1 ? "★ New record" : `★ ${list.length} new records` }),
     el("ul", { class: "celebrate__list" }, ...list.sort((a, b) => a.seconds - b.seconds).map((e) =>
       el("li", { style: `--zone:${effortColor(e.watts, s.ftp)}` },
-        el("span", { class: "mono", text: LABEL[e.seconds] }),
+        el("span", { class: "mono", text: effortLength(e.seconds) }),
         el("b", { text: `${Math.round(e.watts)} W` }),
-        el("small", { text: `+${Math.round(e.watts - e.previous)} W · was ${Math.round(e.previous)} W, ${shortDay(e.previous_date)}` })))),
+        el("small", { text: `+${Math.round(e.watts - e.previous)} W · was ${Math.round(e.previous)} W, ${dayText(e.previous_date, "numeric")}` })))),
     el("a", { class: "celebrate__more mono", href: "/progress.html", text: "All your records ›" }));
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const close = () => {
@@ -226,19 +220,17 @@ async function renderEfforts(s) {
   const fresh = newRecords(s, prog);
   const recordTitle = (sec) => {
     const e = fresh[String(sec)];
-    if (e) return `New record: +${Math.round(e.watts - e.previous)} W over ${Math.round(e.previous)} W (${shortDay(e.previous_date)})`;
+    if (e) return `New record: +${Math.round(e.watts - e.previous)} W over ${Math.round(e.previous)} W (${dayText(e.previous_date, "numeric")})`;
     return record.has(String(sec)) ? "Your best ever for this duration" : "";
   };
   celebrate(s, fresh);
-  const LABEL = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min" };
-  const dur = (sec) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
   const kg = s.weight_kg;
   $("efforts-detail").replaceChildren(
     el("thead", {}, el("tr", {}, ...["Duration", "Power", "W/kg", "% FTP", ...(until ? ["90 d best", "", "Best ever", ""] : [])].map((t) => el("th", { class: "mono", scope: "col", text: t })))),
     el("tbody", {}, ...Object.keys(bests).map(Number).sort((a, b) => a - b).map((sec) => {
       const w = bests[String(sec)];
       return el("tr", { style: w && s.ftp ? `--zone:${effortColor(w, s.ftp)}` : "" },
-        el("td", { text: `${dur(sec)}${record.has(String(sec)) ? " ★" : ""}`, title: recordTitle(sec) }),
+        el("td", { text: `${effortLength(sec)}${record.has(String(sec)) ? " ★" : ""}`, title: recordTitle(sec) }),
         el("td", { class: "effort-w", text: w ? `${Math.round(w)} W` : "--" }),
         el("td", { text: w && kg ? (w / kg).toFixed(2) : "--" }),
         el("td", { text: w && s.ftp ? `${Math.round((w / s.ftp) * 100)} %` : "--" }),
@@ -252,10 +244,10 @@ async function renderEfforts(s) {
     const best = record.has(String(sec));
     return el("div", { class: `effort${best ? " effort--best" : ""}${fresh[String(sec)] ? " effort--new" : ""}`, title: recordTitle(sec),
       style: w && s.ftp ? `--zone:${effortColor(w, s.ftp)}` : "" },
-      el("span", { class: "mono", text: `${LABEL[sec]}${best ? " ★" : ""}` }),
+      el("span", { class: "mono", text: `${effortLength(sec)}${best ? " ★" : ""}` }),
       el("b", { text: w ? String(Math.round(w)) : "--" }, w ? el("span", { text: " W" }) : null),
       share(until?.best90, sec) == null ? null : el("small", { text: `${share(until.best90, sec)} %`,
-        title: `Your best ${LABEL[sec]} of the 90 days up to this ride: ${Math.round(until.best90[sec])} W` }));
+        title: `Your best ${effortLength(sec)} of the 90 days up to this ride: ${Math.round(until.best90[sec])} W` }));
   }));
 }
 
@@ -282,8 +274,7 @@ async function renderHeadline(s) {
   if (!s.sim) {
     try {
       const curve = (await progressData(s)).curve.all;
-      const LABEL = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min" };
-      const bests = curve.filter((p) => p.ride === s.id && LABEL[p.seconds]).map((p) => LABEL[p.seconds]);
+      const bests = curve.filter((p) => p.ride === s.id && EFFORTS.includes(p.seconds)).map((p) => effortLength(p.seconds));
       if (bests.length) parts.push(`new best ${bests.join(", ")} ★`);
     } catch { /* no records */ }
   }
@@ -293,17 +284,17 @@ async function renderHeadline(s) {
 }
 
 // Strava, next to the date: on Strava (a link), uploading, failed, or not uploaded.
-function renderStravaChip(upload) {
+function renderStravaChip(s, upload) {
   const chip = $("strava-chip");
   const state = upload?.state ?? "none";
   const done = state === "done" || state === "duplicate";
   chip.textContent = done ? "✓ On Strava" : state === "uploading" ? "Uploading to Strava…" : state === "error" ? "Strava upload failed" : "Not on Strava";
   chip.className = `strava-chip mono strava-chip--${done ? "done" : state === "error" ? "error" : "none"}`;
   if (done && upload.url) Object.assign(chip, { href: upload.url, target: "_blank", rel: "noopener" });
-  else chip.href = `/upload.html?ride=${encodeURIComponent(summaryId())}`;
+  else chip.href = `/upload.html?ride=${encodeURIComponent(s.id)}`;
   chip.hidden = false;
 }
-const summaryId = () => new URLSearchParams(location.search).get("ride") ?? "";
+
 // What this ride did for the training plan: the session it ticked off, or why it did not count.
 async function renderPlan(s) {
   const p = await fetch(`/api/rides/${s.id}/plan`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -405,7 +396,7 @@ if (summary) {
   setupReserve(summary);
   setupCadence(summary);
   setupTrend(summary);
-  renderStravaChip(upload);
+  renderStravaChip(summary, upload);
   setupCompare(summary);
 
   const setView = (v) => {

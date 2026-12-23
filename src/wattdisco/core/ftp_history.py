@@ -14,6 +14,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from wattdisco.core.files import write_atomic
+
 SOURCES = ("start", "ramp", "20min", "best20", "manual")
 
 
@@ -46,6 +48,8 @@ def rebuild(rows: list[dict], current_ftp: int) -> list[dict]:
 
 
 class FtpHistory:
+    """The FTP changes in ftp_history.json, oldest first."""
+
     def __init__(self, data_dir: Path) -> None:
         self.path = data_dir / "ftp_history.json"
 
@@ -60,10 +64,7 @@ class FtpHistory:
         return entries if isinstance(entries, list) else []
 
     def save(self, entries: list[dict]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(entries, indent=2))
-        tmp.replace(self.path)
+        write_atomic(self.path, json.dumps(entries, indent=2))
 
     def add(self, ftp: int, before: int, source: str = "manual", ride: str | None = None) -> dict:
         """Log one change. Without a history yet, it starts with the FTP before it."""

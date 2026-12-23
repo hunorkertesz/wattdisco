@@ -12,9 +12,9 @@ from wattdisco.config import load_settings
 from wattdisco.core import plans, rides
 from wattdisco.core.clock import Clock
 from wattdisco.core.recorder import new_ride_id
+from wattdisco.core.workout import WorkoutPlayer
 from wattdisco.core.workouts import default_workout
 from wattdisco.models import Phase, Workout
-from wattdisco.core.workout import WorkoutPlayer
 from wattdisco.ride import Ride, workout_payload
 from wattdisco.server import create_app
 from wattdisco.sim.simulator import SimSource
@@ -375,7 +375,6 @@ def test_strava_sign_in_and_options(tmp_path):
 
 def test_upload_needs_consent_for_simulated_rides(tmp_path):
     import time
-
     from urllib.parse import parse_qs, urlparse
 
     c, api = strava_client(tmp_path)
@@ -1489,3 +1488,67 @@ def test_own_plans_with_own_workouts(tmp_path):
         missing = next(p for p in c.get("/api/plans").json()["plans"] if p["id"] == plan_id)["weeks"][0]["sessions"][0]
         assert missing["missing"] and missing["name"] == "Deleted workout"
         assert all(p["id"] != plan_id for p in c.delete(f"/api/plans/own/{plan_id}").json()["plans"])
+
+
+def test_a_refused_start_keeps_the_interrupted_ride(tmp_path):
+    ride_id = _crashed_ride(tmp_path / "rides")
+    ride = Ride(SimSource(WORKOUT), WORKOUT, Clock(speed=20), data_dir=tmp_path, autostart=False)
+    with TestClient(create_app(ride)):
+        with pytest.raises(ValueError):
+            ride.start_ride(mode="sideways")
+        assert ride.interrupted["id"] == ride_id and not ride.active
+
+
+def test_an_interrupted_ride_deleted_in_the_history_is_gone(tmp_path):
+    ride_id = _crashed_ride(tmp_path / "rides")
+    ride = Ride(SimSource(WORKOUT), WORKOUT, Clock(speed=20), data_dir=tmp_path, autostart=False)
+    with TestClient(create_app(ride)) as c:
+        assert c.delete(f"/api/rides/{ride_id}").status_code == 200
+        assert c.get("/api/state").json()["ride"]["interrupted"] is None
+        assert c.post("/api/ride/start", json={}).status_code == 200
+        assert not (tmp_path / "rides" / f"{ride_id}.jsonl").exists()  # not made again with just an end line
+
+
+@pytest.mark.parametrize("stored", ["[]", '{"devices": null}', '{"devices": [1, {"name": "no id"}]}', "{"])
+def test_a_damaged_device_list_does_not_stop_the_app(tmp_path, stored):
+    from wattdisco.config import KnownDevices
+
+    (tmp_path / "devices.json").write_text(stored)
+    known = KnownDevices(tmp_path)
+    assert known.devices == {} and known.auto_connect is True
+
+
+def test_saving_a_fitted_built_in_makes_a_copy(tmp_path):
+    c, _ = idle_client(tmp_path)
+    with c:
+        fitted = "sweet-spot-3x12--60m"
+        spec = c.get(f"/api/workouts/{fitted}").json()
+        assert spec["builtin"] is True
+        body = {k: spec[k] for k in ("name", "category", "phases")}
+        saved = c.put(f"/api/workouts/{fitted}", json={**body, "name": "My hour"}).json()
+        assert saved["id"] != fitted and saved["builtin"] is False
+        assert c.get(f"/api/workouts/{saved['id']}").json()["name"] == "My hour"
+        assert c.delete(f"/api/workouts/{fitted}").status_code == 400
+
+
+def test_a_page_that_takes_nothing_is_let_go_and_its_connection_closed(tmp_path, monkeypatch):
+    import asyncio
+
+    from wattdisco import ride as ride_module
+
+    class Asleep:
+        closed = False
+
+        async def send_text(self, _text):
+            await asyncio.sleep(60)
+
+        async def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(ride_module, "SEND_TIMEOUT", 0.02)
+    _, ride = idle_client(tmp_path)
+    page = Asleep()
+    ride.clients.add(page)
+    ride.compare_clients.add(page)
+    asyncio.run(ride._send(page, "{}"))
+    assert page.closed and page not in ride.clients and page not in ride.compare_clients

@@ -21,7 +21,6 @@ How it is computed here:
 """
 
 import math
-from collections import Counter
 from operator import mul
 
 RR_RANGE = (300, 2000)  # ms
@@ -100,8 +99,7 @@ def _fit(xs: list[float], ys: list[float]) -> tuple[float, float, float] | None:
 
 def dfa_ride(ride, power_by_second: list[int | None]) -> dict | None:
     """Alpha 1 windows and the aerobic threshold estimate for a recorded ride, or None without RR data."""
-    mains = Counter(t.get("main_hr_id") for t in ride.ticks if t.get("main_hr_id"))
-    device = mains.most_common(1)[0][0] if mains else next(iter(ride.rr), None)
+    device = ride.main_device("main_hr_id") or next(iter(ride.rr), None)
     samples = ride.rr.get(device) if device else None
     if not samples:
         return None

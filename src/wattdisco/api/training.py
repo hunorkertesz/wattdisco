@@ -8,11 +8,16 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
-from wattdisco.api.models import OwnPlanIn, PlanAdjustIn, PlanDatesIn, PlanIn, PlanOptionsIn
+from wattdisco.api.models import (
+    OwnPlanIn,
+    PlanAdjustIn,
+    PlanDatesIn,
+    PlanIn,
+    PlanOptionsIn,
+)
 from wattdisco.core import plans, progress
 from wattdisco.core.workout_notes import NOTES
 from wattdisco.ride import Ride
-
 
 OWN_GROUP = {"id": "own", "name": "Your plans", "about": "Plans you made, or copied and changed."}
 

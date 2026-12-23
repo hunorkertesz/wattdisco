@@ -1,7 +1,14 @@
 import json
 
 from wattdisco import __main__ as cli
-from wattdisco.app import APP_PORT, DEFAULT_SIZE, MIN_SIZE, free_port, load_geometry, save_geometry
+from wattdisco.app import (
+    APP_PORT,
+    DEFAULT_SIZE,
+    MIN_SIZE,
+    free_port,
+    load_geometry,
+    save_geometry,
+)
 
 
 def test_no_command_opens_the_window(monkeypatch):
@@ -65,40 +72,17 @@ def test_files_cancel_and_foreign_paths(tmp_path):
     files = Files("http://x", lambda name: None, fetch=lambda url: (b"x", ""))
     assert files.save_file("/api/rides/1/export.fit") == {"ok": False, "cancelled": True}
     assert files.save_file("https://evil.example/x")["ok"] is False
-    assert not [a for a in dir(files) if not a.startswith("_") and a not in ("save_file", "save_image", "snapshot", "open_data_folder", "open_pictures_folder")]  # all the page can call
+    assert not [a for a in dir(files) if not a.startswith("_") and a not in ("save_file", "snapshot", "open_data_folder", "open_pictures_folder")]  # all the page can call
 
 
-def test_files_open_only_the_data_folder_and_save_summary_pictures(tmp_path):
-    import base64
-
+def test_files_open_only_the_apps_own_folders(tmp_path):
     from wattdisco.app import Files
 
     opened = []
-    target = tmp_path / "out.png"
-    files = Files("http://x", lambda name: str(target), data_dir=tmp_path / "data", opener=opened.append)
+    files = Files("http://x", lambda name: None, data_dir=tmp_path / "data", opener=opened.append)
     assert files.open_data_folder() == {"ok": True, "path": str(tmp_path / "data")} and opened == [tmp_path / "data"]
     shows = Files("http://x", lambda name: None, opener=opened.append, pictures_dir=tmp_path / "pics")
     assert shows.open_pictures_folder()["ok"] and opened[-1] == tmp_path / "pics"
-    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 10).decode()
-    for name in ("wattdisco-20261127-180000-card.png", "wattdisco-20261127-180000-compare-1920x1080.png",
-                 "wattdisco-20261127-180000-this-ride-vs-last-time-20.png"):  # the summary's and enlarged panels' names
-        assert files.save_image(name, png)["ok"] is True, name
-
-
-def test_files_saves_a_picture_the_page_drew_and_nothing_else(tmp_path):
-    import base64
-
-    from wattdisco.app import Files
-
-    target = tmp_path / "pic.png"
-    asked = []
-    files = Files("http://x", lambda name: asked.append(name) or target)
-    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"rest").decode()
-    assert files.save_image("wattdisco-sensors-20261128-153618.png", png) == {"ok": True, "path": str(target)}
-    assert asked == ["wattdisco-sensors-20261128-153618.png"] and target.read_bytes().startswith(b"\x89PNG")
-    assert files.save_image("../../etc/x.png", png)["ok"] is False  # only a plain Watt Disco file name
-    assert files.save_image("wattdisco-x.png", base64.b64encode(b"#!/bin/sh").decode())["ok"] is False  # only a PNG
-    assert files.save_image("wattdisco-x.png", "%%%")["ok"] is False
 
 
 def test_window_on_a_missing_display_opens_on_the_main_screen():
@@ -131,3 +115,21 @@ def test_snapshot_hands_the_page_a_png_or_says_why_not(tmp_path):
     assert r["ok"] and base64.b64decode(r["data"]).startswith(b"\x89PNG")
     files._snap = lambda: (_ for _ in ()).throw(RuntimeError("webkit said no"))
     assert files.snapshot() == {"ok": False, "error": "webkit said no"}
+
+
+def test_free_port_on_windows_does_not_take_a_port_in_use(monkeypatch):
+    """There SO_REUSEADDR lets two programs share a port, so it must not be set."""
+    import socket
+
+    from wattdisco import app
+
+    used = []
+
+    class Recording(socket.socket):
+        def setsockopt(self, *args):
+            used.append(args)
+            super().setsockopt(*args)
+
+    monkeypatch.setattr(app.sys, "platform", "win32")
+    monkeypatch.setattr(app.socket, "socket", Recording)
+    assert free_port() and used == []

@@ -9,7 +9,6 @@ cadence and gears, as on a real road; nothing holds watts like ERG.
 Pure logic: time comes in as `now`, distance from the road, so tests never wait.
 """
 
-import functools
 import json
 import math
 from bisect import bisect_left, bisect_right
@@ -56,6 +55,7 @@ class Profile:
 
     @classmethod
     def _build(cls, parts: tuple) -> "Profile":
+        """Work out the road from its (metres, gradient %) parts, with every change of gradient spread over BLEND_M."""
         if not parts or any(m <= 0 for m, _ in parts):
             raise ValueError("a climb needs segments of positive length")
         length = sum(m for m, _ in parts)
@@ -84,6 +84,7 @@ class Profile:
         return cls(length, tuple(grades), tuple(altitudes), tuple(ascent))
 
     def _at(self, values: tuple[float, ...], d: float) -> float:
+        """A value every STEP_M metres, read between two of its points."""
         if d <= 0:
             return values[0]
         if d >= self.length:
@@ -118,7 +119,7 @@ class Profile:
 
 
 
-@functools.lru_cache(maxsize=64)
+@lru_cache(maxsize=64)
 def _profile(parts: tuple) -> Profile:
     return Profile._build(parts)
 
@@ -208,6 +209,7 @@ class ClimbPlayer(WorkoutPlayer):
         return self.road.distance >= self.profile.length
 
     def position(self, now: float) -> Position:
+        """Where the ride is, in the same form as a workout's position, so the rest of the app needs no special case."""
         elapsed = self.elapsed(now)
         if self.done:
             return Position(elapsed, self.workout.seconds, True, None, None, None, None, 0.0, None, None, self.paused)
@@ -309,6 +311,7 @@ class ClimbPlayer(WorkoutPlayer):
         return out
 
     def climb_state(self) -> dict:
+        """The numbers only a climb has: distance, gradient, height left, VAM, time to the top."""
         d = self.distance
         sent = self._sent
         return {
@@ -335,6 +338,7 @@ CLIMBS_DIR = Path(__file__).parent / "climbs"
 
 
 def _load_builtin() -> dict[str, dict]:
+    """The climbs that come with the app (core/climbs/*.json), shortest first."""
     climbs = []
     for path in sorted(CLIMBS_DIR.glob("climb-*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))

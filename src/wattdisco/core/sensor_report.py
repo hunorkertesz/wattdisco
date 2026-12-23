@@ -21,17 +21,16 @@ Everything is on moving seconds (seconds with a tick), so pauses never count as 
 import csv
 import io
 import math
-from collections import Counter
 from collections.abc import Sequence
 
 from wattdisco.config import zone_of
-from wattdisco.core import hrv, stats
+from wattdisco.core import hrv, pedal, stats
 from wattdisco.core.recorder import RideData
-from wattdisco.core.summary import _hr_zones, _left_share
+from wattdisco.core.summary import hr_zone_times
 
-REPORT_VERSION = 6  # 6: heart rate drift of the steady part; 5: a reading a little late is not missing; 2: ftp and started, for the breakdown page; 3: heart rate response to half the rise; 4: without cadence lock
+REPORT_VERSION = 6  # bump when the report gains or changes a field, so cached ones (core/rides.py) are rebuilt
 LABELS = "ABC"
-MAX_SOURCES = len(LABELS)
+MAX_SOURCES = len(LABELS)  # per kind; three power sources is already rare
 
 # Verdict bands
 POWER_AGREE_PCT = 2.0  # the ±2 % band of the power source difference elsewhere in the app
@@ -65,10 +64,12 @@ OUTLIER_MADS, OUTLIER_MIN_W = 6.0, 20.0
 # ---------- small helpers ----------
 
 def _r(x: float | None, digits: int = 1) -> float | None:
+    """Rounded, or None as it is."""
     return None if x is None else round(x, digits)
 
 
 def _sd(xs: Sequence[float]) -> float | None:
+    """Standard deviation; None with fewer than two values."""
     if len(xs) < 2:
         return None
     m = sum(xs) / len(xs)
@@ -110,7 +111,7 @@ def _without_outliers(pairs: list[tuple[float, float]]) -> tuple[list[tuple[floa
     return kept, len(pairs) - len(kept)
 
 
-def _shift(series: list, lag: float | None) -> list:
+def shift(series: list, lag: float | None) -> list:
     """`series` moved back by its lag in whole seconds, so it lines up with A."""
     k = 0 if lag is None else round(lag)
     if k > 0:
@@ -134,12 +135,8 @@ def _runs(flags: Sequence[bool]) -> list[tuple[int, int]]:
     return out
 
 
-def _main(ride: RideData, key: str) -> str | None:
-    mains = Counter(t.get(key) for t in ride.ticks if t.get(key))
-    return mains.most_common(1)[0][0] if mains else None
-
-
 def _order(devices: Sequence[str], ref: str | None) -> list[str]:
+    """The reference (A) first, then the others as they appeared; at most MAX_SOURCES."""
     return sorted(devices, key=lambda d: d != ref)[:MAX_SOURCES]
 
 
@@ -158,10 +155,12 @@ class _Ride:
         self.cadence = [t.get("cadence") for t in self.ticks]
 
     def series(self, samples: Sequence[tuple[float, float]]) -> list[float | None]:
+        """A sensor's average for each moving second."""
         full = stats.per_second(samples, self.span)
         return [full[i] if 0 <= i < self.span else None for i in self.moving]
 
     def counts(self, samples: Sequence[tuple[float, float]]) -> list[int]:
+        """How many readings a sensor sent in each moving second."""
         full = [0] * self.span
         for t, _ in samples:
             i = math.floor(t)
@@ -186,6 +185,7 @@ def _moves(xs: list, kind: str) -> bool:
 
 
 def _health(r: _Ride, samples, values: list, others: list[list], kind: str) -> dict:
+    """How well one sensor did: `samples` as sent, `values` per moving second, `others` the kind's other sources."""
     counts = r.counts(samples)
     have = [i for i, v in enumerate(values) if v is not None]
     if not have:
@@ -238,6 +238,7 @@ def _health(r: _Ride, samples, values: list, others: list[list], kind: str) -> d
 # ---------- power ----------
 
 def _ftp_from(r: _Ride, power: list) -> int | None:
+    """The FTP this source would give: by the ride's own test, else from its best 20 minutes."""
     test = r.ride.meta["workout"].get("test")
     test = test if test in stats.FTP_RULES else None
     seconds, share = stats.FTP_RULES[test or "20min"]
@@ -248,6 +249,7 @@ def _ftp_from(r: _Ride, power: list) -> int | None:
 
 
 def _power_source(r: _Ride, device: str, label: str, values: list, health: dict) -> dict:
+    """What one power source makes of the ride."""
     wp = stats.weighted_power(values)
     seconds = len([v for v in values if v is not None])
     bests = stats.best_efforts(values)
@@ -285,11 +287,12 @@ def _steady(r: _Ride, a: list) -> list[tuple[int, int, dict, bool]]:
 
 
 def _power_pair(r: _Ride, a: list, b: list, b_label: str, b_name: str, a_name: str, phases) -> dict | None:
+    """Everything about source B against A; None when they have too little in common."""
     diff = stats.source_difference(a, b)
     if diff is None:
         return None
     lag = diff["lag_s"]
-    bs = _shift(b, lag)
+    bs = shift(b, lag)
     pairs, outliers = _without_outliers(
         [(x, y) for x, y in zip(a, bs) if x is not None and y is not None and x >= MIN_PEDALLING_W and y > 0])
     kept = set(pairs)
@@ -334,9 +337,9 @@ def _power_pair(r: _Ride, a: list, b: list, b_label: str, b_name: str, a_name: s
                  "flag": abs(change) >= DRIFT_FLAG_PCT}
 
     step = max(1, len(pairs) // SCATTER_POINTS)
-    verdict = _power_verdict(a_name, b_name, pct_all, fit)
+    verdict = power_verdict(a_name, b_name, pct_all, fit)
     return {
-        "label": f"{b_label}", "name": b_name,
+        "label": b_label, "name": b_name,
         "mean_diff": _r(-diff["mean_diff"]), "mean_diff_pct": _r(pct_all),  # B − A
         "lag_s": _r(lag, 2), "correlation": _r(diff["correlation"], 3), "seconds": diff["seconds"], "outliers": outliers,
         "fit": None if fit is None else {"slope": round(fit["slope"], 4), "offset": _r(fit["offset"]), "r": round(fit["r"], 3)},
@@ -346,7 +349,8 @@ def _power_pair(r: _Ride, a: list, b: list, b_label: str, b_name: str, a_name: s
     }
 
 
-def _power_verdict(a: str, b: str, pct: float | None, fit: dict | None) -> dict:
+def power_verdict(a: str, b: str, pct: float | None, fit: dict | None) -> dict:
+    """In plain words how B compares with A: `pct` is B − A in %, `fit` the line (without one, no cause is named)."""
     if pct is None:
         return {"level": None, "pattern": None, "text": f"{b} and {a} have too little power in common to compare."}
     level = "agree" if abs(pct) <= POWER_AGREE_PCT else "noticeable" if abs(pct) <= POWER_CHECK_PCT else "check"
@@ -370,39 +374,29 @@ def _power_verdict(a: str, b: str, pct: float | None, fit: dict | None) -> dict:
 
 
 def _balance(r: _Ride, phases) -> dict | None:
-    ride = r.ride
-    if not ride.balance:
+    """Left/right balance of the ride, per power zone and per steady work interval."""
+    found = pedal.balance(r.ride)
+    if found is None:
         return None
-    main = _main(ride, "main_power_id")
-    device = main if main in ride.balance else max(ride.balance, key=lambda d: len(ride.balance[d]))
-    samples = ride.balance[device]
-    left = _left_share(samples)
-    if left is None:
-        return None
-    mid = (samples[0][0] + samples[-1][0]) / 2
+    out, samples = found
     by_zone = []
     for zone in range(1, 7):
         part = [s for s in samples if s[2] > 0 and zone_of(s[2], r.ftp) == zone]
-        share = _left_share(part) if len(part) >= 10 else None
-        if share is not None:
-            by_zone.append({"zone": zone, "seconds": len(part), "left": share, "right": round(100 - share, 1)})
+        if len(part) >= 10:
+            by_zone.append({"zone": zone, "seconds": len(part), **pedal.left_right(part)})
     intervals = []
     for lo, hi, first, _ in phases:
         if (first.get("kind") or "free") in stats.REST_KINDS:
             continue
         t0, t1 = r.moving[lo], r.moving[hi - 1] + 1
-        share = _left_share([s for s in samples if t0 <= s[0] < t1])
-        if share is not None:
-            intervals.append({"index": first.get("index"), "kind": first.get("kind"), "left": share, "right": round(100 - share, 1)})
-    first_half = _left_share([s for s in samples if s[0] < mid])
-    second_half = _left_share([s for s in samples if s[0] >= mid])
-    return {"device_id": device, "device": ride.device_name(device), "left": left, "right": round(100 - left, 1),
-            "first_half_left": first_half, "second_half_left": second_half,
-            "drift": None if first_half is None or second_half is None else round(second_half - first_half, 1),
-            "by_zone": by_zone, "intervals": intervals}
+        share = pedal.left_right([s for s in samples if t0 <= s[0] < t1])
+        if share:
+            intervals.append({"index": first.get("index"), "kind": first.get("kind"), **share})
+    return {**out, "by_zone": by_zone, "intervals": intervals}
 
 
 def _cadence(r: _Ride, devices: list[str]) -> dict | None:
+    """Cadence from every power source, each against the first."""
     have = [d for d in devices if r.ride.cadence.get(d)]
     have += [d for d in r.ride.cadence if d not in have][:MAX_SOURCES - len(have)]
     if not have:
@@ -422,10 +416,11 @@ def _cadence(r: _Ride, devices: list[str]) -> dict | None:
 
 
 def power_report(r: _Ride, reference: str | None) -> dict | None:
+    """The power half of the report; None for a ride without power."""
     ride = r.ride
     if not ride.power:
         return None
-    devices = _order(list(ride.power), reference or _main(ride, "main_power_id"))
+    devices = _order(list(ride.power), reference or ride.main_device("main_power_id"))
     series = [r.series(ride.power[d]) for d in devices]
     sources = []
     for i, d in enumerate(devices):
@@ -490,7 +485,7 @@ def _cadence_lock(r: _Ride, hr: list, other: list | None) -> dict:
         h, c, o = hr[i], r.cadence[i], other[i]
         flags.append(h is not None and bool(c) and o is not None and abs(h - c) <= LOCK_MATCH_BPM and abs(h - o) >= LOCK_APART_BPM)
     locked = [False] * len(hr)
-    for start in range(0, max(0, len(hr) - LOCK_WINDOW_S + 1)):
+    for start in range(max(0, len(hr) - LOCK_WINDOW_S + 1)):
         window = flags[start:start + LOCK_WINDOW_S]
         if sum(window) >= LOCK_SHARE * LOCK_WINDOW_S:
             for i in range(start, start + LOCK_WINDOW_S):
@@ -508,6 +503,7 @@ def _cadence_lock(r: _Ride, hr: list, other: list | None) -> dict:
 
 
 def _rr(ride: RideData, device: str) -> dict | None:
+    """How many heartbeats a strap sent one by one, and the share that can't be real."""
     samples = ride.rr.get(device)
     if not samples:
         return None
@@ -521,7 +517,9 @@ def clear_lag(lag: float | None) -> float | None:
     return None if lag is None or abs(lag) >= stats.MAX_LAG_S - 0.05 else lag
 
 
-def _hr_verdict(a: str, b: str, diff: float | None, lag: float | None, lock_s: int) -> dict:
+def hr_verdict(a: str, b: str, diff: float | None, lag: float | None, lock_s: int) -> dict:
+    """In plain words how B compares with A: `diff` is B − A in bpm, `lag` how much later B follows, `lock_s` the
+    seconds B followed the cadence instead of the heart."""
     if diff is None:
         return {"level": None, "text": f"{b} and {a} have too little heart rate in common to compare."}
     lag = clear_lag(lag) or 0.0
@@ -544,10 +542,11 @@ def _hr_verdict(a: str, b: str, diff: float | None, lag: float | None, lock_s: i
 
 
 def hr_report(r: _Ride, reference: str | None, main_power: list | None) -> dict | None:
+    """The heart rate half of the report; None for a ride without heart rate."""
     ride = r.ride
     if not ride.hr:
         return None
-    devices = _order(list(ride.hr), reference or _main(ride, "main_hr_id"))
+    devices = _order(list(ride.hr), reference or ride.main_device("main_hr_id"))
     series = [r.series(ride.hr[d]) for d in devices]
     wp = stats.weighted_power(main_power) if main_power else None
     sources = []
@@ -558,7 +557,7 @@ def hr_report(r: _Ride, reference: str | None, main_power: list | None) -> dict 
         sources.append({
             "id": d, "label": LABELS[i], "name": ride.device_name(d),
             "avg": _r(avg), "max": stats.maximum(series[i]),
-            "zones": _hr_zones(ride.meta, series[i])["zones"],
+            "zones": hr_zone_times(ride.meta, series[i])["zones"],
             "drift_pct": _r(stats.hr_drift_pct(main_power, series[i], r.kinds)) if main_power else None,
             "watts_per_beat": _r(wp / avg, 2) if wp and avg else None,
             "rr": _rr(ride, d),
@@ -590,7 +589,7 @@ def hr_report(r: _Ride, reference: str | None, main_power: list | None) -> dict 
             "mean_diff": _r(diff), "lag_s": None if d is None else _r(clear_lag(d["lag_s"]), 2),
             "correlation": None if d is None else _r(d["correlation"], 3), "seconds": None if d is None else d["seconds"],
             "intervals": intervals,
-            "verdict": _hr_verdict(sources[0]["name"], sources[i]["name"], diff, None if d is None else d["lag_s"],
+            "verdict": hr_verdict(sources[0]["name"], sources[i]["name"], diff, None if d is None else d["lag_s"],
                                    sources[i]["cadence_lock"]["seconds"]),
         })
     # each sensor's own minutes on the cadence say nothing about how fast it follows the heart

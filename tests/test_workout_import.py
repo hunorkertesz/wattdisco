@@ -141,3 +141,11 @@ def test_hard_off_part_keeps_its_zone():
            '</workout></workout_file>')
     spec, _ = import_workout("ou.zwo", zwo, 250)
     assert kinds(spec) == ["threshold", "threshold", "threshold", "threshold", "vo2", "cooldown"]
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "1e999"])
+def test_numbers_that_are_not_numbers_fall_back(bad):
+    spec, _ = import_workout("odd.zwo", ZWO.replace('Repeat="3"', f'Repeat="{bad}"'), 250)
+    assert kinds(spec).count("vo2") == 1  # as if the repeat was left out
+    spec, _ = import_workout("odd.erg", ERG.replace("FTP = 300", f"FTP = {bad}"), 250)
+    assert all(0 < p["pct"] < 3 for p in spec["phases"])

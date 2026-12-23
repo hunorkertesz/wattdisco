@@ -42,7 +42,7 @@ def add_routes(app: FastAPI, ride: Ride) -> None:
             return RedirectResponse(f"{page}{sep}{urlencode(params)}")
 
         if error:  # the rider pressed "Cancel" on Strava
-            return back(ride.strava._states.pop(state, "/upload.html"), strava="denied")
+            return back(ride.strava.cancel_sign_in(state), strava="denied")
         try:
             return_to = await asyncio.to_thread(ride.strava.finish_sign_in, code, state, scope)
         except StravaError as e:

@@ -3,7 +3,14 @@ import json
 
 import pytest
 
-from wattdisco.core.workouts import BUILTIN, WorkoutStore, default_workout, describe, to_workout, validate
+from wattdisco.core.workouts import (
+    BUILTIN,
+    WorkoutStore,
+    default_workout,
+    describe,
+    to_workout,
+    validate,
+)
 
 
 def test_default_workout_unchanged():

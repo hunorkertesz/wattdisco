@@ -3,24 +3,18 @@ import { PHASE_LABEL, chipGroup, el, neonSelect, renderStrip, setZoneTops, toast
 import { drawWorkoutPreview } from "/charts.js";
 import { GOALS, MAX_PHASES, MINUTES, REST, assess, autoName, clock, countPhases, countsIntervals, flatten, holdSeconds, isSet, isWork, kindAfter, kindFits,
   parseCadence, parseDuration, parsePower, phasesIn, placed, plan, roundSeconds, single, split, stepPercent, stepSeconds, stepWatts, toBlocks } from "/workout-blocks.js";
+import { api, recallJson, remember, signed } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "workouts" });
 
-async function api(url, options = {}) {
-  const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail ?? `request failed (${r.status})`);
-  return body;
-}
-
 // climbs are roads, not phases: ridden from the Ready screen, never edited here
 const editable = (lib) => ({ ...lib, workouts: lib.workouts.filter((w) => !w.climb && !w.open), // climbs and Just ride: not phases
   categories: lib.categories.filter((c) => c.id !== "climb" && c.id !== "ride") });
-const settings = await api("/api/settings");
+const settings = await api("GET", "/api/settings");
 setZoneTops(settings.zone_tops);
 const FTP = settings.ftp;
-let library = editable(await api("/api/workouts"));
+let library = editable(await api("GET", "/api/workouts"));
 const DEFAULTS = library.phase_defaults;
 // easy to hard; the app's list may come in any order
 const KIND_ORDER = ["warmup", "endurance", "tempo", "sweetspot", "threshold", "vo2", "sprint", "recovery", "cooldown", "test"];
@@ -40,9 +34,7 @@ let drag = null;
 let more = false; // the set's extra settings are open
 const STEP = 5;
 const ZONE_NAMES = ["Recovery", "Endurance", "Tempo", "Sweet spot", "Threshold", "VO2 max"]; // config.ZONE_NAMES
-const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
-const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* no storage: nothing is remembered */ } };
-let unit = stored("wd.editorUnit", "w"); // powers in watts ("w") or % of FTP ("pct")
+let unit = recallJson("wd.editorUnit", "w"); // powers in watts ("w") or % of FTP ("pct")
 
 const watts = (pct) => Math.round(pct * FTP);
 const fourth = (pct) => Math.round(pct * 10000) / 10000;
@@ -60,18 +52,18 @@ const fmtDuration = clock;
 // opening another workout or closing the app loses nothing. Save or Discard changes removes the draft.
 let saved = null; // the workout as it was last saved; null for a new one
 const content = () => JSON.stringify([current.name, current.category, flatten(current.blocks)]);
-const drafts = () => stored("wd.drafts", {});
+const drafts = () => recallJson("wd.drafts", {});
 const draftKey = () => current.id ?? "new";
 function dropDraft(key) {
   const all = drafts();
   delete all[key];
-  store("wd.drafts", all);
+  remember("wd.drafts", all);
 }
 function keepDraft() {
   if (!dirty) dropDraft(draftKey());
   else {
     const newest = Object.entries({ ...drafts(), [draftKey()]: { ...current, at: Date.now() } }).sort((a, b) => b[1].at - a[1].at);
-    store("wd.drafts", Object.fromEntries(newest.slice(0, 20)));
+    remember("wd.drafts", Object.fromEntries(newest.slice(0, 20)));
   }
   $("discard").hidden = !dirty;
   $("discard").textContent = current.id ? "Discard changes" : "Discard this workout";
@@ -89,7 +81,7 @@ function markDirty() {
   rename();
   dirty = content() !== saved;
   setStatus("");
-  if (!drag) { remember(); keepDraft(); } // a pull on the chart is one step, taken when it ends
+  if (!drag) { keepStep(); keepDraft(); } // a pull on the chart is one step, taken when it ends
 }
 
 // ---------- undo and redo ----------
@@ -99,7 +91,7 @@ let steps = [];
 let at = -1;
 let lastStep = 0;
 const snapshot = () => JSON.stringify({ name: current.name, category: current.category, follows: current.follows, blocks: current.blocks, sel, scaled });
-function remember(fresh = false) {
+function keepStep(fresh = false) {
   if (!current) return;
   const now = performance.now();
   const shot = snapshot();
@@ -196,7 +188,7 @@ function load(spec, draft = null) {
   $("cancel").href = current.id ? `/ready.html?workout=${current.id}` : "/ready.html";
   history.replaceState(null, "", current.id ? `?id=${current.id}` : location.pathname);
   render();
-  remember(true);
+  keepStep(true);
   keepDraft();
 }
 $("discard").addEventListener("click", () => {
@@ -227,7 +219,6 @@ $("menu").addEventListener("click", () => menuOpen($("menu-list").hidden));
 addEventListener("pointerdown", (e) => { if (!e.target.closest(".menu")) menuOpen(false); });
 $("menu-list").addEventListener("click", (e) => { if (e.target.closest(".btn")) menuOpen(false); });
 $("menu-list").addEventListener("keydown", (e) => { if (e.key === "Escape") { menuOpen(false); $("menu").focus(); } });
-
 
 // ---------- a new workout: what for, and how long ----------
 let goal = "sweetspot";
@@ -287,8 +278,7 @@ $("import-file").addEventListener("change", async () => {
   const failed = [];
   for (const file of files) {
     try {
-      const result = await api("/api/workouts/import", { method: "POST",
-        body: JSON.stringify({ filename: file.name, text: await file.text() }) });
+      const result = await api("POST", "/api/workouts/import", { filename: file.name, text: await file.text() });
       last = result.workout;
       done.push(result.notes.length ? `${last.name} (${result.notes.join("; ")})` : last.name);
     } catch (e) {
@@ -296,7 +286,7 @@ $("import-file").addEventListener("change", async () => {
     }
   }
   if (last) {
-    library = editable(await api("/api/workouts"));
+    library = editable(await api("GET", "/api/workouts"));
     pick(0);
     load(last);
   }
@@ -445,7 +435,7 @@ const endDrag = () => {
   if (!moved) sheet(true); // a tap: its settings
   drag = null;
   $("chart").classList.remove("is-dragging");
-  if (moved) { lastStep = 0; remember(); lastStep = 0; keepDraft(); } // each pull is a step of its own
+  if (moved) { lastStep = 0; keepStep(); lastStep = 0; keepDraft(); } // each pull is a step of its own
   render();
 };
 $("chart").addEventListener("pointerup", endDrag);
@@ -598,7 +588,7 @@ function kindRow(u) {
 /** What the parts of a set are called: hard and easy, or by number when there are more. */
 const partName = (b, u) => (b.parts.length === 2 ? ["Hard", "Easy"][u] : `Part ${u + 1}`);
 $("unit").replaceWith(chipGroup([{ value: "w", label: "W" }, { value: "pct", label: "%" }], { value: unit, label: "Power in watts or in % of FTP",
-  onChange: (v) => { unit = v; scaled = 0; store("wd.editorUnit", v); render(); } }));
+  onChange: (v) => { unit = v; scaled = 0; remember("wd.editorUnit", JSON.stringify(v)); render(); } }));
 
 let built = ""; // which rows are on the card: rebuilt only when another kind of block is picked, so a box keeps the cursor
 let rows = [];
@@ -730,7 +720,7 @@ function render() {
   renderCard();
   const phases = flatten(current.blocks);
   $("describe").innerHTML = describe(phases);
-  $("scale-v").textContent = `${scaled > 0 ? "+" : scaled < 0 ? "−" : "±"}${Math.abs(scaled)} ${unitSign()}`;
+  $("scale-v").textContent = signed(scaled, 0, ` ${unitSign()}`);
   $("scale-up").disabled = $("scale-down").disabled = !phases.some(isWork);
   const work = phases.filter(isWork).length;
   const { level, load, seconds, warnings } = assess(current.blocks, FTP, { test: current.test });
@@ -759,18 +749,16 @@ $("delete").addEventListener("click", () => change(() => {
 // ---------- the workout as text (core/workout_text.py) ----------
 // Opens with the workout written out; Apply puts what was typed in its place (one step: Undo takes it back).
 $("as-text").addEventListener("click", async () => {
-  const r = await fetch("/api/workouts/to-text", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ phases: flatten(current.blocks) }) }).then((x) => x.json()).catch(() => ({ text: "" }));
+  const r = await api("POST", "/api/workouts/to-text", { phases: flatten(current.blocks) }).catch(() => ({ text: "" }));
   const area = el("textarea", { class: "text-box__area", rows: 8, spellcheck: "false", "aria-label": "The workout as text" });
   area.value = r.text ?? "";
   const msg = el("p", { class: "mono text-box__msg", role: "status" });
   const close = () => { box.remove(); removeEventListener("keydown", onKey, true); $("as-text").focus(); };
   const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
   const apply = async () => {
-    const res = await fetch("/api/workouts/from-text", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: area.value }) });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) { msg.textContent = body.detail ?? "Can't read that"; msg.classList.add("is-error"); return; }
+    let body;
+    try { body = await api("POST", "/api/workouts/from-text", { text: area.value }); }
+    catch (e) { msg.textContent = e.message; msg.classList.add("is-error"); return; }
     current.blocks = toBlocks(body.phases);
     pick(0);
     scaled = 0;
@@ -796,16 +784,16 @@ $("as-text").addEventListener("click", async () => {
 
 // ---------- save / delete ----------
 async function save() {
-  const body = JSON.stringify({ name: current.name, category: current.category, phases: flatten(current.blocks),
-    test: current.test, mode: current.mode });
+  const body = { name: current.name, category: current.category, phases: flatten(current.blocks),
+    test: current.test, mode: current.mode };
   const { follows } = current;
   const key = draftKey();
   $("save").disabled = $("save-ride").disabled = true;
   try {
     const spec = current.id
-      ? await api(`/api/workouts/${current.id}`, { method: "PUT", body })
-      : await api("/api/workouts", { method: "POST", body });
-    library = editable(await api("/api/workouts"));
+      ? await api("PUT", `/api/workouts/${current.id}`, body)
+      : await api("POST", "/api/workouts", body);
+    library = editable(await api("GET", "/api/workouts"));
     dropDraft(key);
     load({ ...spec, follows });
     return spec;
@@ -847,9 +835,9 @@ seen?.addEventListener("resize", () => {
 $("delete-workout").addEventListener("click", async () => {
   if (!confirm(`Delete "${current.name}"? This cannot be undone.`)) return;
   try {
-    await api(`/api/workouts/${current.id}`, { method: "DELETE" });
+    await api("DELETE", `/api/workouts/${current.id}`);
     dropDraft(current.id);
-    library = editable(await api("/api/workouts"));
+    library = editable(await api("GET", "/api/workouts"));
     pick0();
     open(library.workouts[0]);
     setStatus("Workout deleted", "ok");

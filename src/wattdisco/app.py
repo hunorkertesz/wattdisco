@@ -18,7 +18,15 @@ import urllib.request
 from pathlib import Path
 
 from wattdisco.awake import KeepAwake
-from wattdisco.config import DATA_DIR, ENV_FILE, LEGACY_DATA_DIR, PICTURES_DIR, KnownDevices, adopt_legacy_data, load_settings
+from wattdisco.config import (
+    DATA_DIR,
+    ENV_FILE,
+    LEGACY_DATA_DIR,
+    PICTURES_DIR,
+    KnownDevices,
+    adopt_legacy_data,
+    load_settings,
+)
 from wattdisco.core.clock import Clock
 from wattdisco.core.workouts import default_workout
 from wattdisco.export.strava import Strava, load_keys
@@ -71,7 +79,8 @@ def free_port(preferred: int = 0) -> int:
     """`preferred` when it is free, else any free port."""
     for port in ((preferred, 0) if preferred else (0,)):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as the server does: a just-closed run is no reason to move
+            if sys.platform != "win32":  # as the server does: a just-closed run is no reason to move
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # (on Windows it would also "free" a port in use)
             try:
                 s.bind(("127.0.0.1", port))
             except OSError:
@@ -113,6 +122,7 @@ def fit_geometry(geometry: dict, screens: list) -> dict:
 
 
 def _screens() -> list:
+    """The computer's screens, or none when they can't be read (the window then opens at its default size)."""
     try:
         import webview
 
@@ -130,7 +140,7 @@ def save_geometry(window, path=DATA_DIR / WINDOW_FILE) -> None:
 
 
 class Files:
-    """Saves the app's own downloads (.fit, comparison CSV, the share picture) through a native Save dialog.
+    """Saves the app's own downloads (.fit, CSV) through a native Save dialog.
 
     In the window a download link would open the file in place, with no way back, so
     the page hands the link to Python instead: Python fetches it from the local server
@@ -153,6 +163,8 @@ class Files:
             return r.read(), r.headers.get("Content-Disposition", "")
 
     def save_file(self, path: str) -> dict:
+        """Save one of the app's downloads (.fit, CSV, backup) where the rider picks. The page calls this instead of
+        following the link, because a web view opens a file in place."""
         if not path.startswith("/api/"):  # only the app's own downloads
             return {"ok": False, "error": "not a Watt Disco download"}
         try:
@@ -169,28 +181,6 @@ class Files:
         except OSError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "path": str(target)}
-
-    def save_image(self, name: str, data_b64: str) -> dict:
-        """A picture the page drew itself (the sensor comparison's share picture): a .png, saved where the rider chose."""
-        if not SHARE_NAME.match(name or ""):
-            return {"ok": False, "error": "not a Watt Disco picture"}
-        if len(data_b64 or "") > MAX_IMAGE_B64:
-            return {"ok": False, "error": "picture too large"}
-        try:
-            data = base64.b64decode(data_b64, validate=True)
-        except (ValueError, TypeError):
-            return {"ok": False, "error": "not a picture"}
-        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-            return {"ok": False, "error": "not a picture"}
-        target = self._ask_path(name)
-        if not target:
-            return {"ok": False, "cancelled": True}
-        try:
-            Path(target).write_bytes(data)
-        except OSError as e:
-            return {"ok": False, "error": str(e)}
-        return {"ok": True, "path": str(target)}
-
 
     def snapshot(self) -> dict:
         """The window's page as a PNG, taken by the system as a screenshot would be (what is on screen, at the
@@ -211,7 +201,6 @@ class Files:
         except OSError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "path": str(self._data_dir)}
-
 
     def open_pictures_folder(self) -> dict:
         """Show the folder the pictures are saved in (they are saved there without asking)."""
@@ -251,6 +240,7 @@ def mac_snapshot(window, timeout: float = 10.0) -> bytes | None:
 
 
 def _show_folder(path: Path) -> None:
+    """Open a folder in Finder, Explorer or the Linux file manager."""
     if sys.platform == "darwin":
         subprocess.Popen(["open", str(path)])
     elif sys.platform == "win32":
@@ -259,11 +249,8 @@ def _show_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
-SHARE_NAME = re.compile(r"^wattdisco-[A-Za-z0-9-]{1,60}\.png$")
-MAX_IMAGE_B64 = 20_000_000  # about 15 MB of PNG
-
-
 def ask_save_path(window, name: str) -> str | None:
+    """The native Save dialog, starting in Downloads. None when the rider cancels."""
     import webview
 
     chosen = window.create_file_dialog(webview.FileDialog.SAVE, directory=str(Path.home() / "Downloads"), save_filename=name)
@@ -282,12 +269,14 @@ def version_check(sim: bool):
 
 def run_window(sim: bool = False, speed: float = 1.0, scan_seconds: float = 10.0, smoothing: str = "3s",
                fullscreen: bool = False) -> int:
+    """Start the server in a thread, open the app window on it, and stop everything when the window closes."""
     import uvicorn
     import webview
 
     ride = build_ride(sim, speed, scan_seconds, smoothing)
     port = free_port(APP_PORT)
-    server = uvicorn.Server(uvicorn.Config(create_app(ride, warm=True, local_only=True, updates=version_check(sim)), host="127.0.0.1", port=port, log_level="warning"))
+    app = create_app(ride, warm=True, local_only=True, updates=version_check(sim))
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, name="wattdisco-server", daemon=True)
     thread.start()
     deadline = time.monotonic() + START_TIMEOUT

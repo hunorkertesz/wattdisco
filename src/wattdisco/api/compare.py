@@ -1,6 +1,5 @@
 """The live sensor comparison."""
 
-
 from fastapi import FastAPI, HTTPException
 
 from wattdisco.api.common import compare_csv

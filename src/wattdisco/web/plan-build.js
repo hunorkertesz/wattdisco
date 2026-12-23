@@ -1,5 +1,6 @@
 // A plan of the rider's own: weeks of workouts from the library and their own, new or copied from another plan.
 import { el, neonSelect, toast, workoutOptions } from "/components.js";
+import { api, remember } from "/util.js";
 
 const minutes = (s) => `${Math.round(s / 60)} min`;
 const blank = () => ({ focus: "", about: "", light: false, sessions: [] });
@@ -8,7 +9,7 @@ const blank = () => ({ focus: "", about: "", light: false, sessions: [] });
 export async function openBuilder(root, data, what) {
   const from = data.plans.find((p) => p.id === (what.copy ?? what.edit));
   if ((what.copy || what.edit) && !from) throw new Error("There is no such plan");
-  const { workouts, categories } = await fetch("/api/workouts").then((r) => r.json());
+  const { workouts, categories } = await api("GET", "/api/workouts");
   const byId = new Map(workouts.map((w) => [w.id, w]));
   const options = workoutOptions(workouts, categories).map((o) => ({ ...o, label: byId.get(o.value).name })); // the minutes stand under each session
   const plan = {
@@ -29,14 +30,16 @@ export async function openBuilder(root, data, what) {
   const save = el("button", { class: "btn btn--sm btn--primary", type: "button", text: "Save plan", onclick: async () => {
     status.textContent = "";
     save.disabled = true;
-    const r = await fetch(what.edit ? `/api/plans/own/${encodeURIComponent(what.edit)}` : "/api/plans/own",
-      { method: what.edit ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan) }).catch(() => null);
-    const answer = await r?.json().catch(() => null);
-    save.disabled = false;
-    if (!r?.ok) { const m = answer?.detail; status.textContent = typeof m === "string" ? `${m[0].toUpperCase()}${m.slice(1)}` : "That did not work"; return; }
-    changed = false;
-    try { localStorage.setItem("wd.planGroup", "own"); } catch { /* private window */ }
-    location.href = `/plan.html?view=${encodeURIComponent(answer.saved)}`;
+    try {
+      const { saved } = what.edit ? await api("PUT", `/api/plans/own/${encodeURIComponent(what.edit)}`, plan)
+        : await api("POST", "/api/plans/own", plan);
+      changed = false;
+      remember("wd.planGroup", "own");
+      location.href = `/plan.html?view=${encodeURIComponent(saved)}`;
+    } catch (e) {
+      status.textContent = `${e.message[0].toUpperCase()}${e.message.slice(1)}`;
+      save.disabled = false;
+    }
   } });
   const list = el("ol", { class: "breakdown__list build__weeks" });
   root.replaceChildren(

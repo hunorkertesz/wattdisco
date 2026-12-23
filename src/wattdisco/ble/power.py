@@ -19,11 +19,14 @@ CRANK_LENGTH_M = 0.1725  # to turn a peak force into a peak torque when the mete
 
 CRANK_TIME_UNIT = 1024  # last crank event time is in 1/1024 s
 CADENCE_TIMEOUT = 2.0  # no new crank event for this long means cadence 0
+CLOCK_ROLLOVER = 65536 / CRANK_TIME_UNIT  # s after which the 16-bit crank clock has gone round
 MAX_CADENCE = 250.0
 
 
 @dataclass(frozen=True)
 class CyclingPowerMeasurement:
+    """One Cycling Power Measurement packet (characteristic 0x2A63)."""
+
     watts: int
     balance: float | None  # the left pedal's share of the power, % (see parse_cycling_power)
     crank_revs: int | None  # cumulative, 16-bit
@@ -44,6 +47,7 @@ def parse_cycling_power(data: bytes | bytearray) -> CyclingPowerMeasurement:
 
 
 def _parse_cycling_power(data: bytes | bytearray) -> CyclingPowerMeasurement:
+    """Read the fields in the order the flags announce them; the ones the app does not use are skipped by their size."""
     if len(data) < 4:
         raise ValueError(f"cycling power packet too short: {bytes(data).hex()}")
     flags, watts = struct.unpack_from("<Hh", data, 0)
@@ -108,7 +112,14 @@ class CadenceCalculator:
         self.cadence: float | None = None
 
     def update(self, revs: int, event_time: int, now: float) -> float | None:
+        """The cadence after a packet with this many revolutions and this event time; None until two packets were seen.
+        Both counters roll over (16 bits), so only differences count."""
         if self._revs is None or self._event_time is None:
+            self._revs, self._event_time, self._last_change = revs, event_time, now
+            return self.cadence
+
+        if self._last_change is not None and now - self._last_change >= CLOCK_ROLLOVER:
+            # The crank's clock went round while it stood still or the meter was away: nothing to measure from.
             self._revs, self._event_time, self._last_change = revs, event_time, now
             return self.cadence
 
@@ -139,6 +150,8 @@ def start_offset_compensation() -> bytes:
 
 @dataclass(frozen=True)
 class PowerControlResponse:
+    """The power meter's answer on its control point (zero offset)."""
+
     request_op: int
     result: int
     value: int | None  # for offset compensation: the offset, in the meter's own raw units

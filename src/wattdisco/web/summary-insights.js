@@ -1,29 +1,18 @@
 // What the ride's numbers say, beyond the numbers: the "what this ride did" sentences, this ride against your best,
 // the energy reserve, whether the intervals held, and cadence against power. Fixed rules on the summary's own data.
 import { chipGroup, effortColor, el, fmtClock, infoButton } from "/components.js";
-import { $, num, progressData, rideRows, signed } from "/summary-base.js";
+import { COLORS as C, fit, onScreen as visible } from "/canvas.js";
+import { $, progressData, rideRows } from "/summary-base.js";
+import { EFFORTS, effortLength, signed } from "/util.js";
 import { drawCurves } from "/summary-compare.js";
 
 const DAY = 86400e3;
-const C = { cyan: "#3DD9FF", pink: "#FF3D81", hr: "#FF6B7A", white: "#FFF6E5", muted: "#A99BC9", line: "#2A1A44", yellow: "#FFC93C", teal: "#36E3C4" };
 const minutes = (s) => { const m = Math.round(s / 60); return m >= 90 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
-const KEY = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min" };
-
-function fit(canvas) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.font = '11px "Martian Mono", ui-monospace, monospace';
-  return { ctx, w, h };
-}
-const visible = (canvas) => canvas.clientWidth > 0 && canvas.clientHeight > 0;
 
 // ---------- this ride against your best ----------
 
 // The best of the 90 days up to and with this ride, and of every ride up to it: {best90: {"300": 281.4, …}, ever: {…}}.
-export function bestsUntil(s, rows) {
+function bestsUntil(s, rows) {
   const until = new Date(s.started).getTime();
   const best90 = {}, ever = {};
   for (const r of rows) {
@@ -88,13 +77,13 @@ function whatItChanged(s, prog) {
 }
 
 function stoodOut(s, rows, prog) {
-  const ever = (prog?.curve?.all ?? []).filter((p) => p.ride === s.id && KEY[p.seconds]).map((p) => p.seconds);
-  if (ever.length && rows.length > 1) return `Your best ${ever.map((x) => KEY[x]).join(" and ")} ever.`;
+  const ever = (prog?.curve?.all ?? []).filter((p) => p.ride === s.id && EFFORTS.includes(p.seconds)).map((p) => p.seconds);
+  if (ever.length && rows.length > 1) return `Your best ${ever.map(effortLength).join(" and ")} ever.`;
   const until = new Date(s.started).getTime();
   const earlier = rows.filter((r) => !r.sim && r.id !== s.id && new Date(r.started).getTime() < until);
   if (curves && earlier.some((r) => until - new Date(r.started) <= 90 * DAY)) {
     const top = [1200, 300, 60, 5].filter((x) => s.bests?.[x] && s.bests[x] >= curves.best90[x]);
-    if (top.length) return `Your best ${top.map((x) => KEY[x]).join(" and ")} of the last 90 days.`;
+    if (top.length) return `Your best ${top.map(effortLength).join(" and ")} of the last 90 days.`;
   }
   const last = earlier.find((r) => r.workout_id && r.workout_id === s.workout_id);
   if (last?.avg_hr && s.basic.avg_hr && last.avg_power && Math.abs(s.basic.avg_power / last.avg_power - 1) <= 0.03) {
@@ -187,7 +176,8 @@ export async function setupReserve(s) {
   $("reserve-chart").hidden = !ok;
   $("reserve-none").hidden = ok;
   if (!ok) {
-    $("reserve-none").textContent = reserve?.status === "few"
+    $("reserve-none").textContent = !reserve ? "The energy reserve could not be worked out for this ride."
+      : reserve.status === "few"
       ? "Not shown yet: it needs all-out efforts of 3 to 20 minutes in the 90 days before this ride (a 3 min and a 12–20 min one work best)."
       : "Not shown: your best efforts of the 90 days before this ride were not all-out, so your critical power is not known well enough.";
     $("reserve-basis").textContent = "It needs your critical power, from all-out efforts of 3 to 20 minutes.";

@@ -1,6 +1,5 @@
 """Settings and the zones they give."""
 
-
 from fastapi import FastAPI, HTTPException
 
 from wattdisco.api.models import SettingsIn

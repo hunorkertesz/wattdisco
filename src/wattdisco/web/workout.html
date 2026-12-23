@@ -205,9 +205,10 @@ import { Trace, drawClimbProfile, drawWorkoutChart } from "/charts.js";
 import { CLIMB_CREDIT, RoadView, roadAhead } from "/road.js";
 import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
 import { connectLive } from "/live.js";
-import { nextWords, phaseBar, phaseLabel as label, quietStrip, renderIntervals, ridden, rideMoments, setParts } from "/ride-view.js";
-import { distance as inDistance, distanceUnit, imperial, metricInUnits, setUnits, speed as inSpeed, speedUnit } from "/units.js";
+import { nextWords, phaseBar, phaseLabel as label, quietStrip, renderIntervals, ridden, rideMoments, setParts, showPause } from "/ride-view.js";
+import { distance as inDistance, distanceUnit, height as inHeight, heightText, heightUnit, imperial, metricInUnits, setUnits, speed as inSpeed, speedUnit } from "/units.js";
 import { addSoundButton, blocked as soundBlocked, rideCues, unlockSound } from "/sound.js";
+import { minSec, recall, recallJson, remember, signed } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 const ALERT_SECONDS = 10;
@@ -229,21 +230,18 @@ const traces = {
 };
 
 // Bigger numbers for riding further from the screen (picked on the ready screen, per browser).
-try {
-  const scale = { large: 1.2, xl: 1.4 }[localStorage.getItem("wd.rideText")];
-  if (scale) { $("app").style.setProperty("--ride-text", scale); $("app").dataset.rideText = String(scale); }
-} catch {}
+const textScale = { large: 1.2, xl: 1.4 }[recall("wd.rideText")];
+if (textScale) { $("app").style.setProperty("--ride-text", textScale); $("app").dataset.rideText = String(textScale); }
 
 // Zoom is a view setting, remembered per browser. Every new ride starts with the whole workout in the chart
 // (fitted); a zoom chosen during the ride stays for that ride only (back from Big numbers or Compare).
-let zoom = { span: 600, fit: true, ride: null };
-try { zoom = { ...zoom, ...JSON.parse(localStorage.getItem("wd.zoom") || "{}") }; } catch {}
+let zoom = { span: 600, fit: true, ride: null, ...recallJson("wd.zoom") };
 function fitNewRide(rideId) {
   if (rideId && rideId !== zoom.ride) setZoom({ ...zoom, fit: true, ride: rideId });
 }
 function setZoom(next) {
   zoom = next;
-  try { localStorage.setItem("wd.zoom", JSON.stringify(zoom)); } catch {}
+  remember("wd.zoom", zoom);
   showZoomLabel();
   $("zoom-fit").setAttribute("aria-pressed", String(zoom.fit));
   $("zoom-in").disabled = !zoom.fit && zoom.span === ZOOMS[0];
@@ -258,8 +256,7 @@ $("zoom-out").onclick = () => setZoom({ ...zoom, fit: false, span: zoom.fit ? zo
 $("zoom-fit").onclick = () => setZoom({ ...zoom, fit: !zoom.fit });
 
 // Nerd mode: more numbers around the power, remembered per browser.
-let nerd = false;
-try { nerd = localStorage.getItem("wd.nerd") === "1"; } catch {}
+let nerd = recall("wd.nerd") === "1";
 const helpOver = document.querySelector(".chart-area"); // over the chart only: every number stays in view
 const nerdHelp = helpCard("workout-nerd", {
   over: helpOver,
@@ -303,7 +300,7 @@ function setNerd(on) {
   nerd = on;
   if (on && helpShown) help().maybeOpen();
   if (!on) { nerdHelp.close(); climbHelp.close(); }
-  try { localStorage.setItem("wd.nerd", on ? "1" : "0"); } catch {}
+  remember("wd.nerd", on ? "1" : "0");
   $("app").classList.toggle("is-nerd", on);
   for (const b of document.querySelectorAll("[data-view]")) {
     b.setAttribute("aria-pressed", String(b.dataset.view === (on ? "nerd" : "standard")));
@@ -320,8 +317,7 @@ const AVG_CHOICES = [
   { value: "300", label: "5 min", words: "5 minutes" },
   { value: "600", label: "10 min", words: "10 minutes" },
 ];
-let avgWindow = { power: "30", hr: "30" };
-try { avgWindow = { ...avgWindow, ...JSON.parse(localStorage.getItem("wd.avgWindow") || "{}") }; } catch {}
+let avgWindow = { power: "30", hr: "30", ...recallJson("wd.avgWindow") };
 for (const [key, pick, box, what] of [["power", "avg-pick", "avg30-box", "power"], ["hr", "hr-avg-pick", "hr-avg30-box", "heart rate"]]) {
   if (!AVG_CHOICES.some((c) => c.value === avgWindow[key])) avgWindow[key] = "30";
   const describe = () => {
@@ -331,7 +327,7 @@ for (const [key, pick, box, what] of [["power", "avg-pick", "avg30-box", "power"
     label: `Average ${what} over`, options: AVG_CHOICES, value: avgWindow[key], compact: true,
     onChange: (v) => {
       avgWindow = { ...avgWindow, [key]: v };
-      try { localStorage.setItem("wd.avgWindow", JSON.stringify(avgWindow)); } catch {}
+      remember("wd.avgWindow", avgWindow);
       describe();
       render(live.store);
     },
@@ -356,11 +352,10 @@ let rideDone = false;
 const togglePause = () => live.send({ cmd: paused ? "resume" : "pause" });
 
 // "Workout complete": once per ride, when its last phase is over (not on a climb or just riding: those end otherwise)
-let completeShown = null;
 function showComplete() {
   const s = live.store.state;
-  if (climbing || openRide || !s?.ride?.id || completeShown === s.ride.id) return;
-  completeShown = s.ride.id;
+  if (climbing || openRide || !s?.ride?.id || recall("wd.complete") === s.ride.id) return;
+  remember("wd.complete", s.ride.id); // also not again when coming back from Big numbers or Compare
   const hist = live.store.history ?? [];
   const avg = (k) => { const v = hist.map((p) => p[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
   const watts = avg(1), bpm = avg(2);
@@ -369,7 +364,18 @@ function showComplete() {
   $("complete").hidden = false;
 }
 $("complete-keep").onclick = () => { $("complete").hidden = true; };
-$("complete-end").onclick = async () => { $("complete-end").textContent = "Saving…"; ending = true; render(live.store); await endRide(); };
+$("complete-end").onclick = async () => {
+  $("complete-end").textContent = "Saving…";
+  $("complete-end").disabled = true;
+  await finish();
+  $("complete-end").textContent = "End ride"; // still here only when that failed
+  $("complete-end").disabled = false;
+};
+async function finish() { // End ride, from any of its buttons: the card then says the results are being worked out
+  ending = true;
+  render(live.store);
+  try { await endRide(); } finally { ending = false; }
+}
 
 // Touch screens (a tablet on the bars): two quick taps on the chart pause or resume.
 let lastTap = 0;
@@ -379,12 +385,11 @@ $("chart").closest(".chart-wrap").addEventListener("pointerdown", (e) => {
 });
 
 // The very first ride: the controls show for a moment, and a line says where they live (once per browser).
-let dockHinted = true;
-try { dockHinted = localStorage.getItem("wd.dockHint") === "1"; } catch {}
+let dockHinted = recall("wd.dockHint") === "1";
 function hintControls() {
   if (dockHinted) return;
   dockHinted = true;
-  try { localStorage.setItem("wd.dockHint", "1"); } catch {}
+  remember("wd.dockHint", "1");
   dock.peek(6000);
   toast("The controls show when you point at the top or bottom of the chart (tap there on a touch screen) · ? lists the keys", { ms: 8000 });
 }
@@ -397,8 +402,7 @@ $("phone-controls").onclick = () => {
   $("phone-controls").textContent = open ? "Hide controls" : "Controls";
   render(live.store); // the chart has another size now
 };
-const end = { hold: "Hold to end…", confirm: "Press again to end", busy: "Saving…",
-  action: async () => { ending = true; render(live.store); try { await endRide(); } finally { ending = false; } } };
+const end = { hold: "Hold to end…", confirm: "Press again to end", busy: "Saving…", action: finish };
 holdToConfirm($("end-ride"), end);
 holdToConfirm($("paused-end"), end);
 
@@ -410,7 +414,7 @@ $("easier").onclick = () => adjust(-1);
 const adjustWorkout = (steps) => live.send({ cmd: "adjust_workout", steps });
 $("workout-harder").onclick = () => adjustWorkout(1);
 $("workout-easier").onclick = () => adjustWorkout(-1);
-confirmTwice($("skip"), { label: "Skip", confirm: "Tap again to skip", busy: "Skipping…",
+confirmTwice($("skip"), { confirm: "Tap again to skip", busy: "Skipping…",
   action: () => live.send({ cmd: "skip_phase" }) });
 
 const zoomIn = () => $("zoom-in").disabled || $("zoom-in").click();
@@ -444,11 +448,10 @@ const dock = setupDock({
 });
 
 // The ghost on a climb: your best earlier attempt rides along (server: ClimbPlayer.ghost_state). Per browser.
-let ghostOn = true;
-try { ghostOn = localStorage.getItem("wd.ghost") !== "0"; } catch {}
+let ghostOn = recall("wd.ghost") !== "0";
 function setGhost(on) {
   ghostOn = on;
-  try { localStorage.setItem("wd.ghost", on ? "1" : "0"); } catch {}
+  remember("wd.ghost", on ? "1" : "0");
   render(live.store);
 }
 $("ghost-btn").onclick = () => setGhost(!ghostOn);
@@ -464,8 +467,7 @@ $("picture").onclick = takePicture;
 const road = new RoadView($("road"));
 const gapText = (g) => {
   if (g?.gap == null) return null;
-  const s = Math.abs(g.gap);
-  return g.gap === 0 ? "LEVEL WITH YOUR BEST" : `${fmtDuration(s)} ${g.gap > 0 ? "BEHIND" : "AHEAD OF"} YOUR BEST`;
+  return g.gap === 0 ? "LEVEL WITH YOUR BEST" : `${minSec(Math.abs(g.gap))} ${g.gap > 0 ? "BEHIND" : "AHEAD OF"} YOUR BEST`;
 };
 
 // ERG: the trainer holds the target. FREE: the trainer rides like a flat road.
@@ -476,9 +478,8 @@ const mode = chipGroup(
 $("mode").replaceWith(mode);
 
 // Extra metric tiles (core temperature, W/kg, …). Which ones are shown is a per-browser choice.
-let shown = [];
-try { shown = JSON.parse(localStorage.getItem("wd.metrics") || "[]"); } catch {}
-const saveShown = () => { try { localStorage.setItem("wd.metrics", JSON.stringify(shown)); } catch {} };
+let shown = recallJson("wd.metrics", []);
+const saveShown = () => remember("wd.metrics", shown);
 const tiles = {};
 
 const addMetric = neonSelect({
@@ -516,7 +517,7 @@ function renderExtras(s) {
     }
     const tile = tiles[key];
     const silent = !m || m.value == null;
-    tile.querySelector(".extra__label").textContent = m ? (silent ? `${m.label} · NO SIGNAL` : m.label) : key.replace("_", " ");
+    tile.querySelector(".extra__label").textContent = m ? (silent ? `${m.label} · NO SIGNAL` : m.label) : key.replaceAll("_", " ");
     tile.querySelector(".extra__label").classList.toggle("is-warn", silent);
     const reading = m ? metricInUnits(m.key, m.value, m.unit) : null; // not "shown": that is the list the × changes
     tile.querySelector(".extra__v").textContent = silent ? "--" : reading.value.toFixed(m.decimals);
@@ -526,13 +527,12 @@ function renderExtras(s) {
   box.hidden = shown.length === 0;
 }
 
-const fmtDuration = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 let lastHr = null;
 let lastPowerT = -1;
 
 const km = (m) => `${inDistance(m / 1000).toFixed(m < 10000 ? 2 : 1)} ${distanceUnit().toUpperCase()}`;
 const near = (m) => (imperial() ? `${Math.round(m * 1.09361 / 10) * 10} YD` : `${Math.round(m / 10) * 10} M`); // a short way ahead
-const height = (m) => (imperial() ? `${Math.round(m * 3.28084)} FT` : `${Math.round(m)} M`);
+const height = (m) => heightText(m).toUpperCase();
 const pct = (g) => (g == null ? "--" : `${g < 0 ? "−" : ""}${Math.abs(g).toFixed(1)}`);
 
 function renderHud(store, s, w) {
@@ -589,9 +589,9 @@ function renderUpcoming(store, w) {
   box.replaceChildren(...next.map((p, i) => {
     const { watts, watts_end: end } = ridden(p, w.index + 1 + i, w);
     const zone = zoneOf(Math.max(watts, end ?? watts), ftp);
-    return el("span", { class: "upcoming__b", title: `${label(p.kind)} · ${fmtDuration(p.seconds)}`,
+    return el("span", { class: "upcoming__b", title: `${label(p.kind)} · ${minSec(p.seconds)}`,
       style: `flex: ${Math.max(0.6, p.seconds / total * UPCOMING)}; --z: ${zoneColor(zone)}` },
-      el("b", { text: end == null ? `${watts}` : `${watts}–${end}` }), el("small", { text: fmtDuration(p.seconds) }));
+      el("b", { text: end == null ? `${watts}` : `${watts}–${end}` }), el("small", { text: minSec(p.seconds) }));
   }));
 }
 
@@ -751,7 +751,6 @@ function renderTarget(s, w) {
   }
 }
 
-const signed = (v, d = 0) => (v == null ? "--" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(d)}`);
 
 // A ring gauge: 270° of arc for −range … +range %, with a band around zero at the top.
 // The dot runs round the ring with the value; the big number and two lines sit inside.
@@ -821,8 +820,8 @@ const cadBar = makeCadenceBar($("cad-bar"));
 function renderClimbStats(c, w) {
   $("c-speed").textContent = fmtNum(inSpeed(c.speed * 3.6), 1);
   $("c-speed-u").textContent = speedUnit();
-  $("c-vam").textContent = c.vam == null ? "--" : fmtNum(imperial() ? c.vam * 3.28084 : c.vam);
-  $("c-vam-u").textContent = imperial() ? "ft/h" : "m/h";
+  $("c-vam").textContent = c.vam == null ? "--" : fmtNum(inHeight(c.vam));
+  $("c-vam-u").textContent = `${heightUnit()}/h`;
   $("c-wkg").textContent = c.w_kg == null ? "--" : c.w_kg.toFixed(2);
   const top = c.top_in;
   $("c-top").textContent = top == null ? "--" : fmtClock(top);
@@ -838,18 +837,17 @@ function renderOpenStats(s, w) {
   $("o-dist").textContent = km == null ? "--" : inDistance(km).toFixed(2);
   $("o-dist-u").textContent = distanceUnit();
   const avg = s.nerd?.avg?.["30"];
-  const kg = store30kg(s);
+  const kg = live.store.settings?.weight_kg;
   $("o-wkg").textContent = avg != null && kg ? (avg / kg).toFixed(2) : wkg == null ? "--" : wkg.toFixed(2);
   $("o-time").textContent = fmtClock(Math.round(w.elapsed));
 }
-const store30kg = () => live.store.settings?.weight_kg ?? null;
 
 function renderNerd(s, w) {
   const n = s.nerd ?? {};
   if (openRide) renderOpenStats(s, w);
   const c = climbing ? s.climb : null;
   if (c) {
-    // the dot runs round with the gradient: up the right side for climbing, left for downhill; ±3 % marked as flat-ish
+    // the dot runs round with the gradient: up the right side for climbing, left for downhill; ±5 % marked as an easy slope
     targetRing({
       value: pct(c.grade),
       unit: "%",
@@ -863,15 +861,15 @@ function renderNerd(s, w) {
     value: w.target ?? "--",
     unit: w.adjust ? `${w.adjust > 0 ? "+" : "−"}${Math.abs(w.adjust)} W` : "",
     pct: w.diff == null ? null : n.diff_pct,
-    text: w.diff == null ? "" : `${signed(w.diff)} W`, // the dot says how much that is
+    text: w.diff == null ? "" : `${signed(w.diff, 0)} W`, // the dot says how much that is
     off: w.on_target === false,
   });
   if (!c) $("n-on-target").textContent = fmtNum(n.on_target_interval_pct);
   const src = n.source_diff;
   sourceRing({
-    value: src ? signed(src.diff) : "--",
+    value: src ? signed(src.diff, 0) : "--",
     pct: src?.diff_pct ?? null,
-    text: src?.diff_pct == null ? "" : `${signed(src.diff_pct, 1)} %`,
+    text: src?.diff_pct == null ? "" : `${signed(src.diff_pct)} %`,
     off: src?.diff_pct != null && Math.abs(src.diff_pct) > 2,
   });
   const names = src ? `${src.a_name} − ${src.b_name}` : "A second power source is needed";
@@ -881,42 +879,41 @@ function renderNerd(s, w) {
 function renderTrainer(s, w) {
   mode.style.display = climbing || openRide ? "none" : ""; // a climb has no ERG: the road sets the resistance
   if (!climbing && !openRide) mode.set(w.mode);
-  const trainerUp = s.devices.some((d) => d.roles.includes("control") && d.state === "connected");
-  const t = s.trainer;
-  let text;
-  let warn = false;
-  if (climbing) {
-    const c = s.climb ?? {};
-    if (w.paused) text = "PAUSED · TRAINER ON A FLAT ROAD";
-    else if (c.top) text = "AT THE TOP · TRAINER ON A FLAT ROAD";
-    else if (!trainerUp) { text = "NO TRAINER CONNECTED · SPEED STILL FOLLOWS THE CLIMB"; warn = true; }
-    else if (t && !t.ok) { text = `TRAINER · ${t.message.toUpperCase()}`; warn = true; }
-    else if (t && t.mode === "sim" && t.grade != null) {
-      text = `TRAINER SIMULATES ${pct(t.grade)} %${c.difficulty < 1 ? ` · DIFFICULTY ${Math.round(c.difficulty * 100)} %` : ""}`;
-    } else text = "TALKING TO TRAINER…";
-    $("trainer-status").textContent = text;
-    $("trainer-status").classList.toggle("is-warn", warn);
-    return;
-  }
-  if (openRide) {
-    text = w.paused ? "PAUSED · TRAINER ON A FLAT ROAD" : !trainerUp ? "JUST RIDE · NO TRAINER CONNECTED"
-      : t && !t.ok ? `TRAINER · ${t.message.toUpperCase()}` : "FLAT ROAD · USE YOUR GEARS";
-    $("trainer-status").textContent = text;
-    $("trainer-status").classList.toggle("is-warn", !!(t && !t.ok));
-    return;
-  }
-  if (w.paused) text = "PAUSED · TRAINER RELEASED";
-  else if (w.mode === "free") text = "FREE RIDE · FOLLOW THE TARGET";
-  else if (!trainerUp) { text = "ERG · NO TRAINER CONNECTED"; warn = true; }
-  else if (t && !t.ok) { text = `ERG · ${t.message.toUpperCase()}`; warn = true; }
-  else if (w.erg === "released") { text = "ERG RELEASED · CADENCE LOW · PEDAL TO RESUME"; warn = true; }
-  else if (w.erg === "easing" && t?.watts != null) text = `EASING TO ${w.target ?? t.watts} W`;
-  else if (t && t.mode === "erg" && t.watts != null) text = `TRAINER HOLDS ${t.watts} W`; // ERG is lit just above
-  else text = "ERG · TALKING TO TRAINER…";
+  const [text, warn] = trainerLine(s, w);
   $("trainer-status").textContent = text;
-  $("trainer-status").classList.toggle("is-warn", warn);
+  $("trainer-status").classList.toggle("is-warn", !!warn);
 }
 
+/** What the trainer is doing, in words: [text, true when the rider should do something about it]. */
+function trainerLine(s, w) {
+  const trainerUp = s.devices.some((d) => d.roles.includes("control") && d.state === "connected");
+  const t = s.trainer;
+  const problem = t && !t.ok ? t.message.toUpperCase() : null; // it refused, or doesn't answer
+  if (climbing) {
+    const c = s.climb ?? {};
+    if (w.paused) return ["PAUSED · TRAINER ON A FLAT ROAD"];
+    if (c.top) return ["AT THE TOP · TRAINER ON A FLAT ROAD"];
+    if (!trainerUp) return ["NO TRAINER CONNECTED · SPEED STILL FOLLOWS THE CLIMB", true];
+    if (problem) return [`TRAINER · ${problem}`, true];
+    if (t?.mode !== "sim" || t.grade == null) return ["TALKING TO TRAINER…"];
+    return [`TRAINER SIMULATES ${pct(t.grade)} %${c.difficulty < 1 ? ` · DIFFICULTY ${Math.round(c.difficulty * 100)} %` : ""}`];
+  }
+  if (openRide) {
+    if (w.paused) return ["PAUSED · TRAINER ON A FLAT ROAD"];
+    if (!trainerUp) return ["JUST RIDE · NO TRAINER CONNECTED"];
+    return problem ? [`TRAINER · ${problem}`, true] : ["FLAT ROAD · USE YOUR GEARS"];
+  }
+  if (w.paused) return ["PAUSED · TRAINER RELEASED"];
+  if (w.mode === "free") return ["FREE RIDE · FOLLOW THE TARGET"];
+  if (!trainerUp) return ["ERG · NO TRAINER CONNECTED", true];
+  if (problem) return [`ERG · ${problem}`, true];
+  if (w.erg === "released") return ["ERG RELEASED · CADENCE LOW · PEDAL TO RESUME", true];
+  if (w.erg === "easing" && t?.watts != null) return [`EASING TO ${w.target ?? t.watts} W`];
+  if (t?.mode === "erg" && t.watts != null) return [`TRAINER HOLDS ${t.watts} W`]; // ERG is lit just above
+  return ["ERG · TALKING TO TRAINER…"];
+}
+
+/** Everything on the screen, from the latest message (about four a second while riding). */
 function render(store) {
   $("conn").hidden = store.connected || !store.workout;
   const s = store.state;
@@ -947,7 +944,7 @@ function render(store) {
   renderHud(store, s, w);
   renderNumbers(store, s, w);
   phaseBar($("phase-bar"), store, w);
-  renderRide(s, w);
+  renderRide(s);
   menu.update(s, dock);
   moments(store);
 
@@ -997,14 +994,23 @@ function render(store) {
   }
 }
 
+/** The workout with its targets as the rider has changed them (− / + on an interval or the whole workout). */
 function adjustedWorkout(workout, w) {
   const changed = Object.keys(w.adjustments ?? {}).length || Object.keys(w.intensities ?? {}).length;
   return changed ? { ...workout, phases: workout.phases.map((p, i) => ridden(p, i, w)) } : workout;
 }
 
-function renderRide(s, w) {
+$("new-ride").onclick = async (e) => { // done with the last ride: TRAIN goes to the ready screen again
+  e.preventDefault();
+  await fetch("/api/ride/review/done", { method: "POST" }).catch(() => null);
+  location.href = "/ready.html";
+};
+
+/** The card over the screen when no ride runs: the ride just saved, or the way to a new one. */
+function renderRide(s) {
   const ride = s.ride;
   $("ride-over").hidden = ride.active;
+  if (!ride.active) $("complete").hidden = true;
   // The ride just ended: its results are being worked out (End ride then opens the summary). Not "ready when you are".
   const finishing = ride.finishing || ending;
   $("ride-over").classList.toggle("is-finishing", finishing);
@@ -1023,11 +1029,6 @@ function renderRide(s, w) {
     ? "Sensors stay connected. Start again whenever you are ready."
     : "Pick a workout, ERG or free ride, then start.";
   $("new-ride").textContent = ride.last_id ? "Start new ride" : "Get ready";
-  $("new-ride").onclick = async (e) => { // done with the last ride: TRAIN goes to the ready screen again
-    e.preventDefault();
-    await fetch("/api/ride/review/done", { method: "POST" }).catch(() => null);
-    location.href = "/ready.html";
-  };
   $("new-ride").classList.toggle("btn--primary", !ride.last_id);
   renderPaused(ride);
 }
@@ -1038,16 +1039,8 @@ function renderPaused(ride) {
   rideDone = ride.active && live.store.state.workout.done;
   if (rideDone && !wasDone) { dock.show(); showComplete(); }
   $("app").classList.toggle("is-over", rideDone); // a phone then shows End ride too
-  paused = !!ride.paused;
+  paused = showPause({ title: $("paused-title"), why: $("paused-why"), resume: $("resume"), pause: $("pause") }, ride, climbing);
   $("paused").hidden = !paused;
-  const why = ride.auto_paused;
-  $("paused-title").textContent = why === "waiting" ? "Pedal to start" : why === "stopped" ? "Paused · pedal to go on" : "Paused";
-  $("paused-why").textContent = why === "waiting" ? "The workout clock starts with your first pedal strokes"
-    : why === "stopped" ? "You stopped pedalling · nothing is recorded · auto-pause can be switched off on the ready screen"
-    : climbing ? "Clock stopped · trainer on a flat road · nothing is recorded"
-    : "Workout clock stopped · trainer released · nothing is recorded";
-  $("resume").firstChild.textContent = why === "waiting" ? "Start now " : "Resume ";
-  $("pause").firstChild.textContent = paused ? "Resume " : "Pause ";
   $("app").classList.toggle("is-paused", paused);
   if (paused) renderSoFar(live.store);
 }

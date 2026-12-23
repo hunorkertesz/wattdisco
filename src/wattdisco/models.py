@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class PowerSample:
+    """One power reading, with whatever else came in the same packet."""
+
     t: float  # seconds since ride start, monotonic clock on arrival
     device_id: str
     watts: int
@@ -20,6 +22,8 @@ class PowerSample:
 
 @dataclass(frozen=True)
 class HrSample:
+    """One heart rate reading."""
+
     t: float
     device_id: str
     bpm: int
@@ -28,6 +32,8 @@ class HrSample:
 
 @dataclass
 class Device:
+    """A sensor or trainer the app has found."""
+
     id: str
     name: str
     roles: set[str] = field(default_factory=set)  # in use: power, cadence, control, heart_rate, temperature
@@ -43,6 +49,8 @@ class Device:
 
 @dataclass
 class Phase:
+    """One part of a workout: a steady target, or a ramp when `watts_end` is set."""
+
     kind: str  # warmup, endurance, sweetspot, threshold, vo2, recovery, cooldown
     seconds: int
     watts: int
@@ -57,6 +65,8 @@ class Phase:
 
 @dataclass
 class Workout:
+    """A workout to ride, in watts. (Stored workouts are in % of FTP: core/workouts.py.)"""
+
     name: str
     ftp: int
     phases: list[Phase]
@@ -84,6 +94,8 @@ class Workout:
 
 @dataclass(frozen=True)
 class TrainerCommand:
+    """What the trainer should do now."""
+
     mode: str  # "erg": hold `watts`; "free": flat-road resistance; "sim": a road of `grade` %; the rider sets the power
     watts: int | None = None
     grade: float | None = None  # % for "sim" (negative downhill)
@@ -91,6 +103,8 @@ class TrainerCommand:
 
 @dataclass(frozen=True)
 class TrainerStatus:
+    """How the trainer took a command."""
+
     device_id: str
     ok: bool
     mode: str | None = None

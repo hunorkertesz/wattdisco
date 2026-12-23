@@ -64,7 +64,7 @@ export function quietStrip(app, strip) {
 // ---------- finished intervals ----------
 
 /** The work phases already behind you: number, average power, share on target, and how the average sits. */
-export function doneIntervals(store, w) {
+function doneIntervals(store, w) {
   const phases = store.workout?.phases ?? [];
   const upTo = w.done ? phases.length : w.index ?? 0;
   const seen = witnessed(store.state?.ride?.id);
@@ -197,6 +197,19 @@ export function phaseBar(bar, store, w) {
   const share = climb ? climb.distance / climb.length : (w.seconds_left ?? 0) / phase.seconds;
   bar.style.setProperty("--left", `${(100 * Math.max(0, Math.min(1, share))).toFixed(2)}%`);
   bar.style.setProperty("--z", climb ? "" : zoneColor(w.target_zone));
+}
+
+/** The pause card: why the ride stands still, and what gets it going (`ride.auto_paused` from the server). */
+export function showPause({ title, why, resume, pause }, ride, climbing) {
+  const paused = !!ride.paused, reason = ride.auto_paused;
+  title.textContent = reason === "waiting" ? "Pedal to start" : reason === "stopped" ? "Paused · pedal to go on" : "Paused";
+  why.textContent = reason === "waiting" ? "The workout clock starts with your first pedal strokes"
+    : reason === "stopped" ? "You stopped pedalling · nothing is recorded · auto-pause can be switched off on the ready screen"
+    : climbing ? "Clock stopped · trainer on a flat road · nothing is recorded"
+    : "Workout clock stopped · trainer released · nothing is recorded";
+  resume.firstChild.textContent = reason === "waiting" ? "Start now " : "Resume "; // the key's hint stays behind it
+  pause.firstChild.textContent = paused ? "Resume " : "Pause ";
+  return paused;
 }
 
 /** What comes next, in one sentence, for a screen reader and the tooltip. */

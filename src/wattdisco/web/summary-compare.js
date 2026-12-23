@@ -1,15 +1,15 @@
 // Comparing a ride with earlier ones: the numbers both sides know, the choice of what to compare with,
 // and the small charts (sparklines, power curves, an overlay of two rides).
-import { fmtClock } from "/components.js";
-import { distance, distanceUnit } from "/units.js";
+import { COLORS as C, fit, font } from "/canvas.js";
+import { distance, distanceUnit, height, heightUnit } from "/units.js";
+import { dayText, duration, least, most } from "/util.js";
 
 const DAY = 86400e3;
-const dur = (s) => (s == null ? "--" : s >= 3600 ? fmtClock(s) : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
 const ef = (wp, hr) => (wp && hr ? wp / hr : null);
 
 // Every number that can be compared, read from a full summary (`s`) or from a history line (`r`).
-export const METRICS = [
-  { key: "duration", label: "Duration", unit: "", fmt: dur, s: (s) => s.duration, r: (r) => r.duration },
+const METRICS = [
+  { key: "duration", label: "Duration", unit: "", fmt: duration, s: (s) => s.duration, r: (r) => r.duration },
   { key: "avg_power", label: "Avg power", unit: "W", digits: 0, s: (s) => s.basic.avg_power, r: (r) => r.avg_power },
   { key: "wp", label: "Weighted power", unit: "W", digits: 0, s: (s) => s.nerd.wp, r: (r) => r.wp },
   { key: "intensity", label: "Intensity", unit: "", digits: 2, s: (s) => s.nerd.intensity, r: (r) => r.intensity },
@@ -38,13 +38,14 @@ export const METRICS = [
   { key: "work", label: "Work", unit: "kJ", digits: 0, s: (s) => s.basic.work_kj, r: (r) => r.work_kj },
   { key: "energy", label: "Energy (est.)", unit: "kcal", digits: 0, tileOnly: true, s: (s) => s.basic.work_kj, r: (r) => r.work_kj },
   // a climb (empty for workouts, so they never show there): faster to the top is better
-  { key: "climb_time", label: "Time to the top", unit: "", fmt: dur, better: "down",
+  { key: "climb_time", label: "Time to the top", unit: "", fmt: duration, better: "down",
     s: (s) => (s.climb?.top ? s.climb.seconds : null), r: (r) => (r.climb_time?.top ? r.climb_time.seconds : null) },
   { key: "climb_wkg", label: "W/kg on the climb", unit: "W/kg", digits: 2, better: "up",
     s: (s) => s.climb?.w_per_kg, r: (r) => r.climb_time?.w_per_kg },
   { key: "vam", label: "VAM", unit: "m/h", digits: 0, better: "up", title: "Metres climbed per hour",
     s: (s) => s.climb?.vam, r: (r) => r.climb_time?.vam },
-  { key: "climbed", label: "Climbed", unit: "m", digits: 0, s: (s) => s.climb?.climbed, r: (r) => r.climb_time?.climbed },
+  { key: "climbed", label: "Climbed", get unit() { return heightUnit(); }, digits: 0,
+    s: (s) => height(s.climb?.climbed), r: (r) => height(r.climb_time?.climbed) },
 ];
 export const COMPARED = METRICS.filter((m) => !m.tileOnly); // energy is the work again, in other words
 export const METRIC = Object.fromEntries(METRICS.map((m) => [m.key, m]));
@@ -86,7 +87,7 @@ const sameWorkout = (a, b) => (a.workout_id && b.workout_id)
 export function comparisonChoices(summary, rows) {
   const started = new Date(summary.started).getTime();
   const earlier = rows.filter((r) => r.id !== summary.id && new Date(r.started).getTime() < started);
-  const when = (r) => new Date(r.started).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const when = (r) => dayText(r.started);
   const choices = [];
   const same = earlier.find((r) => sameWorkout(r, summary));
   if (same) choices.push({ value: `ride:${same.id}`, label: `Last time · ${when(same)}`, row: same, same: true });
@@ -117,17 +118,6 @@ export function trendOf(key, summary, rows, n = 10) {
 }
 
 // ---------- charts ----------
-function fit(canvas) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  return { ctx, w, h };
-}
-const C = { cyan: "#3DD9FF", pink: "#FF3D81", hr: "#FF6B7A", white: "#FFF6E5", muted: "#A99BC9", line: "#2A1A44", yellow: "#FFC93C" };
 function line(ctx, pts, color, width = 1.6, dash = null, glow = 0) {
   const p = pts.filter((q) => q && q[1] != null && !Number.isNaN(q[1]));
   if (p.length < 2) return;
@@ -140,8 +130,6 @@ function line(ctx, pts, color, width = 1.6, dash = null, glow = 0) {
   ctx.stroke();
   ctx.restore();
 }
-function font(ctx, size = 11) { ctx.font = `${Math.max(11, size)}px "Martian Mono", ui-monospace, monospace`; } // never under 11 px
-
 export function drawSparkline(canvas, values, color = C.cyan) {
   const { ctx, w, h } = fit(canvas);
   const vals = values.map((v) => (v == null ? null : Number(v)));
@@ -159,7 +147,7 @@ export function drawSparkline(canvas, values, color = C.cyan) {
 }
 
 // Best efforts of two rides (or a ride and an average) on one log-time axis.
-const CURVE = [1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600];
+export const CURVE = [1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600];
 const CURVE_LABEL = { 1: "1s", 5: "5s", 15: "15s", 60: "1m", 300: "5m", 1200: "20m", 3600: "60m" };
 export function drawCurves(canvas, mine, other, ever = null) {
   const { ctx, w, h } = fit(canvas);
@@ -221,10 +209,9 @@ export function drawOverlay(canvas, mine, other) {
   };
   const a = series(mine), b = other ? series(other) : null;
   const end = Math.max(a.t.at(-1) ?? 0, b?.t.at(-1) ?? 0, 60);
-  const pw = [...a.power, ...(b?.power ?? [])].filter((v) => v != null);
   const hrs = [...a.hr, ...(b?.hr ?? [])].filter((v) => v != null);
-  const pHi = Math.ceil((Math.max(100, ...pw) + 20) / 50) * 50;
-  const hLo = Math.floor((Math.min(...hrs, 200) - 10) / 10) * 10, hHi = Math.ceil((Math.max(...hrs, 60) + 5) / 10) * 10;
+  const pHi = Math.ceil((most([...a.power, ...(b?.power ?? [])], 100) + 20) / 50) * 50;
+  const hLo = Math.floor((least(hrs, 200) - 10) / 10) * 10, hHi = Math.ceil((most(hrs, 60) + 5) / 10) * 10;
   const x = (t) => left + (t / end) * (right - left);
   const yp = (v) => bottom - (v / pHi) * (bottom - top);
   const yh = (v) => bottom - ((v - hLo) / (hHi - hLo || 1)) * (bottom - top);

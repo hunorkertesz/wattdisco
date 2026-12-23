@@ -142,7 +142,7 @@ function select(group, id) {
 function render(store) {
   const s = store.state;
   if (!s) return;
-  renderDeviceChips(strip.devices, s.devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));
+  renderDeviceChips(strip.devices, s.devices);
   const [power, hr, cadence] = GROUPS.map((g) => renderGroup(g, s));
   $("cad-group").hidden = cadence < 2;
   $("title").textContent = power > 1 || hr > 1 ? "Multiple sensors found" : "Main sensors";

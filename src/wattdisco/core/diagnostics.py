@@ -31,6 +31,8 @@ _SECRETS = re.compile(r"(?i)(access_token|refresh_token|client_secret|code|token
 
 
 class _Redact(logging.Filter):
+    """Takes tokens, keys and passwords out of a line before it reaches the log file."""
+
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
         clean = _SECRETS.sub(lambda m: f"{m.group(1)}{m.group(2)}…", message)

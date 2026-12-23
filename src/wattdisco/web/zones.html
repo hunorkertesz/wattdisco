@@ -91,12 +91,13 @@
 import { applyUiScale, chipGroup, criticalPowerLine, el, renderStrip, toast, uiScale } from "/components.js";
 import { KG_PER_LB, imperial, setUnits, units, weightUnit } from "/units.js";
 import { setSound, soundOn, syncSound } from "/sound.js";
+import { api, recall, remember } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { ftp: 240, weight_kg: 75, hr_method: "max", max_hr: 190, lthr: 170 };
 renderStrip($("strip"), { active: "zones" });
 
-const settings = await (await fetch("/api/settings")).json();
+const settings = await api("GET", "/api/settings");
 const methods = settings.hr_methods;
 // both references are kept, so switching method and back does not lose a value
 const hr = { method: settings.hr_method, max: settings.max_hr, lthr: settings.lthr };
@@ -173,12 +174,10 @@ function preview() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(async () => {
     if (f.ftpOk) {
-      const r = await fetch(`/api/zones?ftp=${f.ftp}`);
-      if (r.ok) renderZones(await r.json());
+      await api("GET", `/api/zones?ftp=${f.ftp}`).then(renderZones, () => {}); // else the last ones stay
     }
     if (f.hrOk) {
-      const r = await fetch(`/api/hr-zones?method=${hr.method}&reference=${hr[hr.method]}`);
-      if (r.ok) renderHrZones(await r.json());
+      await api("GET", `/api/hr-zones?method=${hr.method}&reference=${hr[hr.method]}`).then(renderHrZones, () => {});
     }
   }, 150);
 }
@@ -186,12 +185,9 @@ function preview() {
 // the settings as last saved (Undo after a save puts these back)
 let saved = { ftp: settings.ftp, weight_kg: settings.weight_kg, hr_method: settings.hr_method, max_hr: settings.max_hr, lthr: settings.lthr };
 async function putSettings(values) {
-  const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
-  const body = await r.json();
-  if (!r.ok) throw new Error(body.detail ?? "Could not save");
-  renderZones(body.zones);
-  renderHrZones(body.hr_zones);
-  return body;
+  const now = await api("PUT", "/api/settings", values);
+  renderZones(now.zones);
+  renderHrZones(now.hr_zones);
 }
 
 function fill(s) {
@@ -205,7 +201,7 @@ function fill(s) {
 // critical power from the power curve, next to the FTP (refreshed after saving a new FTP)
 async function showCp() {
   try {
-    const cp = await (await fetch("/api/critical-power")).json();
+    const cp = await api("GET", "/api/critical-power");
     const line = criticalPowerLine(cp);
     line.id = "cp";
     $("cp").replaceWith(line);
@@ -218,7 +214,8 @@ const unitGroup = chipGroup([{ value: "metric", label: "KM · KG" }, { value: "i
   value: units(), label: "Units",
   onChange: async (v) => {
     const kg = readForm().weight_kg;
-    await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ units: v }) });
+    try { await api("PUT", "/api/settings", { units: v }); }
+    catch (e) { unitGroup.set(units()); setStatus(e.message, "error"); return; }
     setUnits(v);
     $("weight").value = imperial() ? Math.round(kg / KG_PER_LB) : Math.round(kg * 10) / 10;
     $("weight-unit").textContent = weightUnit().toUpperCase();
@@ -230,7 +227,7 @@ $("units").replaceWith(unitGroup);
 // text size of every screen but the ride screens (those have "Ride numbers size" on TRAIN); per browser
 const scaleGroup = chipGroup([{ value: "normal", label: "NORMAL" }, { value: "large", label: "LARGE" }, { value: "larger", label: "LARGER" }], {
   value: uiScale(), label: "Text size",
-  onChange: (v) => { try { localStorage.setItem("wd.uiScale", v); } catch {} applyUiScale(v); },
+  onChange: (v) => { remember("wd.uiScale", v); applyUiScale(v); },
 });
 scaleGroup.setAttribute("aria-labelledby", "ui-scale-label");
 $("ui-scale").replaceWith(scaleGroup);
@@ -242,14 +239,12 @@ const soundPref = chipGroup(onOff, { value: soundOn() ? "on" : "off", label: "So
 soundPref.setAttribute("aria-labelledby", "sound-label");
 $("pref-sound").replaceWith(soundPref);
 const pausePref = chipGroup(onOff, { value: settings.auto_pause === false ? "off" : "on", label: "Auto-pause",
-  onChange: (v) => fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ auto_pause: v === "on" }) }) });
+  onChange: (v) => api("PUT", "/api/settings", { auto_pause: v === "on" })
+    .catch((e) => { pausePref.set(v === "on" ? "off" : "on"); setStatus(e.message, "error"); }) });
 pausePref.setAttribute("aria-labelledby", "autopause-label");
 $("pref-autopause").replaceWith(pausePref);
-let rideText = "normal";
-try { rideText = localStorage.getItem("wd.rideText") ?? "normal"; } catch {}
 const textPref = chipGroup([{ value: "normal", label: "NORMAL" }, { value: "large", label: "LARGE" }, { value: "xl", label: "EXTRA LARGE" }],
-  { value: rideText, label: "Ride numbers size", onChange: (v) => { try { localStorage.setItem("wd.rideText", v); } catch {} } });
+  { value: recall("wd.rideText", "normal"), label: "Ride numbers size", onChange: (v) => remember("wd.rideText", v) });
 textPref.setAttribute("aria-labelledby", "ridetext-label");
 $("pref-ridetext").replaceWith(textPref);
 
@@ -270,17 +265,17 @@ $("form").addEventListener("submit", async (event) => {
   const before = saved; // what to put back with Undo
   try {
     const next = { ftp: f.ftp, weight_kg: Math.round(f.weight_kg * 10) / 10, hr_method: hr.method, max_hr: hr.max, lthr: hr.lthr };
-    const body = await putSettings(next);
+    await putSettings(next);
     saved = next;
     setStatus("Saved · workouts scaled to your FTP", "ok");
     const changed = before.ftp !== next.ftp ? `FTP set to ${next.ftp} W · zones and workouts follow` : "Zones saved";
     toast(changed, { action: { label: "Undo", onClick: async () => {
       try { await putSettings(before); saved = before; fill({ ...settings, ...before }); setStatus("Put back as it was", "ok"); }
-      catch (e) { setStatus(String(e.message ?? e), "error"); }
+      catch (e) { setStatus(e.message, "error"); }
     } }, ms: 8000 });
     showCp();
   } catch (e) {
-    setStatus(String(e.message ?? e), "error");
+    setStatus(e.message, "error");
   } finally {
     $("save").disabled = false;
   }

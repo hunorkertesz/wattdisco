@@ -102,7 +102,6 @@
   --clean-text: #E8F1EC;
   --clean-muted: #A6BBB1; /* raised for contrast: chart labels and small text stay readable on cheap screens */
   --clean-line: #14231D;
-  --clean-dash: #7E9A8F;
   --hr: #FF6B7A;
   --cadence: #5CD6FF;
   --power: #FFFFFF;
@@ -215,7 +214,6 @@ body.clean { background: var(--clean-bg); }
   color: var(--pink-soft);
   text-shadow: var(--glow-pink);
 }
-.neon-title--cyan { color: var(--cyan-soft); text-shadow: var(--glow-cyan); }
 
 /* ---------- logo ---------- */
 
@@ -547,7 +545,6 @@ body.clean { background: var(--clean-bg); }
   text-shadow: 0 0 6px var(--cyan);
   box-shadow: 0 6px 8px -6px var(--cyan);
 }
-.tab[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 .strip__devices { display: flex; flex: 1 1 0; gap: 20px; justify-content: flex-end; min-width: 0; overflow: hidden; }
 
@@ -581,12 +578,10 @@ body.clean { background: var(--clean-bg); }
 .dev-pop__row:hover { background: rgba(61, 217, 255, .06); }
 .dev-pop__row .dot { background: var(--ok); }
 .dev-pop__row.is-warn .dot { background: var(--warn); }
-.dev-pop__row.is-lost .dot { background: var(--hr); }
 .dev-pop__main { display: flex; flex-direction: column; min-width: 0; }
 .dev-pop__main b { color: var(--white); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .dev-pop__roles { color: var(--muted); font-size: 12px; }
 .dev-pop__row.is-warn .dev-pop__roles { color: var(--warn); }
-.dev-pop__row.is-lost .dev-pop__roles { color: var(--hr); }
 .dev-pop__read { color: var(--white); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dev-pop__batt { color: var(--muted); font-family: var(--font-mono); font-size: 12px; text-align: right; }
 .dev-pop__batt.is-low { color: var(--warn); }

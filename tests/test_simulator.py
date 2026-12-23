@@ -5,8 +5,8 @@ import pytest
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import ManualClock
 from wattdisco.core.session import Session
-from wattdisco.models import HrSample, Phase, PowerSample, Workout
 from wattdisco.core.workouts import default_workout
+from wattdisco.models import HrSample, Phase, PowerSample, Workout
 from wattdisco.sim.simulator import SimRider, SimSource
 
 

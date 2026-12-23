@@ -1,25 +1,26 @@
 // The summary against another ride: the change on each tile, the Compare view, and the charts with their read-outs.
 import { drawSummaryChart, drawTargetDiffChart } from "/charts.js";
 import { effortColor, el, fmtClock, neonSelect } from "/components.js";
-import { $, num, rideRows, signed } from "/summary-base.js";
+import { $, num, rideRows } from "/summary-base.js";
 import { drawInsights } from "/summary-insights.js";
-import { COMPARED, METRIC, averageMetrics, comparisonChoices, delta, drawCurves, drawOverlay, drawSparkline, fmtMetric, metricsOfRow, metricsOfSummary, trendOf } from "/summary-compare.js";
+import { CURVE, COMPARED, METRIC, averageMetrics, comparisonChoices, delta, drawCurves, drawOverlay, drawSparkline, fmtMetric, metricsOfRow, metricsOfSummary, trendOf } from "/summary-compare.js";
 import { speed, speedUnit } from "/units.js";
+import { dayText, effortLength, recall, remember, signed } from "/util.js";
 
 // The power curve's difference at each duration, this ride minus the other, as bars either side of zero.
 function renderCurveDiff(mine, other) {
   const box = $("cmp-curve-diff");
-  const rows = CURVE_S.map((sec) => ({ sec, a: mine?.[String(sec)], b: other?.[String(sec)] }))
+  const rows = CURVE.map((sec) => ({ sec, a: mine?.[String(sec)], b: other?.[String(sec)] }))
     .filter((r) => r.a != null && r.b != null).map((r) => ({ ...r, pct: ((r.a - r.b) / r.b) * 100 }));
   if (!rows.length) { box.replaceChildren(el("p", { class: "mono cmp-dash__none", text: "Pick a ride to compare with to see the difference." })); return; }
   const most = Math.max(2, ...rows.map((r) => Math.abs(r.pct)));
   box.replaceChildren(el("span", { class: "mono curve-diff__title", text: `This ride against ${cmp.curveOtherName}, at each duration` }),
     ...rows.map((r) => el("div", { class: `curve-diff__row ${r.pct >= 0 ? "is-up" : "is-down"}` },
-      el("span", { class: "mono", text: curveName(r.sec) }),
+      el("span", { class: "mono", text: effortLength(r.sec) }),
       el("span", { class: "curve-diff__track" },
         el("span", { class: "curve-diff__bar", style: `width:${(Math.abs(r.pct) / most) * 50}%` })),
-      el("b", { text: `${pm(r.a - r.b, 0)} W` }),
-      el("span", { class: "mono", text: `${pm(r.pct, 1)} %` }))));
+      el("b", { text: `${signed(r.a - r.b, 0)} W` }),
+      el("span", { class: "mono", text: `${signed(r.pct, 1)} %` }))));
 }
 
 // History's ⇄ opens summary.html?ride=…&with=…: read once, before the view switch rewrites the address
@@ -30,7 +31,7 @@ const cmp = { rows: [], choices: [], choice: null, other: null, otherSummary: nu
 
 function compareLabel() {
   const c = cmp.choice;
-  return !c ? "" : c.value === "avg28" ? "28-day avg" : new Date(c.row.started).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return !c ? "" : c.value === "avg28" ? "28-day avg" : dayText(c.row.started);
 }
 
 // every headline tile: the change against the comparison, and in nerd mode the trend over recent rides
@@ -127,17 +128,14 @@ const SAY = { // how a change reads in words, by metric (falls back to the label
   load: (d, a) => `training load ${a} ${d > 0 ? "higher" : "lower"}`,
 };
 // the colour of a number, as on the summary tiles: power in the zone of its watts, heart rate pink, cadence cyan,
-// load yellow, variability purple, estimates teal
+// load yellow, variability purple, all the others (estimates, on target) teal
+const METRIC_COLOR = { load: "var(--yellow)", vi: "var(--zone-6)",
+  ...Object.fromEntries(["avg_hr", "max_hr", "hr_drift", "hrr", "aet"].map((k) => [k, "var(--hr)"])),
+  ...Object.fromEntries(["avg_cadence", "balance", "avg_torque", "smoothness"].map((k) => [k, "var(--cyan)"])) };
 function metricColor(key, v, ftp) {
-  if (["avg_power", "wp"].includes(key)) return v && ftp ? effortColor(v, ftp) : "var(--cyan)";
-  if (key === "intensity") return v && ftp ? effortColor(v * ftp, ftp) : "var(--cyan)";
-  if (["avg_hr", "max_hr", "hr_drift", "hrr", "aet"].includes(key)) return "#FF6B7A";
-  if (["avg_cadence", "balance", "avg_torque", "smoothness"].includes(key)) return "var(--cyan)";
-  if (key === "load") return "var(--yellow)";
-  if (key === "vi") return "#B44DFF";
-  if (key === "on_target") return "var(--teal)";
-  if (key === "ef") return "var(--teal)";
-  return "var(--teal)";
+  const watts = { avg_power: v, wp: v, intensity: v * ftp };
+  if (key in watts) return watts[key] && ftp ? effortColor(watts[key], ftp) : "var(--cyan)";
+  return METRIC_COLOR[key] ?? "var(--teal)";
 }
 function renderCompareDash(c) {
   const box = $("cmp-dash");
@@ -204,14 +202,13 @@ function changeChart(rows, ftp) {
       el("span", { class: "mono", text: r.m.label }),
       el("span", { class: "change-chart__track" },
         el("span", { class: `change-chart__bar ${r.pct >= 0 ? "is-up" : "is-down"}`, style: `width:${(Math.min(40, Math.abs(r.pct)) / most) * 50}%` })),
-      el("b", { text: `${pm(r.pct, 1)} %` }))));
+      el("b", { text: `${signed(r.pct, 1)} %` }))));
 }
 
 async function chooseComparison(value, s) {
   cmp.choice = cmp.choices.find((c) => c.value === value) ?? null;
   cmp.other = !cmp.choice ? null : cmp.choice.row ? metricsOfRow(cmp.choice.row) : averageMetrics(cmp.choice.rows);
   cmp.otherSummary = null;
-  try { localStorage.setItem("wd.summary.compare", cmp.choice?.value === "avg28" ? "avg28" : value === "none" ? "none" : "auto"); } catch { /* private window */ }
   decorateTiles(s);
   renderCompare(s);
   if (cmp.choice?.row) {
@@ -231,27 +228,27 @@ export async function setupCompare(s) {
   const withId = WITH_ID;
   const withRow = withId && cmp.rows.find((r) => r.id === withId);
   if (withRow && !cmp.choices.some((c) => c.row?.id === withId)) {
-    const when = new Date(withRow.started).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-    cmp.choices.push({ value: `ride:${withId}`, label: `${when} · ${withRow.name}`, row: withRow });
+    cmp.choices.push({ value: `ride:${withId}`, label: `${dayText(withRow.started)} · ${withRow.name}`, row: withRow });
   }
-  let pref = "auto";
-  try { pref = localStorage.getItem("wd.summary.compare") ?? "auto"; } catch { /* private window */ }
+  const pref = recall("wd.summary.compare", "auto"); // what the rider last picked: the average, nothing, or a ride
   const start = withRow ? `ride:${withId}`
     : pref === "none" ? "none" : pref === "avg28" && cmp.choices.some((c) => c.value === "avg28") ? "avg28" : cmp.choices[0]?.value ?? "none";
   const picker = neonSelect({ label: "Compare with",
     options: [{ value: "none", label: "Nothing" }, ...cmp.choices.map((c) => ({ value: c.value, label: c.label }))],
-    value: start, onChange: (v) => chooseComparison(v, s) });
+    value: start, onChange: (v) => {
+      remember("wd.summary.compare", ["avg28", "none"].includes(v) ? v : "auto");
+      chooseComparison(v, s);
+    } });
   picker.id = "compare-pick";
   $("compare-pick").replaceWith(picker);
   await chooseComparison(start, s);
 }
 
-// Point at a ride chart: a line at that second and its numbers (power and its 10 s average, target, heart rate,
-// estimated speed). The chart spans the canvas width, so the second is the pointer's share of the ride.
-// A readout on any chart of this page: a line where the pointer is and a box with `rows(share, canvas)`, where share
-// is the pointer's place across the canvas (0 left … 1 right); rows returns null outside the data.
-export function chartReadout(canvas, rows) {
-  if (canvas.dataset.readout) return;
+// A readout on any chart of this page: a line where the pointer is and a box with `rows(share, canvas, event)`, where
+// share is the pointer's place across the canvas (0 left … 1 right); rows returns null outside the data. False when
+// the chart has one already.
+function chartReadout(canvas, rows) {
+  if (canvas.dataset.readout) return false;
   canvas.dataset.readout = "1";
   const panel = canvas.closest(".panel");
   const line = el("div", { class: "ride-cursor", hidden: true });
@@ -260,7 +257,7 @@ export function chartReadout(canvas, rows) {
   const hide = () => { line.hidden = box.hidden = true; };
   canvas.addEventListener("pointermove", (e) => {
     const r = canvas.getBoundingClientRect();
-    const list = rows((e.clientX - r.left) / r.width, canvas);
+    const list = rows((e.clientX - r.left) / r.width, canvas, e);
     if (!list) return hide();
     box.replaceChildren(...list.map((txt, k) => el(k ? "span" : "b", { text: txt })));
     const pr = panel.getBoundingClientRect();
@@ -271,27 +268,23 @@ export function chartReadout(canvas, rows) {
     box.style.top = `${Math.max(4, r.top - pr.top + 6)}px`;
   });
   canvas.addEventListener("pointerleave", hide);
+  return true;
 }
 
-// a signed number that says ±0 when it rounds to nothing
-const pm = (v, digits) => { const r = Number(v.toFixed(digits)); return r === 0 ? `±${(0).toFixed(digits)}` : `${r > 0 ? "+" : "−"}${Math.abs(r).toFixed(digits)}`; };
-
 // the power curve: both rides at the duration under the pointer
-const CURVE_S = [1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600];
-const curveName = (sec) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
 function curveRows(f, canvas) {
   const g = canvas._geo;
   if (!g) return null;
   const px = f * g.w;
   if (px < g.left - 6 || px > g.right + 6) return null;
   const sec = Math.exp(((px - g.left) / (g.right - g.left)) * Math.log(3600));
-  const at = CURVE_S.reduce((a, b) => (Math.abs(Math.log(b / sec)) < Math.abs(Math.log(a / sec)) ? b : a));
+  const at = CURVE.reduce((a, b) => (Math.abs(Math.log(b / sec)) < Math.abs(Math.log(a / sec)) ? b : a));
   const mine = cmp.curveMine?.[String(at)], other = cmp.curveOther?.[String(at)];
   const kg = cmp.weight;
   const d = mine != null && other != null ? mine - other : null;
-  return [`Best ${curveName(at)}`, mine != null ? `This ride ${Math.round(mine)} W${kg ? ` · ${(mine / kg).toFixed(2)} W/kg` : ""}` : "This ride --",
+  return [`Best ${effortLength(at)}`, mine != null ? `This ride ${Math.round(mine)} W${kg ? ` · ${(mine / kg).toFixed(2)} W/kg` : ""}` : "This ride --",
     other != null ? `${cmp.curveOtherName} ${Math.round(other)} W` : null,
-    d != null ? `${pm(d, 0)} W · ${pm((d / other) * 100, 1)} %` : null].filter(Boolean);
+    d != null ? `${signed(d, 0)} W · ${signed((d / other) * 100, 1)} %` : null].filter(Boolean);
 }
 // power and heart rate on the workout clock: both rides at the time under the pointer
 function overlayRows(f, canvas) {
@@ -308,13 +301,9 @@ function overlayRows(f, canvas) {
     g.b ? `${compareLabel()} ${w(g.b, ib)} · ${hr(g.b, ib)}` : null, "30 s average"].filter(Boolean);
 }
 
+// Point at a ride chart: a line at that second and its numbers (power and its 10 s average, target, heart rate,
+// estimated speed). The chart spans the canvas width, so the second is the pointer's share of the ride.
 function rideReadout(canvas, s) {
-  if (canvas.dataset.readout) return;
-  canvas.dataset.readout = "1";
-  const panel = canvas.closest(".panel");
-  const line = el("div", { class: "ride-cursor", hidden: true });
-  const box = el("div", { class: "ride-tip", hidden: true });
-  panel.append(line, box);
   const ser = s.series;
   const n = ser.elapsed.length;
   const at = (sec) => { // the nearest sample, by binary search on the ride clock
@@ -323,30 +312,18 @@ function rideReadout(canvas, s) {
     return lo > 0 && Math.abs(ser.elapsed[lo - 1] - sec) < Math.abs(ser.elapsed[lo] - sec) ? lo - 1 : lo;
   };
   const avg10 = (i) => { const v = ser.power.slice(Math.max(0, i - 9), i + 1).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const hide = () => { line.hidden = box.hidden = true; };
-  canvas.addEventListener("pointermove", (e) => {
-    if (!n || e.buttons) return hide(); // dragging measures a section
-    const r = canvas.getBoundingClientRect();
-    const f = (e.clientX - r.left) / r.width;
-    if (f < 0 || f > 1) return hide();
+  const fresh = chartReadout(canvas, (f, _, e) => {
+    if (!n || e.buttons || f < 0 || f > 1) return null; // dragging measures a section
     const seconds = Math.max(60, ser.elapsed[n - 1]);
     const i = at(f * seconds);
     const p = ser.power[i], t = ser.target?.[i], hr = ser.hr[i], sp = ser.speed?.[i]; // speed in m/s
-    const rows = [`${fmtClock(Math.round(ser.elapsed[i]))}`,
+    return [fmtClock(Math.round(ser.elapsed[i])),
       p != null ? `Power ${Math.round(p)} W${avg10(i) != null ? ` · 10 s ${Math.round(avg10(i))} W` : ""}` : "Power --",
       t != null ? `Target ${Math.round(t)} W${p != null ? ` · ${p - t >= 0 ? "+" : "−"}${Math.abs(Math.round(p - t))} W` : ""}` : null,
       hr != null ? `Heart rate ${Math.round(hr)} bpm` : null,
       sp != null ? `Speed ${speed(sp * 3.6).toFixed(1)} ${speedUnit()} (est.)` : null].filter(Boolean);
-    box.replaceChildren(...rows.map((txt, k) => el(k ? "span" : "b", { text: txt })));
-    const pr = panel.getBoundingClientRect();
-    const x = e.clientX - pr.left;
-    line.style.left = `${x}px`; line.style.top = `${r.top - pr.top}px`; line.style.height = `${r.height}px`;
-    line.hidden = box.hidden = false;
-    box.style.left = `${Math.min(Math.max(6, x + 12), pr.width - box.offsetWidth - 6)}px`;
-    box.style.top = `${Math.max(4, r.top - pr.top + 6)}px`;
   });
-  canvas.addEventListener("pointerleave", hide);
-  measure(canvas, s, panel, at);
+  if (fresh) measure(canvas, s, canvas.closest(".panel"), at);
 }
 
 // Drag across a ride chart: that part of the ride in numbers, until a click, Escape or the next drag.

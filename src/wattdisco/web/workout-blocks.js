@@ -70,7 +70,7 @@ export const roundSeconds = (s) => { // the same steps for a length pulled on th
   const step = s < 60 ? 5 : s < 1200 ? 30 : 60;
   return Math.min(4 * 3600, Math.max(10, Math.round(s / step) * step));
 };
-export const wattRange = (ftp) => [Math.ceil(0.2 * ftp), Math.floor(2.5 * ftp)];
+const wattRange = (ftp) => [Math.ceil(0.2 * ftp), Math.floor(2.5 * ftp)];
 export const stepPercent = (pct, dir) => Math.min(250, Math.max(20, dir > 0 ? Math.floor(pct * 100 + 1e-6) + 1 : Math.ceil(pct * 100 - 1e-6) - 1)) / 100;
 export function stepWatts(watts, dir, ftp) {
   const [lo, hi] = wattRange(ftp);
@@ -111,7 +111,7 @@ export function parseCadence(text) {
 // ---------- names that follow the power ----------
 const ZONE_TOPS = [0.55, 0.75, 0.87, 0.94, 1.05];
 const SPRINT_FROM = 1.5; // as in core/workout_import.py
-export function zoneKind(pct, tops = ZONE_TOPS) {
+function zoneKind(pct, tops = ZONE_TOPS) {
   const i = tops.findIndex((top) => pct <= top + 1e-9);
   return i >= 0 ? ["recovery", "endurance", "tempo", "sweetspot", "threshold"][i] : pct > SPRINT_FROM ? "sprint" : "vo2";
 }
@@ -173,7 +173,7 @@ function targets(phases, ftp) {
 }
 
 /** Training load, the same sum as core/stats.py (weighted power over 30 s windows). */
-export function trainingLoad(phases, ftp) {
+function trainingLoad(phases, ftp) {
   const p = targets(phases, ftp);
   let wp = 0;
   if (p.length < 30) wp = p.reduce((a, v) => a + v, 0) / (p.length || 1);
@@ -217,7 +217,7 @@ function lowestReserve(phases) {
   return lowest / full;
 }
 
-export const LEVELS = [
+const LEVELS = [
   { id: "easy", label: "Easy", zone: 2 }, { id: "moderate", label: "Moderate", zone: 3 },
   { id: "hard", label: "Hard", zone: 4 }, { id: "very-hard", label: "Very hard", zone: 5 },
 ];

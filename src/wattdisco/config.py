@@ -56,6 +56,8 @@ def adopt_legacy_data(data_dir: Path = DATA_DIR, legacy: Path | None = LEGACY_DA
         return False
     shutil.copytree(legacy, data_dir)
     return True
+
+
 SETTINGS_FILE = "settings.json"
 
 DEFAULT_FTP = 240
@@ -114,6 +116,7 @@ def hr_zone_of(bpm: float, tops: list[int]) -> int:
 
 
 def hr_zones(method: str, reference: int) -> list[dict]:
+    """The five heart rate zones with their limits in bpm and % of the reference, for a method and a reference."""
     tops = hr_zone_tops(method, reference)
     pcts = HR_METHODS[method]["tops"]
     result = []
@@ -135,6 +138,8 @@ MAX_FAVOURITES = 200
 
 @dataclass
 class Settings:
+    """Everything the rider can set, kept in settings.json. Checked when made, so a Settings object is always valid."""
+
     ftp: int = DEFAULT_FTP
     weight_kg: float = DEFAULT_WEIGHT_KG
     # Strava upload preferences (the sign-in itself lives in data/strava_tokens.json)
@@ -176,6 +181,7 @@ class Settings:
         return hr_zone_tops(self.hr_method, self.hr_reference)
 
     def to_dict(self) -> dict:
+        """The settings and what follows from them (W/kg, zones), as the pages get them."""
         return {
             **asdict(self),
             "w_per_kg": round(self.ftp / self.weight_kg, 2),
@@ -255,11 +261,15 @@ class KnownDevices:
     def __init__(self, data_dir: Path = DATA_DIR) -> None:
         self.path = data_dir / DEVICES_FILE
         try:
-            raw = json.loads(self.path.read_text())
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             raw = {}
+        if not isinstance(raw, dict):  # damaged: start with no devices rather than not at all
+            raw = {}
+        devices = raw.get("devices")
         self.auto_connect: bool = bool(raw.get("auto_connect", True))
-        self.devices: dict[str, dict] = {d["id"]: d for d in raw.get("devices", []) if isinstance(d, dict) and "id" in d}
+        self.devices: dict[str, dict] = {
+            d["id"]: d for d in (devices if isinstance(devices, list) else []) if isinstance(d, dict) and "id" in d}
 
     @property
     def ids(self) -> list[str]:
@@ -276,18 +286,24 @@ class KnownDevices:
         if save:
             self.save()
 
+    def add(self, device) -> None:
+        """Know this device from now on (zeroed or calibrated before its first ride); one already known stays as it is."""
+        self.devices.setdefault(device.id, {"id": device.id, "name": device.name, "roles": sorted(device.roles),
+                                            "capabilities": sorted(device.capabilities)})
+
     def update(self, device_id: str, save: bool = True, **fields) -> None:
+        """Change what is kept about a known device; nothing for an unknown one."""
         if device_id in self.devices:
             self.devices[device_id].update(fields)
             if save:
                 self.save()
 
     def roles(self, device_id: str) -> set[str] | None:
+        """The roles the rider chose for this device last time, or None when it is not known."""
         d = self.devices.get(device_id)
         return None if d is None else set(d.get("roles", []))
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"auto_connect": self.auto_connect, "devices": list(self.devices.values())}, indent=2))
-        tmp.replace(self.path)
+        """Runs in a thread while the ride goes on, so it writes a copy of the devices as they are now."""
+        devices = [dict(d) for d in list(self.devices.values())]
+        write_atomic(self.path, json.dumps({"auto_connect": self.auto_connect, "devices": devices}, indent=2))

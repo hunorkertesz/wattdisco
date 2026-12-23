@@ -76,9 +76,10 @@
 <script type="module">
 import { chipGroup } from "/components.js";
 import { KG_PER_LB } from "/units.js";
+import { api } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
-const settings = await (await fetch("/api/settings")).json();
+const settings = await api("GET", "/api/settings");
 let units = settings.units ?? "metric";
 
 const unitGroup = chipGroup([{ value: "metric", label: "KM · KG" }, { value: "imperial", label: "MI · LB" }],
@@ -99,13 +100,8 @@ showWeight(settings.weight_kg);
 $("ftp-dunno").addEventListener("change", () => { $("ftp").disabled = $("ftp-dunno").checked; });
 $("hr-dunno").addEventListener("change", () => { $("maxhr").disabled = $("hr-dunno").checked; });
 
-async function put(body) {
-  const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? "Could not save");
-}
-
 $("skip").addEventListener("click", async () => {
-  await put({ setup_done: true, units }).catch(() => {});
+  await api("PUT", "/api/settings", { setup_done: true, units }).catch(() => {});
   location.replace("/connect.html");
 });
 
@@ -116,8 +112,8 @@ $("form").addEventListener("submit", async (e) => {
   if (!$("ftp-dunno").checked) body.ftp = Number($("ftp").value);
   body.max_hr = $("hr-dunno").checked ? 190 : Number($("maxhr").value);
   try {
-    await put(body);
-    if ($("ftp-dunno").checked) await fetch("/api/workouts/ftp-ramp-test/select", { method: "POST" });
+    await api("PUT", "/api/settings", body);
+    if ($("ftp-dunno").checked) await api("POST", "/api/workouts/ftp-ramp-test/select");
     location.replace("/connect.html");
   } catch (err) {
     $("status").textContent = err.message;

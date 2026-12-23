@@ -6,9 +6,15 @@
 // the zone shows it for a few seconds. A thin glowing handle in each zone is the hint.
 // Shortcuts work without showing anything. The app gets "<dock id>-open" while a dock shows.
 
+import { toast } from "/components.js";
+
 const LEAVE_MS = 700; // pointer left: fade after this
 const TOUCH_MS = 4000; // tapped open on a touch screen: fade after this
 
+/**
+ * docks: [{ dock, zone, pinned }], `pinned()` true while a dock has to stay. keys: what a key does, by its name in
+ * lower case ("space", "n", "arrowup", "shift+arrowup"). Returns { show, settle, peek }, see below.
+ */
 export function setupDock({ app, docks, keys = {} }) {
   const entries = docks.map(({ dock, zone, pinned = () => false }) => ({ dock, zone, pinned, timer: null }));
   // keyboard focus keeps a dock open; a button that was clicked keeps focus too, but must not
@@ -65,7 +71,7 @@ export function setupDock({ app, docks, keys = {} }) {
   };
 }
 
-// A button that needs a second tap within 3 s before it acts (End ride).
+/** A button that needs a second tap within 3 s before it acts (Skip). */
 export function confirmTwice(button, { confirm, busy, action }) {
   let armed = null;
   const html = button.innerHTML; // keeps a shortcut hint like <kbd>S</kbd>
@@ -137,10 +143,14 @@ export function holdToConfirm(button, { hold = "Hold to end", confirm, busy, act
   });
 }
 
-// End the ride and open its summary.
+/** End the ride and open its summary. False when that failed; it says so. */
 export async function endRide() {
-  const r = await fetch("/api/ride/stop", { method: "POST" });
-  if (!r.ok) return;
+  const r = await fetch("/api/ride/stop", { method: "POST" }).catch(() => null);
+  if (!r?.ok) {
+    toast("The ride could not be ended. Is Watt Disco still running? Your ride so far is saved.", { warn: true, ms: 8000 });
+    return false;
+  }
   try { sessionStorage.setItem("wd.justEnded", "1"); } catch { /* the summary then just says it is loading */ }
   location.href = `/summary.html?ride=${(await r.json()).id}`;
+  return true;
 }

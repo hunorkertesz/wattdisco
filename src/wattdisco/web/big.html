@@ -139,28 +139,28 @@
 <script type="module">
 import { fmtClock, fmtNum, renderDeviceChips, renderSensorAlert, renderStrip, setZoneTops, zoneColor, gradeColor, holdScreen } from "/components.js";
 import { drawClimbProfile, drawProgressStrip, drawTargetBar } from "/charts.js";
-import { confirmTwice, endRide, holdToConfirm, setupDock } from "/dock.js";
+import { endRide, holdToConfirm, setupDock } from "/dock.js";
 import { connectLive } from "/live.js";
-import { nextWords, phaseBar, phaseLabel as label, quietStrip, rideMoments, setParts } from "/ride-view.js";
-import { distance as inDistance, distanceUnit, imperial, setUnits, speed as inSpeed, speedUnit } from "/units.js";
+import { nextWords, phaseBar, phaseLabel as label, quietStrip, rideMoments, setParts, showPause } from "/ride-view.js";
+import { distance as inDistance, distanceUnit, heightText as height, imperial, setUnits, speed as inSpeed, speedUnit } from "/units.js";
 import { addSoundButton, rideCues, unlockSound } from "/sound.js";
+import { remember, signed } from "/util.js";
+
 const soundCues = rideCues();
 unlockSound();
 
 const $ = (id) => document.getElementById(id);
 const strip = renderStrip($("strip"), { active: "train" });
 addSoundButton($("strip"));
-const signed = (v) => (v == null ? "--" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(Math.round(v))}`);
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let lastHr = null;
 const km = (m) => `${inDistance(m / 1000).toFixed(m < 10000 ? 2 : 1)} ${distanceUnit()}`;
-const height = (m) => (imperial() ? `${Math.round(m * 3.28084)} ft` : `${Math.round(m)} m`);
-const signedGrade = (g) => (g == null ? "--" : `${g < 0 ? "−" : ""}${Math.abs(g).toFixed(1)}`);
+const grade = (g) => (g == null ? "--" : `${g < 0 ? "−" : ""}${Math.abs(g).toFixed(1)}`);
 const metric = (s, key) => s.metrics?.find((m) => m.key === key)?.value ?? null;
 
 // Views: standard and nerd live on the workout screen; remember which one to open.
 const openWorkout = (nerdOn) => {
-  try { localStorage.setItem("wd.nerd", nerdOn ? "1" : "0"); } catch {}
+  remember("wd.nerd", nerdOn ? "1" : "0");
   location.href = "/workout.html";
 };
 for (const view of ["standard", "nerd"]) {
@@ -200,21 +200,15 @@ function render(store) {
   setUnits(store.settings?.units);
   menu.update(s, dock);
   moments(store);
-  renderDeviceChips(strip.devices, s.devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));
+  renderDeviceChips(strip.devices, s.devices);
 
   const active = s.ride.active;
   $("numbers").hidden = !active;
   $("idle").hidden = active;
   if (!active) return;
-  paused = !!s.ride.paused;
+  paused = showPause({ title: $("paused-title"), why: $("paused-why"), resume: $("resume"), pause: $("pause") },
+    s.ride, !!store.workout.climb);
   $("paused").hidden = !paused;
-  const why = s.ride.auto_paused;
-  $("paused-title").textContent = why === "waiting" ? "Pedal to start" : why === "stopped" ? "Paused · pedal to go on" : "Paused";
-  $("paused-why").textContent = why === "waiting" ? "The workout clock starts with your first pedal strokes"
-    : why === "stopped" ? "You stopped pedalling · nothing is recorded · auto-pause can be switched off on the ready screen"
-    : "Workout clock stopped · trainer released · nothing is recorded";
-  $("resume").firstChild.textContent = why === "waiting" ? "Start now " : "Resume ";
-  $("pause").firstChild.textContent = paused ? "Resume " : "Pause ";
   const wasDone = rideDone;
   rideDone = w.done;
   if (rideDone && !wasDone) dock.show();
@@ -231,7 +225,7 @@ function render(store) {
   $("badge").style.color = "";
 
   if (climb) { // the road decides: gradient here, distance and height still to go
-    $("badge").textContent = climb.top ? "AT THE TOP" : `CLIMB · ${signedGrade(climb.grade)} %`;
+    $("badge").textContent = climb.top ? "AT THE TOP" : `CLIMB · ${grade(climb.grade)} %`;
     $("badge").style.background = climb.top ? "" : gradeColor(climb.grade);
     $("countdown").textContent = climb.top ? height(climb.ascent) : km(climb.left);
     $("next").textContent = climb.top ? "Climb complete" : `To the top · ${height(climb.ascent - climb.climbed)} to climb`;
@@ -263,7 +257,7 @@ function render(store) {
   $("power-label").textContent = s.power_zone ? `Power · Z${s.power_zone}` : "Power";
   const target = climb || open ? null : w.target;
   const kmh = climb ? climb.speed * 3.6 : open ? metric(s, "speed") : null;
-  $("target-line").textContent = target != null ? `Target ${target} W · ${signed(w.diff)} W`
+  $("target-line").textContent = target != null ? `Target ${target} W · ${signed(w.diff, 0)} W`
     : kmh != null ? `${inSpeed(kmh).toFixed(1)} ${speedUnit()}${open ? " (est.)" : ""}` : "";
   $("target-bar").hidden = target == null; // no target, no empty bar
   if (target != null) drawTargetBar($("target-bar"), s.power, target, ftp);

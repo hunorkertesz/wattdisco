@@ -326,6 +326,7 @@ are in [`PRIVACY.md`](PRIVACY.md).
 uv run pytest                      # the tests; everything runs on simulated sensors
 ```
 
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): how to change something, with recipes for the common cases.
 - [`CLAUDE.md`](CLAUDE.md): what each screen does and the rules the app follows.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): how the code is laid out, the API and the data formats.
 - The UI is plain HTML, CSS and JavaScript in `src/wattdisco/web/`, served by FastAPI and shown in a pywebview window.

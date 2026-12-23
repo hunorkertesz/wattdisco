@@ -8,7 +8,6 @@ from wattdisco.core.bus import Bus
 from wattdisco.core.clock import ManualClock
 from wattdisco.models import Device, TrainerCommand
 
-
 REAL_RUN = sources.LiveSensor.run
 
 
@@ -164,6 +163,45 @@ def test_any_error_while_connecting_is_tried_again(monkeypatch):
         task = asyncio.create_task(REAL_RUN(sources.LiveSensor(device, object(), Bus(), ManualClock())))
         await asyncio.sleep(0.1)
         assert not task.done() and device.state == "lost" and len(tries) > 1
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(go())
+
+
+def test_a_trainer_that_gives_no_control_is_asked_again(monkeypatch):
+    class Busy(RefusingTrainer):
+        asked = 0
+
+        async def write_gatt_char(self, uuid, data, response=True):
+            if data[0] == 0x00:
+                self.asked += 1
+                if self.asked == 1:  # another app still holds it
+                    asyncio.get_running_loop().call_soon(self.callback, None, bytearray([0x80, 0x00, 0x05]))
+                    return
+            await super().write_gatt_char(uuid, data, response)
+
+    monkeypatch.setattr(sources, "SETUP_RETRY", 0.02)
+    bus, said = Bus(), []
+    bus.subscribe("trainer_status", lambda s: said.append((s.ok, s.message)))
+    client = Busy()
+    trainer_loop(client, TrainerCommand("erg", 200), 0.1, bus)
+    assert client.asked == 2 and client.targets == [200]
+    assert said[0][0] is False and said[0][1].startswith("no trainer control: ") and len(said[0][1]) > 20
+    assert said[-1] == (True, "ok")
+
+
+def test_a_device_found_again_connects_with_what_the_scan_just_saw():
+    first, second = object(), object()
+    device = Device("pm", "PM", {"power"})
+
+    async def go():
+        manager = BleManager(wanted=["pm"], found=[(device, first, -60)])
+        task = asyncio.create_task(manager.run(Bus(), ManualClock()))
+        await asyncio.sleep(0.01)
+        assert manager._sensors["pm"].ble_device is first
+        await manager._add_found([(Device("pm", "PM", {"power"}), second, -50)])
+        assert manager._sensors["pm"].ble_device is second
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 

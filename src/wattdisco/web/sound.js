@@ -1,9 +1,11 @@
 // Sound cues, made in the browser with Web Audio: plain tones, no sound files, so nothing to license.
-// On or off is one of the app's settings, so it outlives the window (and any browser used with `serve`). Silent until the rider has clicked, tapped or pressed a key in this
-// window, so a page nobody is using never makes a sound (some embedded browsers would play without it);
-// until then `blocked()` is true and the page can say so. A ride replayed faster than real time is silent.
+// On or off is one of the app's settings, so it outlives the window (and any browser used with `serve`). Silent
+// until the rider has clicked, tapped or pressed a key in this window, so a page nobody is using never makes a sound
+// (some embedded browsers would play without it); until then `blocked()` is true and the page can say so. A ride
+// replayed faster than real time is silent.
 
 import { el } from "/components.js";
+import { saveSettings } from "/util.js";
 
 let ctx = null;
 let on = null; // null until the settings are known: silent
@@ -33,8 +35,7 @@ function apply(value) {
 export function setSound(value) {
   apply(value);
   if (on) audio();
-  return fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sound: value }) }).catch(() => {});
+  return saveSettings({ sound: value }).catch(() => {});
 }
 
 /** Stop whatever is sounding, at once. */
@@ -151,10 +152,10 @@ export function rideCues() {
   let heard = { index: null, done: null, ride: null };
   let plan = null; // { ride, index, end (audio time), last (no next phase: the end notes), nodes }
 
-  const cancel = () => {
+  const silence = () => { // take the tones lined up off the audio clock
     for (const n of plan?.nodes ?? []) { try { n.stop(); n.disconnect(); } catch { /* already over, or audio closed */ } }
-    plan = null;
   };
+  const cancel = () => { silence(); plan = null; };
   const now = () => ctx?.currentTime ?? 0;
   const ended = () => plan && plan.end <= now() + LATE; // the phase change has sounded (or is sounding)
 
@@ -167,7 +168,7 @@ export function rideCues() {
     const before = plan && plan.ride === ride && plan.index === w.index && plan.last === last ? plan : null;
     if (before && (before.end <= end + 0.08 || before.end <= t + LATE)) return; // as lined up, or already sounded
     const sounded = (k) => before && before.end - k <= t; // that tick has played: never twice
-    for (const n of plan?.nodes ?? []) { try { n.stop(); n.disconnect(); } catch { /* already over */ } }
+    silence();
     const nodes = [];
     if (!last) {
       for (let k = COUNT_IN; k >= 1; k--) {

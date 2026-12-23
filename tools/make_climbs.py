@@ -84,7 +84,7 @@ def overpass(query: str, cache: Path) -> dict:
     if cache.exists() and cache.stat().st_size:
         return json.loads(cache.read_text())
     wait = 10
-    for attempt in range(8):
+    for _ in range(8):
         for url in OVERPASS:
             try:
                 body = urllib.request.urlopen(urllib.request.Request(

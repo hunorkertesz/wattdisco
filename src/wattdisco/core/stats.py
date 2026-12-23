@@ -12,6 +12,7 @@ Power load numbers (Watt Disco's own names):
 
 import math
 from collections.abc import Iterable, Sequence
+from itertools import accumulate
 
 from wattdisco.config import HR_ZONE_NAMES, ZONE_NAMES, hr_zone_of, zone_of
 
@@ -27,20 +28,24 @@ REST_KINDS = {"warmup", "cooldown", "recovery", "free"}
 
 
 def present(xs: Iterable) -> list:
+    """The values that are there."""
     return [x for x in xs if x is not None]
 
 
 def mean(xs: Iterable) -> float | None:
+    """The average of the values that are there, or None without any."""
     v = present(xs)
     return sum(v) / len(v) if v else None
 
 
 def maximum(xs: Iterable):
+    """The highest of the values that are there, or None without any."""
     v = present(xs)
     return max(v) if v else None
 
 
 def weighted_power(power: Sequence[int | None]) -> float | None:
+    """The steady power that would have cost as much: hard seconds count more (see the top of this file)."""
     p = present(power)
     if len(p) < WEIGHTED_WINDOW:
         return mean(p)
@@ -53,20 +58,24 @@ def weighted_power(power: Sequence[int | None]) -> float | None:
 
 
 def intensity(wp: float | None, ftp: int) -> float | None:
+    """Weighted power as a share of FTP: 1.0 is an hour's best effort."""
     return None if wp is None else wp / ftp
 
 
 def training_load(seconds: int, wp: float | None, ftp: int) -> float | None:
+    """How much the ride took out of you: one hour at FTP is 100."""
     if wp is None or not seconds:
         return None
     return seconds / 3600 * (wp / ftp) ** 2 * 100
 
 
 def variability_index(wp: float | None, avg: float | None) -> float | None:
+    """1.0 for a perfectly even ride, higher the more the power went up and down."""
     return None if wp is None or not avg else wp / avg
 
 
 def on_target_pct(power: Sequence, target: Sequence, band: float = ON_TARGET_BAND) -> float | None:
+    """Share of the seconds with a target that were within the band, %."""
     pairs = [(p, t) for p, t in zip(power, target) if p is not None and t]
     if not pairs:
         return None
@@ -118,18 +127,19 @@ def hr_recovery(ticks: Sequence[dict], ftp: int) -> dict | None:
     """Heart rate recovery: how many beats per minute heart rate falls in the 60 s after a hard effort.
 
     An effort ends where the previous 60 s and the previous 10 s both averaged at least 85 % of FTP and the next
-    10 s fall under 65 %: at the last such second that was itself at 85 % or more. It counts when the minute after it was easy (under 70 % of FTP), had no
-    pause and has heart rate. `from` is the highest heart rate within 5 s of the end, `to` the heart rate 60 s
-    after the end (3 s average), `drop30` the fall after 30 s. The ride's figure is its last such effort; every
-    effort is in `efforts`."""
+    10 s fall under 65 %: at the last such second that was itself at 85 % or more. It counts when the minute after
+    it was easy (under 70 % of FTP), had no pause and has heart rate. `from` is the highest heart rate within 5 s of
+    the end, `to` the heart rate 60 s after the end (3 s average), `drop30` the fall after 30 s. The ride's figure
+    is its last such effort; every effort is in `efforts`."""
     power = [t.get("power") for t in ticks]
     hr = [t.get("hr") for t in ticks]
     n = len(ticks)
+    work = [0, *accumulate(p or 0 for p in power)]  # up to each second, so any average is one subtraction
 
     def avg(lo: int, hi: int) -> float | None:  # mean power of ticks lo..hi-1, a missing second as 0
         if lo < 0 or hi > n or hi <= lo:
             return None
-        return sum(p or 0 for p in power[lo:hi]) / (hi - lo)
+        return (work[hi] - work[lo]) / (hi - lo)
 
     def hr_at(i: int) -> float | None:
         v = [h for h in hr[max(0, i - 1):i + 2] if h]
@@ -137,7 +147,8 @@ def hr_recovery(ticks: Sequence[dict], ftp: int) -> dict | None:
 
     hard, easy = HRR_EFFORT * ftp, HRR_EASY * ftp
     efforts = []
-    def ends(i: int) -> bool:
+
+    def ends(i: int) -> bool:  # an effort can end at second i
         last60, last10, next10 = avg(i - 59, i + 1), avg(i - 9, i + 1), avg(i + 1, i + 11)
         return next10 is not None and last60 >= hard and last10 >= hard and next10 < 0.65 * ftp
 
@@ -169,6 +180,7 @@ def hr_recovery(ticks: Sequence[dict], ftp: int) -> dict | None:
 
 
 def time_in_zones(power: Sequence, ftp: int) -> list[dict]:
+    """Seconds in each power zone."""
     seconds = [0] * len(ZONE_NAMES)
     for p in present(power):
         seconds[zone_of(p, ftp) - 1] += 1
@@ -176,6 +188,7 @@ def time_in_zones(power: Sequence, ftp: int) -> list[dict]:
 
 
 def time_in_hr_zones(hr: Sequence, tops: list[int]) -> list[dict]:
+    """Seconds in each heart rate zone; `tops` are the zones' upper limits, bpm."""
     seconds = [0] * len(HR_ZONE_NAMES)
     for h in present(hr):
         seconds[hr_zone_of(h, tops) - 1] += 1
@@ -295,14 +308,14 @@ def per_second(samples: Sequence[tuple[float, float]], seconds: int) -> list[flo
 
 
 def pearson(xs: Sequence, ys: Sequence) -> float | None:
+    """How closely two series move together, -1 to 1, over the seconds where both have a value."""
     pairs = [(x, y) for x, y in zip(xs, ys) if x is not None and y is not None]
     if len(pairs) < 3:
         return None
-    mx = mean(x for x, _ in pairs)
-    my = mean(y for _, y in pairs)
-    sxy = sum((x - mx) * (y - my) for x, y in pairs)
-    sxx = sum((x - mx) ** 2 for x, _ in pairs)
-    syy = sum((y - my) ** 2 for _, y in pairs)
+    mx = sum(x for x, _ in pairs) / len(pairs)
+    my = sum(y for _, y in pairs) / len(pairs)
+    dx, dy = [x - mx for x, _ in pairs], [y - my for _, y in pairs]
+    sxy, sxx, syy = math.sumprod(dx, dy), math.sumprod(dx, dx), math.sumprod(dy, dy)
     return sxy / math.sqrt(sxx * syy) if sxx and syy else None
 
 

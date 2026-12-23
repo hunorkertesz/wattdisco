@@ -1,36 +1,12 @@
 // Progress across rides: fitness / fatigue / form, power curve, FTP history, power sources over weeks.
 import { chipGroup, criticalPowerLine, driftText, effortColor, el, infoButton, loading, renderStrip, zoomButton } from "/components.js";
+import { COLORS as C, fit, font } from "/canvas.js";
+import { EFFORTS, api, dayText, duration, effortLength as dur, hoursText as hours, recall, remember, signed } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "progress" });
 
-const C = {
-  cyan: "#3DD9FF", pink: "#FF3D81", yellow: "#FFC93C", teal: "#36E3C4", white: "#FFF6E5",
-  muted: "#B6A9D4", line: "#2A1A44", lineStrong: "#3A2660",
-};
 const DAY = 86400e3;
-const pref = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
-const dayText = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const signed = (v, digits = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(digits);
-const dur = (s) => (s < 60 ? `${s} s` : `${s / 60} min`);
-
-function fit(canvas) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-  }
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  return { ctx, w, h };
-}
-function font(ctx, size = 11) { // never under 11 px, as the page text
-  ctx.font = `${Math.max(11, size)}px "Martian Mono", ui-monospace, monospace`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0.5px";
-}
 function niceStep(range, lines) {
   for (const s of [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500]) if (range / s <= lines) return s;
   return 1000;
@@ -107,7 +83,7 @@ function setView(key, canvas, next, redraw) {
   const g = geo.get(canvas);
   const [b0, b1] = g.base().map((v) => toLin(v, g.log));
   let [a, b] = next.map((v) => toLin(v, g.log));
-  const minSpan = toLin(g.min, false) * (g.log ? 1 : 1);
+  const minSpan = g.min; // on the same scale as a and b
   if (b - a < minSpan) { const mid = (a + b) / 2; a = mid - minSpan / 2; b = mid + minSpan / 2; }
   if (b - a >= b1 - b0) { delete view[key]; redraw(); return; }
   if (a < b0) { b += b0 - a; a = b0; }
@@ -168,6 +144,14 @@ function interactive(key, canvas, redraw) {
   canvas.addEventListener("pointercancel", end);
   canvas.addEventListener("dblclick", () => { delete view[key]; redraw(); });
 }
+// A click opens the ride of the point under the pointer (none: nothing). The click that ends a drag does not count.
+function opens(canvas, ride) {
+  canvas.style.cursor = ride ? "pointer" : "";
+  canvas.onclick = () => {
+    if (canvas.dataset.dragged) delete canvas.dataset.dragged;
+    else if (ride) location.href = `/summary.html?ride=${encodeURIComponent(ride)}`;
+  };
+}
 // the small box next to the nearest point
 function tip(canvas, lines, px, py) {
   const t = canvas.parentElement?.querySelector(".chart-tip");
@@ -201,12 +185,12 @@ function clip(ctx, left, top, right, bottom) {
   title.after(infoButton(info, "What fitness, fatigue and form mean"));
   title.closest(".tile").append(info);
 }
-const data = await loading(fetch("/api/progress").then((r) => r.json()));
+const data = await loading(api("GET", "/api/progress"));
 document.getElementById("prog-empty").hidden = (data.rides ?? 1) > 0;
 const RANGES = [{ value: "42", label: "6 W" }, { value: "91", label: "3 M" }, { value: "365", label: "1 Y" }, { value: "all", label: "All" }];
-let range = pref("wd.progress.range", "91");
+let range = recall("wd.progress.range", "91");
 const rangeGroup = chipGroup(RANGES, { value: range, label: "Time range",
-  onChange: (v) => { range = v; keep("wd.progress.range", v); drawAll(); } });
+  onChange: (v) => { range = v; remember("wd.progress.range", v); drawAll(); } });
 $("range").replaceWith(rangeGroup);
 
 const today = new Date(new Date().toDateString()).getTime();
@@ -221,10 +205,9 @@ const at = (iso) => new Date(new Date(iso).toDateString()).getTime(); // local m
 
 // ---------- time in zones per week ----------
 const EFFORT = [["Easy", "Zones 1 and 2", [0, 1], "#1FFF8A"], ["Medium", "Zones 3 and 4: tempo and sweet spot", [2, 3], "#FFC93C"], ["Hard", "Zones 5 and 6: threshold and above", [4, 5], "#FF2D55"]];
-const hours = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")}` : `${Math.round(s / 60)} min`);
-let fitView = pref("wd.progress.fitView", "fitness"), weekHover = null;
+let fitView = recall("wd.progress.fitView", "fitness"), weekHover = null;
 $("fit-view").replaceWith(chipGroup([{ value: "fitness", label: "Fitness" }, { value: "zones", label: "Zones" }],
-  { value: fitView, label: "Fitness, or time in zones per week", onChange: (v) => { fitView = v; keep("wd.progress.fitView", v); drawFitness(); } }));
+  { value: fitView, label: "Fitness, or time in zones per week", onChange: (v) => { fitView = v; remember("wd.progress.fitView", v); drawFitness(); } }));
 function drawWeeks() {
   const all = (data.weeks ?? []).map((k) => ({ ...k, t: at(`${k.week}T00:00`), parts: EFFORT.map(([, , z]) => z.reduce((a, i) => a + (k.seconds[i] ?? 0), 0)) }));
   const from = all.length ? rangeFrom(all[0].t) - 6 * DAY : 0;
@@ -348,14 +331,14 @@ function drawFitness() {
 
 // ---------- power curve ----------
 const CURVE_RANGES = [{ value: "all", label: "All" }, { value: "90", label: "90 d" }, { value: "28", label: "28 d" }];
-let curveRange = pref("wd.progress.curve", "all");
+let curveRange = recall("wd.progress.curve", "all");
 const curveGroup = chipGroup(CURVE_RANGES, { value: curveRange, label: "Power curve period",
-  onChange: (v) => { curveRange = v; keep("wd.progress.curve", v); drawCurve(); } });
+  onChange: (v) => { curveRange = v; remember("wd.progress.curve", v); drawCurve(); } });
 $("curve-range").replaceWith(curveGroup);
 // The panel shows the curve or the records timeline (each time a best 5 s, 1 min, 5 min or 20 min was beaten).
-let curveView = pref("wd.progress.curveView", "curve");
+let curveView = recall("wd.progress.curveView", "curve");
 $("curve-view").replaceWith(chipGroup([{ value: "curve", label: "Curve" }, { value: "records", label: "Records" }, { value: "tired", label: "Tired" }],
-  { value: curveView, label: "Power curve, records or power when tired", onChange: (v) => { curveView = v; keep("wd.progress.curveView", v); drawCurve(); } }));
+  { value: curveView, label: "Power curve, records or power when tired", onChange: (v) => { curveView = v; remember("wd.progress.curveView", v); drawCurve(); } }));
 const TICKS = [1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600];
 const TICK_LABEL = { 1: "1s", 5: "5s", 15: "15s", 30: "30s", 60: "1m", 120: "2m", 180: "3m", 300: "5m", 600: "10m", 1200: "20m", 1800: "30m", 3600: "60m" };
 let curveHover = null;
@@ -371,7 +354,7 @@ function drawCurve() {
   const allTime = data.curve.all ?? [];
   const bySec = Object.fromEntries(points.map((p) => [p.seconds, p]));
   const kg = data.weight_kg;
-  $("efforts").replaceChildren(...[5, 60, 300, 1200].map((s) => {
+  $("efforts").replaceChildren(...EFFORTS.map((s) => {
     const p = bySec[s];
     const best = p ? el("b", { text: String(Math.round(p.watts)) }, el("small", { text: "W" })) : el("b", { text: "--" });
     const body = [el("span", { class: "mono", text: dur(s) }), best,
@@ -406,7 +389,7 @@ function drawCurve() {
   clip(ctx, left, top, right, bottom);
   if (curveRange !== "all") glowLine(ctx, allTime.map((p) => [lx(p.seconds), y(p.watts)]), C.muted, 1.5, [4, 4]);
   glowLine(ctx, points.map((p) => [lx(p.seconds), y(p.watts)]), C.cyan, 2.5);
-  for (const p of points) if ([5, 60, 300, 1200].includes(p.seconds)) {
+  for (const p of points) if (EFFORTS.includes(p.seconds)) {
     ctx.beginPath(); ctx.arc(lx(p.seconds), y(p.watts), 3.5, 0, 2 * Math.PI);
     ctx.fillStyle = C.pink; ctx.shadowColor = C.pink; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
   }
@@ -420,8 +403,7 @@ function drawCurve() {
       `${hp.name} · ${dayText(hp.date)}`, curveRange !== "all" && ever ? `Best ever ${Math.round(ever.watts)} W` : "", "Click: open that ride"]
       .filter(Boolean), lx(hp.seconds), y(hp.watts));
   } else tip(canvas, null);
-  canvas.style.cursor = hp ? "pointer" : "";
-  canvas.onclick = () => { if (canvas.dataset.dragged) { delete canvas.dataset.dragged; return; } if (hp) location.href = `/summary.html?ride=${encodeURIComponent(hp.ride)}`; };
+  opens(canvas, hp?.ride);
   onHover(canvas, () => points.map((p) => lx(p.seconds)), (i) => { if (i !== curveHover) { curveHover = i; drawCurve(); } });
 }
 
@@ -449,7 +431,7 @@ function recordSpark(line) {
 function drawRecords() {
   const rec = data.records ?? {};
   const kg = data.weight_kg;
-  $("records").replaceChildren(...[5, 60, 300, 1200].map((sec) => {
+  $("records").replaceChildren(...EFFORTS.map((sec) => {
     const line = rec[String(sec)] ?? [];
     const now = line.at(-1);
     return el("section", { class: "rec", style: now ? `--zone:${effortColor(now.watts, data.ftp_now)}` : "" },
@@ -463,7 +445,7 @@ function drawRecords() {
             el("b", { text: `${Math.round(e.watts)} W` }),
             e.previous != null ? el("span", { class: "rec__gain", text: `+${Math.round(e.watts - e.previous)} W` })
               : el("span", { class: "rec__gain rec__gain--first", text: "first" })),
-          el("span", { class: "when", text: new Date(e.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" }) }))))
+          el("span", { class: "when", text: dayText(e.date, "2-digit") }))))
         : el("p", { class: "empty mono rec__none", text: "No ride long enough yet" }));
   }));
 }
@@ -499,7 +481,7 @@ function drawFtp() {
       el("b", { text: `${e.ftp} W` }),
       el("span", { class: change == null ? "" : change > 0 ? "up" : "down", text: change == null ? "" : `${change > 0 ? "▲" : "▼"} ${Math.abs(change)} W` }),
       el("span", { class: `src-tag${["ramp", "20min"].includes(e.source) ? " src-tag--test" : e.source === "best20" ? " src-tag--best20" : ""}`, text: SOURCE[e.source] ?? e.source }),
-      el("span", { class: "when" }, new Date(e.t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+      el("span", { class: "when" }, dayText(e.t, "numeric"),
         e.ride ? el("span", {}, " · ", el("a", { href: `/summary.html?ride=${encodeURIComponent(e.ride)}`, text: "the ride ›" })) : null,
         e.rebuilt ? el("span", { title: "Worked out from your rides: the FTP each ride started with" }, " · from your rides") : null));
   }));
@@ -535,11 +517,10 @@ function drawFtp() {
   if (e) {
     const change = e.from == null ? null : e.ftp - e.from;
     tip(canvas, [`${e.ftp} W`, change == null ? "Starting FTP" : `${change > 0 ? "+" : "−"}${Math.abs(change)} W · ${SOURCE[e.source] ?? e.source}`,
-      new Date(e.t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }), e.ride ? "Click: open that ride" : ""]
+      dayText(e.t, "numeric"), e.ride ? "Click: open that ride" : ""]
       .filter(Boolean), x(e.t), y(e.ftp));
   } else tip(canvas, null);
-  canvas.style.cursor = e?.ride ? "pointer" : "";
-  canvas.onclick = () => { if (canvas.dataset.dragged) { delete canvas.dataset.dragged; return; } if (e?.ride) location.href = `/summary.html?ride=${encodeURIComponent(e.ride)}`; };
+  opens(canvas, e?.ride);
   onHover(canvas, () => shown.map((s) => x(s.t)), (i) => { const n = i == null ? null : shown[i].t; if (n !== ftpHover) { ftpHover = n; drawFtp(); } });
 }
 let ftpHover = null;
@@ -578,6 +559,7 @@ function drawSources() {
   interactive("src", canvas, drawSources);
   const { ctx, w, h } = fit(canvas);
   const rides = p.rides.filter((r) => r.diff_pct != null).map((r) => ({ ...r, t: new Date(r.date).getTime() }));
+  if (!rides.length) return; // both were there, but never in the same second
   const left = 44, right = w - 10, top = 8, bottom = h - 22;
   const [from, to] = domain("src", canvas, () => [Math.min(rangeFrom(at(rides[0].date)), at(rides[0].date)), today + DAY], { min: 7 * DAY });
   geo.get(canvas).left = left; geo.get(canvas).right = right;
@@ -606,8 +588,7 @@ function drawSources() {
     `Lag ${hr.lag_s == null ? "--" : `${signed(hr.lag_s, 2)} s`}`, Math.abs(hr.diff_pct) <= 2 ? "Within ±2 %" : "Outside ±2 %", "Click: open that ride"],
     x(hr.t), y(hr.diff_pct));
   else tip(canvas, null);
-  canvas.style.cursor = hr ? "pointer" : "";
-  canvas.onclick = () => { if (canvas.dataset.dragged) { delete canvas.dataset.dragged; return; } if (hr) location.href = `/summary.html?ride=${encodeURIComponent(hr.ride)}`; };
+  opens(canvas, hr?.ride);
   onHover(canvas, () => shown.map((r) => x(r.t)), (i) => { if (i !== srcHover) { srcHover = i; drawSources(); } });
 }
 
@@ -619,8 +600,6 @@ function drawClimbs() {
   $("climbs-panel").hidden = !climbs.length;
   document.querySelector(".grid").classList.toggle("grid--climbs", climbs.length > 0);
   if (!climbs.length) return;
-  const clock = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
-    : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
   $("climbs-count").textContent = `${climbs.length} climb${climbs.length === 1 ? "" : "s"}`;
   $("climbs-list").replaceChildren(...climbs.map((c) => {
     const b = c.best;
@@ -628,9 +607,9 @@ function drawClimbs() {
     return el("li", {},
       el("span", { class: "climbs__name", text: c.name ?? c.workout_id, title: c.name ?? "" }),
       b ? el("a", { class: "climbs__time", href: `/summary.html?ride=${encodeURIComponent(b.id)}`, title: "Open that ride",
-        text: `${clock(b.seconds)} ★` }) : el("span", { class: "climbs__time is-none", text: "not at the top yet" }),
+        text: `${duration(b.seconds)} ★` }) : el("span", { class: "climbs__time is-none", text: "not at the top yet" }),
       el("span", { class: "when" },
-        b ? `${dayText(new Date(b.started).getTime())} · ${b.w_per_kg?.toFixed(2) ?? "--"} W/kg · VAM ${b.vam ?? "--"} m/h`
+        b ? `${dayText(b.started)} · ${b.w_per_kg?.toFixed(2) ?? "--"} W/kg · VAM ${b.vam ?? "--"} m/h`
           + (b.difficulty < 1 ? ` · difficulty ${Math.round(b.difficulty * 100)} %` : "") : "",
         el("span", { class: "climbs__tries", text: b ? ` · ${tries}` : tries })));
   }));

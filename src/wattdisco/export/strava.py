@@ -10,12 +10,12 @@ Tokens from the sign-in are stored in data/strava_tokens.json, readable only by
 the owner, and refreshed automatically before they expire. Uploads always go
 straight to Strava.
 
-All calls here block (stravalib uses requests): run them in a thread.
+All calls here block (stravalib uses requests): run them in a thread. stravalib takes a quarter of a second to
+load, so it is imported when it is first needed and the app opens without waiting for it.
 """
 
 import base64
 import json
-import ssl
 import logging
 import os
 import re
@@ -27,14 +27,17 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dotenv import dotenv_values
 
+from wattdisco.core.net import tls_context
+
+if TYPE_CHECKING:
+    from stravalib import Client
+
 # stravalib warns when a client has no refresh details; this module refreshes tokens itself.
 os.environ.setdefault("SILENCE_TOKEN_WARNINGS", "true")
-
-from stravalib import Client  # noqa: E402
-from stravalib.exc import ActivityUploadFailed  # noqa: E402
 
 TOKEN_FILE = "strava_tokens.json"
 log = logging.getLogger(__name__)
@@ -60,12 +63,17 @@ ATHLETES_FULL = ("Watt Disco's Strava connection is full for now: Strava lets it
                  "approves more. Save the .fit file and upload it at strava.com/upload in the meantime.")
 
 
+UNREADABLE = "stored Strava sign-in is unreadable, please connect again"
+
+
 class StravaError(Exception):
     """Something the user should see, in plain words."""
 
 
 @dataclass(frozen=True)
 class StravaKeys:
+    """Which Strava app signs the rider in: their own (with its secret) or the shared one (through the relay)."""
+
     client_id: int
     client_secret: str | None = None  # own app: the secret stays in this process
     relay_url: str | None = None  # shared app: the relay holds the secret
@@ -76,7 +84,7 @@ class StravaKeys:
 
 
 def _relay_ok(url: str) -> bool:
-    return url.startswith("https://") or url.startswith(("http://127.0.0.1", "http://localhost"))
+    return url.startswith(("https://", "http://127.0.0.1", "http://localhost"))
 
 
 def load_keys(env_file: Path, shared_id: int | None = SHARED_CLIENT_ID,
@@ -98,23 +106,12 @@ def load_keys(env_file: Path, shared_id: int | None = SHARED_CLIENT_ID,
     return None
 
 
-def _tls() -> ssl.SSLContext:
-    """Certificates from certifi, bundled with the app: a built app's own OpenSSL may look for them in a folder
-    that doesn't exist on the rider's computer (the cause of "could not reach" in 1.1.0)."""
-    try:
-        import certifi
-
-        return ssl.create_default_context(cafile=certifi.where())
-    except (ImportError, OSError):
-        return ssl.create_default_context()
-
-
 def relay_post(url: str, payload: dict) -> dict:
     """POST JSON to the relay, return its JSON. Raises StravaError in plain words."""
     request = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
                                      headers={"Content-Type": "application/json", "User-Agent": "wattdisco"})
     try:
-        with urllib.request.urlopen(request, timeout=RELAY_TIMEOUT, context=_tls()) as r:
+        with urllib.request.urlopen(request, timeout=RELAY_TIMEOUT, context=tls_context()) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:
@@ -139,11 +136,11 @@ def revoke_token(client_id: int, client_secret: str, token: str) -> None:
     body = urllib.parse.urlencode({"token": token, "token_type_hint": "refresh_token"}).encode()
     request = urllib.request.Request(REVOKE_URL, data=body, method="POST", headers={
         "Authorization": f"Basic {basic}", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "wattdisco"})
-    with urllib.request.urlopen(request, timeout=RELAY_TIMEOUT, context=_tls()):
+    with urllib.request.urlopen(request, timeout=RELAY_TIMEOUT, context=tls_context()):
         pass  # 200 whether or not the token was still valid; errors raise
 
 
-def use_api_host(client: Client, host: str | None = None) -> Client:
+def use_api_host(client: "Client", host: str | None = None) -> "Client":
     """Point a signed-in client at Strava's API address (API_HOST), when one is set."""
     host = host or API_HOST
     protocol = getattr(client, "protocol", None)
@@ -164,12 +161,20 @@ def activity_url(activity_id: int) -> str:
     return f"https://www.strava.com/activities/{activity_id}"
 
 
+def new_client(access_token: str | None = None) -> "Client":
+    from stravalib import Client
+
+    return Client(access_token=access_token)
+
+
 class Strava:
+    """The rider's Strava connection: signing in, keeping the sign-in fresh, uploading."""
+
     def __init__(
         self,
         keys: StravaKeys | None,
         data_dir: Path,
-        client_factory: Callable[..., Client] = Client,
+        client_factory: Callable[..., "Client"] = new_client,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
         post: Callable[[str, dict], dict] = relay_post,
@@ -195,14 +200,21 @@ class Strava:
         return self.configured and self.token_path.exists()
 
     def status(self) -> dict:
-        athlete = self._tokens().get("athlete", {}) if self.connected else {}
+        """Whether the rider is signed in and how, for the upload page. Never a token."""
+        connected, athlete = self.connected, {}
+        if connected:
+            try:
+                athlete = self._tokens().get("athlete") or {}
+            except StravaError:  # a damaged sign-in file: offer to connect again
+                connected = False
         name = " ".join(x for x in (athlete.get("firstname"), athlete.get("lastname")) if x)
-        return {"configured": self.configured, "connected": self.connected, "athlete": name or None,
+        return {"configured": self.configured, "connected": connected, "athlete": name or None,
                 "mode": self.keys.mode if self.keys else None}
 
     # ---------- sign-in ----------
 
     def authorize_url(self, redirect_uri: str, return_to: str = "/upload.html") -> str:
+        """Strava's sign-in page for this rider. The state in it is checked when they come back."""
         if not self.keys:
             raise StravaError("Strava sign-in is not available in this version")
         state = secrets.token_urlsafe(24)
@@ -210,6 +222,10 @@ class Strava:
         return self._client_factory().authorization_url(
             client_id=self.keys.client_id, redirect_uri=redirect_uri, approval_prompt="auto", scope=SCOPES, state=state
         )
+
+    def cancel_sign_in(self, state: str) -> str:
+        """The rider pressed Cancel on Strava. Returns the page to go back to."""
+        return self._states.pop(state, "/upload.html")
 
     def finish_sign_in(self, code: str, state: str, scope: str) -> str:
         """Exchange the code from Strava's redirect for tokens. Returns the page to go back to."""
@@ -266,8 +282,11 @@ class Strava:
         sport_type: str = "VirtualRide",
         private: bool = True,
     ) -> dict:
+        """Upload one .fit and wait until Strava has read it. Blocking: call it in a thread."""
         if sport_type not in SPORT_TYPES:
             raise StravaError(f"activity type must be one of {list(SPORT_TYPES)}")
+        from stravalib.exc import ActivityUploadFailed
+
         client = self._client()
         try:
             with fit_path.open("rb") as f:
@@ -302,7 +321,8 @@ class Strava:
 
     # ---------- tokens ----------
 
-    def _client(self) -> Client:
+    def _client(self) -> "Client":
+        """A signed-in client; a token about to run out is renewed first."""
         if not self.connected:
             raise StravaError("not connected to Strava")
         tokens = self._tokens()
@@ -320,6 +340,7 @@ class Strava:
 
     @staticmethod
     def _token_dict(access) -> dict:
+        """The three values worth keeping from a sign-in or a renewal, whatever shape they came in."""
         get = access.get if isinstance(access, dict) else lambda k: getattr(access, k)
         try:
             tokens = {"access_token": get("access_token"), "refresh_token": get("refresh_token"),
@@ -332,11 +353,15 @@ class Strava:
 
     def _tokens(self) -> dict:
         try:
-            return json.loads(self.token_path.read_text())
+            tokens = json.loads(self.token_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
-            raise StravaError("stored Strava sign-in is unreadable, please connect again") from e
+            raise StravaError(UNREADABLE) from e
+        if not isinstance(tokens, dict) or not {"access_token", "refresh_token", "expires_at"} <= tokens.keys():
+            raise StravaError(UNREADABLE)
+        return tokens
 
     def _save(self, tokens: dict) -> None:
+        """Write the tokens so that only this user can read them, and all at once."""
         self.token_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.token_path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

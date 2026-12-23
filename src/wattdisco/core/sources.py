@@ -8,6 +8,9 @@ from wattdisco.models import Device
 
 
 class SensorSource(Protocol):
+    """What the app needs from a source of sensors: Bluetooth (ble/sources.py) and the simulator (sim/simulator.py) both
+    fit it. A new transport only has to do the same."""
+
     devices: list[Device]  # everything found, connected or not
     scanning: bool
 

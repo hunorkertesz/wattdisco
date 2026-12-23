@@ -67,6 +67,7 @@
 <script type="module">
 import { chipGroup, effortColor, el, fmtClock, loading, neonSelect, renderStrip, rpeColor, searchWords, toast } from "/components.js";
 import { distance, distanceUnit } from "/units.js";
+import { api, hoursText as hours, recall, remember } from "/util.js";
 document.getElementById("dist-head").textContent = distanceUnit();
 
 const $ = (id) => document.getElementById(id);
@@ -95,10 +96,8 @@ const SORTS = [
   { value: "hrr", label: "HR recovery", key: (r) => r.hrr },
   { value: "duration", label: "Longest", key: (r) => r.duration },
 ];
-const pref = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 
-let period = pref("wd.history.period", "all");
+let period = recall("wd.history.period", "all");
 if (!PERIODS.some((p) => p.value === period)) period = "all";
 // filters for this visit (kept while going to a summary and back)
 const kept = (() => { try { return JSON.parse(sessionStorage.getItem("wd.historyFilters") ?? "{}"); } catch { return {}; } })();
@@ -110,11 +109,12 @@ const keepFilters = () => {
   try { sessionStorage.setItem("wd.historyFilters", JSON.stringify({ period, from, to, workout, sort, tags: [...tags], type, search })); } catch {}
 };
 let rides = [];
+let unread = null; // why the rides could not be read
 let planRides = new Set(); // rides that ticked off a session of the training plan
 
 const periodGroup = chipGroup(PERIODS, { value: period, label: "Period", onChange: (v) => {
   period = v;
-  if (v !== "range") keep("wd.history.period", v);
+  if (v !== "range") remember("wd.history.period", v);
   render();
   if (v === "range" && !from) $("from").focus();
 } });
@@ -142,7 +142,7 @@ $("clear").addEventListener("click", () => {
   sort = "new"; sortPicker.set?.("new");
   type = "all"; typePicker?.set?.("all");
   search = ""; $("search").value = "";
-  if (period === "range") { period = pref("wd.history.period", "all"); if (period === "range") period = "all"; periodGroup.set(period); }
+  if (period === "range") { period = recall("wd.history.period", "all"); if (period === "range") period = "all"; periodGroup.set(period); }
   render();
 });
 
@@ -150,7 +150,6 @@ const num = (v, digits = 0) => (v == null ? "--" : Number(v).toFixed(digits));
 const sameYear = (d) => d.getFullYear() === new Date().getFullYear();
 const dateText = (d) => d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", ...(sameYear(d) ? {} : { year: "numeric" }) });
 const timeText = (d) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-const hours = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(s / 60)} min`);
 
 // Each ride's kind of workout (endurance, sweet spot, …, climb, FTP test), from the workout it rode.
 let categoryOf = {};
@@ -295,11 +294,10 @@ function deleteButton(r) {
   const b = el("button", { class: "del", type: "button", "aria-label": `Delete ${r.name || "ride"}`, title: "Delete ride (undo for a few seconds)", text: "×" });
   b.addEventListener("click", async () => {
     b.disabled = true;
-    const res = await fetch(`/api/rides/${encodeURIComponent(r.id)}`, { method: "DELETE" }).catch(() => null);
-    if (!res?.ok) {
+    try { await api("DELETE", `/api/rides/${encodeURIComponent(r.id)}`); }
+    catch (e) {
       b.disabled = false;
-      b.textContent = "!";
-      b.title = (await res?.json().catch(() => null))?.detail ?? "Could not delete the ride";
+      toast(`Not deleted · ${e.message}`, { warn: true });
       return;
     }
     const wasPlan = planRides.has(r.id);
@@ -307,8 +305,8 @@ function deleteButton(r) {
     planRides.delete(r.id);
     render();
     toast(`Deleted · ${r.name || "Ride"}`, { ms: 8000, action: { label: "Undo", onClick: async () => {
-      const back = await fetch(`/api/rides/${encodeURIComponent(r.id)}/restore`, { method: "POST" }).catch(() => null);
-      if (!back?.ok) { toast("Could not bring it back", { warn: true }); return; }
+      try { await api("POST", `/api/rides/${encodeURIComponent(r.id)}/restore`); }
+      catch (e) { toast(`Not brought back · ${e.message}`, { warn: true }); return; }
       rides = [...rides, r].sort((a, b2) => (a.id < b2.id ? 1 : -1));
       if (wasPlan) planRides.add(r.id);
       render();
@@ -344,7 +342,8 @@ function render() {
   $("empty").hidden = list.length > 0;
   $("empty-ride").hidden = rides.length > 0;
   $("empty-demo").hidden = rides.length > 0;
-  $("empty-text").textContent = !rides.length ? "No rides yet. Your first ride shows up here when it ends."
+  $("empty-text").textContent = unread ? `Your rides could not be read. ${unread}`
+    : !rides.length ? "No rides yet. Your first ride shows up here when it ends."
     : type !== "all" || search || tags.size || workout !== "all" ? "No ride matches. Clear the filters or pick another type."
     : period === "range" ? "No rides between these dates."
     : period !== "all" ? `No rides in the last ${period} days.`
@@ -352,12 +351,11 @@ function render() {
 }
 
 // the three asked for at once, not one after the other
-const json = (url) => fetch(url).then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.status))));
-const [ridesAsked, libAsked] = [json("/api/rides"), json("/api/workouts")];
+const [ridesAsked, libAsked] = [api("GET", "/api/rides"), api("GET", "/api/workouts")];
 libAsked.catch(() => {}); // a failure is handled where it is used
 try {
   rides = await loading(ridesAsked);
-} catch { rides = []; }
+} catch (e) { unread = e.message; }
 planRides = new Set(rides.filter((r) => r.plan).map((r) => r.id)); // each ride says whether it ticked off a session
 let categories = [];
 try {

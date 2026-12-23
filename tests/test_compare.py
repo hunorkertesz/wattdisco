@@ -3,9 +3,9 @@ import io
 
 import pytest
 
+from wattdisco.core import stats
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import ManualClock
-from wattdisco.core import stats
 from wattdisco.core.compare import CompareBench
 from wattdisco.core.recorder import Recorder, load_ride, ride_path
 from wattdisco.models import HrSample, PowerSample
@@ -188,7 +188,7 @@ def test_live_health_recent_difference_verdict_and_alerts():
 def test_ride_state_alerts_match_the_comparison_and_are_worked_out_once_a_second():
     bench, bus, clock = bench_with_ride(seconds=90)
     assert bench.alerts() == bench.snapshot()["alerts"] == []
-    for i in range(70):  # the power meter now reads 10 % high
+    for _ in range(70):  # the power meter now reads 10 % high
         t = clock.now()
         bus.publish("power", PowerSample(t + 0.2, "kickr", 200, 90.0))
         bus.publish("power", PowerSample(t + 0.4, "pm", 220, 90.0))
@@ -232,7 +232,7 @@ def test_readings_a_little_late_are_not_missing():
         assert not [a for a in bench.alerts() if a["kind"] == "missing"]
     empty = 300 - len(bench.channels["power"][0].counts)
     assert empty > 100 and most == 0
-    for i in range(6):  # now it really stops
+    for _ in range(6):  # now it really stops
         clock.advance(1)
         bus.publish("hr", HrSample(clock.now(), "strap", 130))
     assert bench.snapshot()["power"]["sources"][0]["health"]["missing_60s"] >= 4

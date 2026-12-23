@@ -13,6 +13,8 @@ DROPOUT_SECONDS = 5.0
 
 @dataclass
 class DeviceState:
+    """One device as the pages show it."""
+
     id: str
     name: str
     roles: list[str]
@@ -29,6 +31,8 @@ class DeviceState:
 
 @dataclass
 class SessionState:
+    """Everything measured right now, as one plain object for the WebSocket."""
+
     t: float
     smoothing: str
     main_power_id: str | None
@@ -45,6 +49,11 @@ class SessionState:
 
 
 class Session:
+    """The live state: the latest sample of every sensor, which sensors are the main ones, and warnings about silent ones.
+
+    It only listens on the bus. Smoothing happens here, for display; the recorder gets the raw samples.
+    """
+
     def __init__(self, bus: Bus, clock: Clock, smoothing: str = "3s") -> None:
         self.clock = clock
         self.set_smoothing(smoothing)
@@ -133,6 +142,7 @@ class Session:
         return device
 
     def _on_power(self, sample: PowerSample) -> None:
+        """Keep the sample and feed that device's smoothing. The first power source seen becomes the main one."""
         device = self._ensure_device(sample.device_id, "power")
         self._power[sample.device_id] = sample
         self._smoothers.setdefault(sample.device_id, Smoother()).add(sample.t, sample.watts)
@@ -148,6 +158,7 @@ class Session:
             self.main_hr_id = sample.device_id
 
     def _on_metric(self, sample: MetricSample) -> None:
+        """Keep an extra value (core temperature, …) if this version knows it."""
         info = CATALOG.get(sample.metric)
         if info is None:
             return  # a metric this version does not know
@@ -190,6 +201,7 @@ class Session:
         return sample
 
     def snapshot(self) -> SessionState:
+        """The state now. A main sensor that is lost or silent gives no value, and an alert says so."""
         now = self.clock.now()
         devices: list[DeviceState] = []
         alerts: list[str] = []

@@ -14,6 +14,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from datetime import datetime
 from pathlib import Path
 
@@ -21,7 +22,7 @@ MANIFEST = "watt-disco-backup.json"
 FORMAT = 1
 FILES = ("settings.json", "ftp_history.json", "plan.json")
 FOLDERS = ("rides", "workouts", "plans")
-NAME = re.compile(r"^(settings\.json|ftp_history\.json|plan\.json|(rides|workouts|plans)/[A-Za-z0-9._-]{1,120})$")
+NAME = re.compile(r"^(settings\.json|ftp_history\.json|plan\.json|(rides|workouts|plans)/[A-Za-z0-9][A-Za-z0-9._-]{0,119})$")
 MAX_TOTAL = 4_000_000_000  # bytes once unpacked: far above years of rides, well below a zip bomb
 MAX_FILES = 200_000
 
@@ -31,6 +32,7 @@ class BackupError(ValueError):
 
 
 def _members(data_dir: Path) -> list[tuple[str, Path]]:
+    """Every file a backup holds: its name in the .zip and where it is."""
     out = [(name, data_dir / name) for name in FILES if (data_dir / name).is_file()]
     for folder in FOLDERS:
         base = data_dir / folder
@@ -67,7 +69,9 @@ def restore_backup(data_dir: Path, data: bytes, app_version: str = "") -> dict:
             raise BackupError("that file isn't a Watt Disco backup (no backup manifest inside)")
         try:
             manifest = json.loads(z.read(MANIFEST))
-        except (ValueError, KeyError) as e:
+            if not isinstance(manifest, dict):
+                raise ValueError("not a manifest")
+        except (ValueError, KeyError, RuntimeError, zipfile.BadZipFile, zlib.error) as e:
             raise BackupError("the backup's manifest can't be read") from e
         if manifest.get("format") != FORMAT:
             raise BackupError("this backup was made by a newer Watt Disco; update the app first")
@@ -77,6 +81,13 @@ def restore_backup(data_dir: Path, data: bytes, app_version: str = "") -> dict:
             raise BackupError(f"the backup has a file Watt Disco doesn't use: {bad[0]}")
         if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_TOTAL:
             raise BackupError("the backup is too big to be a Watt Disco backup")
+
+        try:
+            damaged = z.testzip()  # read every file once, so a damaged backup changes nothing
+        except (RuntimeError, zipfile.BadZipFile, zlib.error) as e:
+            raise BackupError("the backup is damaged and can't be restored") from e
+        if damaged:
+            raise BackupError(f"the backup is damaged and can't be restored ({damaged})")
 
         # the data as it is now, so this can be undone
         keep = data_dir / "backups"

@@ -1,17 +1,20 @@
-"""Everything the ride summary screen shows, computed from a recorded ride."""
+"""Everything the ride summary screen shows, computed from a recorded ride.
 
-from collections import Counter
+`build_summary` is the only entry point; core/rides.py keeps its result next to the ride (`<id>.summary.json`), so
+it is worked out once. Seconds are moving seconds (one tick each); a `t` is seconds since the start, pauses included.
+"""
 
 from wattdisco.config import DEFAULT_WEIGHT_KG, HR_METHODS, hr_zone_tops, hr_zones
 from wattdisco.core import effort, hrv, pedal, stats
 from wattdisco.core.recorder import RideData
 from wattdisco.core.speed import virtual_ride
 
-# Bump when the summary gains or changes fields, so cached summaries and .fit files are rebuilt.
-SUMMARY_VERSION = 16  # 10: left/right balance; 11: climbs (recorded distance, height); 12: climb power, W/kg, speed; 13: HR drift halves; 14: climb power by gradient; 15: pedalling, HR recovery, torque per interval; 16: HR drift of the steady part, interval fade, power when tired, efforts found, cadence
+# Bump this whenever the summary or the .fit file gains or changes a field: older cached ones are then rebuilt.
+SUMMARY_VERSION = 17
 
 
 def build_summary(ride: RideData) -> dict:
+    """The whole summary as plain values, ready for JSON. The Apple app builds the same (RideSummary.swift)."""
     meta = ride.meta
     ftp = meta["ftp"]
     ticks = ride.ticks
@@ -60,11 +63,12 @@ def build_summary(ride: RideData) -> dict:
         intervals.append({"index": group[0].get("index"), "kind": kind, "work": kind not in stats.REST_KINDS,
                           **lap(pos, pos + len(group))})
         pos += len(group)
-    # a ride without a workout: its hard efforts, found from the power
-    found = []
+    found = []  # a ride without a workout: its hard efforts, found from the power
     if not climbing and not any(iv["work"] for iv in intervals):
-        found = [{"index": n, "kind": "found", "work": True, **lap(a, b)} for n, (a, b) in enumerate(effort.found_efforts(ticks, ftp))]
+        found = [{"index": n, "kind": "found", "work": True, **lap(a, b)}
+                 for n, (a, b) in enumerate(effort.found_efforts(ticks, ftp))]
     work_ticks = [t for t in ticks if (t.get("kind") or "free") not in stats.REST_KINDS]
+    drift = stats.hr_drift(power, hr, kinds)
     hrr = stats.hr_recovery(ticks, ftp)
     for iv in intervals + found:  # each work interval its own recovery, when the minute after it was easy
         iv["hrr"] = next((e["drop"] for e in (hrr or {}).get("efforts", []) if iv["start_t"] < e["t"] <= iv["end_t"] + 3), None)
@@ -98,15 +102,15 @@ def build_summary(ride: RideData) -> dict:
             "load": stats.training_load(seconds, wp, ftp),
             "vi": stats.variability_index(wp, avg_power),
             "on_target_pct": stats.on_target_pct(power, target),
-            "hr_drift_pct": stats.hr_drift_pct(power, hr, kinds),
+            "hr_drift_pct": drift and drift["pct"],
             "hrr": None if hrr is None else hrr["drop"],
             "avg_torque": pedal.avg_torque(ticks),
         },
         "hr_recovery": hrr,
         "pedalling": pedal.pedalling(ride, ticks, intervals),
-        "hr_drift": stats.hr_drift(power, hr, kinds),
+        "hr_drift": drift,
         "zones": stats.time_in_zones(power, ftp),
-        "hr_zones": _hr_zones(meta, hr),
+        "hr_zones": hr_zone_times(meta, hr),
         "deviation": stats.deviation(power, target),
         "bests": stats.best_efforts(power),
         "dfa": _dfa(ride, span + 1),
@@ -137,7 +141,8 @@ def build_summary(ride: RideData) -> dict:
 
 def _climb(meta: dict, ticks: list[dict]) -> dict:
     """A climb's numbers: how far and how high, whether the top was reached and how fast."""
-    from wattdisco.core.climb import Profile  # here: the summary needs it only for climbs
+    # here: the summary needs it only for climbs
+    from wattdisco.core.climb import Profile
 
     profile = Profile.from_segments(meta["workout"]["climb"]["segments"])
     top = next((i for i, t in enumerate(ticks) if (t.get("distance") or 0) >= profile.length - 0.5), None)
@@ -191,36 +196,14 @@ def _by_grade(ticks: list[dict], weight: float | None) -> list[dict]:
     return out
 
 
-def _left_share(samples: list[tuple[float, float, int]]) -> float | None:
-    """The left pedal's share of the work, %: each sample weighted by its power."""
-    work = sum(w for _, _, w in samples if w > 0)
-    return round(sum(b * w for _, b, w in samples if w > 0) / work, 1) if work else None
-
-
 def _balance(ride: RideData, intervals: list[dict]) -> dict | None:
     """Left/right balance from a dual-sided power meter: the ride, its halves and each work interval."""
-    if not ride.balance:
+    found = pedal.balance(ride)
+    if found is None:
         return None
-    mains = Counter(t.get("main_power_id") for t in ride.ticks if t.get("main_power_id"))
-    device = next((d for d, _ in mains.most_common() if d in ride.balance), None) or max(ride.balance, key=lambda d: len(ride.balance[d]))
-    samples = ride.balance[device]
-    left = _left_share(samples)
-    if left is None:
-        return None
-    mid = (samples[0][0] + samples[-1][0]) / 2
-    per_interval = []
-    for iv in intervals:
-        if not iv["work"]:
-            continue
-        part = [s for s in samples if iv["start_t"] <= s[0] < iv["end_t"]]
-        share = _left_share(part)
-        if share is not None:
-            per_interval.append({"index": iv["index"], "kind": iv["kind"], "left": share, "right": round(100 - share, 1)})
-    first, second = _left_share([s for s in samples if s[0] < mid]), _left_share([s for s in samples if s[0] >= mid])
-    return {"device_id": device, "device": ride.device_name(device), "left": left, "right": round(100 - left, 1),
-            "first_half_left": first, "second_half_left": second,
-            "drift": None if first is None or second is None else round(second - first, 1),
-            "intervals": per_interval}
+    out, samples = found
+    shares = ((iv, pedal.left_right([s for s in samples if iv["start_t"] <= s[0] < iv["end_t"]])) for iv in intervals if iv["work"])
+    return {**out, "intervals": [{"index": iv["index"], "kind": iv["kind"], **share} for iv, share in shares if share]}
 
 
 def _dfa(ride: RideData, seconds: int) -> dict | None:
@@ -233,7 +216,7 @@ def _dfa(ride: RideData, seconds: int) -> dict | None:
     return hrv.dfa_ride(ride, power)
 
 
-def _hr_zones(meta: dict, hr: list) -> dict:
+def hr_zone_times(meta: dict, hr: list) -> dict:
     """Time in heart rate zones, with the zones as they were set when the ride started."""
     z = meta.get("hr_zones") or {"method": "max", "reference": HR_METHODS["max"]["default"]}
     tops = hr_zone_tops(z["method"], z["reference"])
@@ -246,13 +229,10 @@ def _hr_zones(meta: dict, hr: list) -> dict:
 
 def _sources(ride: RideData, seconds: int) -> dict | None:
     """Main power source against the next one, if the ride had two."""
-    mains = Counter(t.get("main_power_id") for t in ride.ticks if t.get("main_power_id"))
-    if not mains or len(ride.power) < 2:
+    a = ride.main_device("main_power_id")
+    if a not in ride.power or len(ride.power) < 2:
         return None
-    a = mains.most_common(1)[0][0]
-    b = next((d for d in ride.power if d != a), None)
-    if a not in ride.power or b is None:
-        return None
+    b = next(d for d in ride.power if d != a)
     diff = stats.source_difference(stats.per_second(ride.power[a], seconds), stats.per_second(ride.power[b], seconds))
     if diff is None:
         return None

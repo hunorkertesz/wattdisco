@@ -54,6 +54,7 @@ class Road:
         self.distance = 0.0  # m
 
     def step(self, power: float | None, dt: float = 1.0) -> float:
+        """Ride `dt` seconds at `power` watts and return the new speed (m/s)."""
         p = max(0.0, power or 0.0) * DRIVETRAIN  # no data counts as coasting
         h = dt / self.SUBSTEPS
         for _ in range(self.SUBSTEPS):

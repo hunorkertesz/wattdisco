@@ -1,23 +1,32 @@
 """Write a recorded ride as a FIT activity file (fit-tool).
 
-Records once per second (power, heart rate, cadence, core temperature, and the
-estimated flat-road speed and distance), one lap per workout phase, one session
-with weighted power, intensity and training load, then the activity. Strava builds its analysis charts on the
-distance stream, so indoor files need the estimated one.
+Records once per second (power, heart rate, cadence, core temperature, and the estimated flat-road speed and
+distance), one lap per workout phase, one session with weighted power, intensity and training load, then the
+activity. Strava builds its analysis charts on the distance stream, so indoor files need the estimated one.
 """
 
 from datetime import datetime, timedelta, timezone
 
 from fit_tool import FitFileBuilder
+from fit_tool.data_message import DataMessage
+from fit_tool.profile.messages import record_message as rec
 from fit_tool.profile.messages.activity_message import ActivityMessage
+from fit_tool.profile.messages.common_fields import TimestampField
 from fit_tool.profile.messages.device_info_message import DeviceInfoMessage
 from fit_tool.profile.messages.event_message import EventMessage
 from fit_tool.profile.messages.file_id_message import FileIdMessage
 from fit_tool.profile.messages.lap_message import LapMessage
-from fit_tool.profile.messages.record_message import RecordMessage
 from fit_tool.profile.messages.session_message import SessionMessage
 from fit_tool.profile.profile_type import (
-    Activity, Event, EventType, FileType, LapTrigger, Manufacturer, SessionTrigger, Sport, SubSport,
+    Activity,
+    Event,
+    EventType,
+    FileType,
+    LapTrigger,
+    Manufacturer,
+    SessionTrigger,
+    Sport,
+    SubSport,
 )
 
 from wattdisco.core import stats
@@ -29,6 +38,20 @@ SUB_SPORTS = {"VirtualRide": SubSport.VIRTUAL_ACTIVITY, "Ride": SubSport.INDOOR_
 PRODUCT_NAME = "Watt Disco"
 FIT_EPOCH_S = 631065600
 CREATOR = 0  # device_index of the device that made the file
+
+
+class _Record(rec.RecordMessage):
+    """One second of the ride, with only the fields build_fit writes (in the profile's order).
+
+    fit-tool's own RecordMessage makes all of the profile's 80 fields, which is most of the time a long ride's
+    file takes. The file is the same, byte for byte."""
+
+    FIELDS = (TimestampField, rec.RecordAltitudeField, rec.RecordHeartRateField, rec.RecordCadenceField,
+              rec.RecordDistanceField, rec.RecordSpeedField, rec.RecordPowerField, rec.RecordCoreTemperatureField)
+
+    def __init__(self) -> None:
+        DataMessage.__init__(self, name=self.NAME, global_id=self.ID,
+                             fields=[field(size=0, growable=True) for field in self.FIELDS])
 
 
 def _message(cls, fields: dict):
@@ -63,6 +86,7 @@ def _local_timestamp(ms: int) -> int:
 
 
 def build_fit(ride: RideData, summary: dict, sport_type: str = "VirtualRide") -> bytes:
+    """The ride as .fit bytes; `summary` is its build_summary, `sport_type` one of SUB_SPORTS."""
     sub_sport = SUB_SPORTS[sport_type]
     started = datetime.fromisoformat(ride.meta["started"]).astimezone(timezone.utc)
     at = lambda t: _ms(started + timedelta(seconds=t))  # noqa: E731
@@ -93,7 +117,7 @@ def build_fit(ride: RideData, summary: dict, sport_type: str = "VirtualRide") ->
         while timer_events and timer_events[0][0] <= t:
             when, kind = timer_events.pop(0)
             fit.add(_message(EventMessage, {"timestamp": at(when), "event": Event.TIMER, "event_type": kind, "event_group": 0}))
-        fit.add(_message(RecordMessage, {
+        fit.add(_message(_Record, {
             "timestamp": at(t),
             "distance": distances[i],
             "speed": speeds[i],
@@ -126,7 +150,7 @@ def build_fit(ride: RideData, summary: dict, sport_type: str = "VirtualRide") ->
             "max_heart_rate": lap["max_hr"],
             "avg_cadence": lap["avg_cadence"],
             "max_cadence": lap["max_cadence"],
-            "total_work": None if lap["avg_power"] is None else lap["avg_power"] * duration,
+            "total_work": None if lap["avg_power"] is None else lap["avg_power"] * lap["seconds"],
             "total_distance": lap["distance"],
             "avg_speed": lap["avg_speed"],
             "max_speed": lap["max_speed"],
@@ -173,4 +197,4 @@ def build_fit(ride: RideData, summary: dict, sport_type: str = "VirtualRide") ->
         "event_type": EventType.STOP,
         "local_timestamp": _local_timestamp(end),
     }))
-    return fit.build().to_bytes()
+    return fit.build_bytes()

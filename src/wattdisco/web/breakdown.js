@@ -1,6 +1,8 @@
 // Sensor breakdown of a finished ride: /api/rides/<id>/sensors (core/sensor_report.py) for the numbers and
 // /api/rides/<id>/compare for each source's seconds (the ride charts). Power and Heart rate tabs, one screen each.
 import { PHASE_LABEL, chipGroup, el, fmtClock, renderStrip, storePicture, toast, zoomButton } from "/components.js";
+import { COLORS as INK, fit, font } from "/canvas.js";
+import { api, least, most, signed, trailing, whyNot } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "compare" });
@@ -18,11 +20,6 @@ const UNIT = { power: "W", hr: "bpm" };
 const NAME = { power: "power source", hr: "heart rate sensor" };
 
 const f = (v, d = 0) => (v == null ? "--" : Number(v).toFixed(d));
-const signed = (v, d = 1, unit = "") => {
-  if (v == null) return "--";
-  const r = Number(v.toFixed(d));
-  return `${r > 0 ? "+" : r < 0 ? "−" : "±"}${Math.abs(r).toFixed(d)}${unit}`;
-};
 const pctOf = (b, a) => (a == null || b == null || !a ? null : (100 * (b - a)) / a);
 const short = (name) => (name.length > 18 ? `${name.slice(0, 17)}…` : name);
 const minutes = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
@@ -35,26 +32,7 @@ const refQuery = () => {
 
 // ---------- canvas helpers ----------
 
-function fitCanvas(canvas) {
-  if (canvas._fixed) { // drawn off screen at a set size (the share picture)
-    const { w, h } = canvas._fixed;
-    canvas.width = w; canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, w, h);
-    return { ctx, w, h };
-  }
-  const dpr = window.devicePixelRatio || 1;
-  const r = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(r.width * dpr));
-  canvas.height = Math.max(1, Math.round(r.height * dpr));
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, r.width, r.height);
-  return { ctx, w: r.width, h: r.height };
-}
-const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-function text(ctx, s, x, y, align = "left", color = css("--muted"), size = 11) {
-  ctx.font = `${size}px ${css("--font-mono") || "monospace"}`;
+function text(ctx, s, x, y, align = "left", color = INK.muted) {
   ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.fillText(s, x, y);
@@ -76,28 +54,14 @@ function line(ctx, pts, color, width) {
   ctx.stroke();
   ctx.restore();
 }
-function trailing(values, n) {
-  if (n <= 1) return values;
-  const out = new Array(values.length);
-  let sum = 0;
-  let count = 0;
-  for (let i = 0; i < values.length; i++) {
-    if (values[i] != null) { sum += values[i]; count++; }
-    const gone = values[i - n];
-    if (i >= n && gone != null) { sum -= gone; count--; }
-    out[i] = values[i] == null || !count ? null : sum / count;
-  }
-  return out;
-}
-
 /** The sources over the whole ride (a trailing average), with B − A in a strip under them and shaded stretches. */
 function drawRide(canvas, { t, values, colors, avg, shade = [], unit }) {
-  const { ctx, w, h } = fitCanvas(canvas);
+  const { ctx, w, h } = fit(canvas);
   const sm = values.map((v) => trailing(v, avg));
   const all = sm.flat().filter((v) => v != null);
   if (!all.length || t.length < 2) return;
-  let lo = Math.min(...all);
-  let hi = Math.max(...all);
+  let lo = least(all);
+  let hi = most(all);
   const pad = Math.max(3, (hi - lo) * 0.08);
   lo = lo >= 0 ? Math.max(0, Math.floor((lo - pad) / 5) * 5) : Math.floor((lo - pad) / 5) * 5; // never under 0 W
   hi = Math.ceil((hi + pad) / 5) * 5;
@@ -116,7 +80,7 @@ function drawRide(canvas, { t, values, colors, avg, shade = [], unit }) {
     const i1 = Math.min(N - 1, b - t[0]);
     if (i1 > i0) ctx.fillRect(x(i0), 0, x(i1) - x(i0), stripB);
   }
-  ctx.strokeStyle = css("--line");
+  ctx.strokeStyle = INK.line;
   ctx.lineWidth = 1;
   for (const v of [lo, (lo + hi) / 2, hi]) {
     const yy = Math.round(y(v)) + 0.5;
@@ -128,7 +92,7 @@ function drawRide(canvas, { t, values, colors, avg, shade = [], unit }) {
   }
   // B − A (C − A) strip around a dashed zero line
   const diffs = sm.slice(1).map((vals) => vals.map((b, i) => (b == null || sm[0][i] == null ? null : b - sm[0][i])));
-  const span = Math.max(4, ...diffs.flat().filter((d) => d != null).map(Math.abs)) * 1.1;
+  const span = most(diffs.flat().filter((d) => d != null).map(Math.abs), 4) * 1.1;
   const mid = (stripT + stripB) / 2;
   const yd = (d) => mid - (d / span) * ((stripB - stripT) / 2);
   ctx.save();
@@ -137,7 +101,7 @@ function drawRide(canvas, { t, values, colors, avg, shade = [], unit }) {
   ctx.beginPath(); ctx.moveTo(padL, Math.round(mid) + 0.5); ctx.lineTo(w - padR, Math.round(mid) + 0.5); ctx.stroke();
   ctx.restore();
   diffs.forEach((d, k) => line(ctx, d.map((v, i) => (v == null ? null : [x(i), yd(v)])), colors[k + 1], 1.2));
-  text(ctx, diffs.length > 1 ? "−A" : "B−A", padL - 4, mid + 4, "right", css("--muted"), 10);
+  text(ctx, diffs.length > 1 ? "−A" : "B−A", padL - 4, mid + 4, "right", INK.muted);
   text(ctx, fmtClock(t[0]), padL, h - 3, "left");
   text(ctx, fmtClock(t[Math.floor(N / 2)]), x(Math.floor(N / 2)), h - 3, "center");
   text(ctx, fmtClock(t[N - 1]), w - padR, h - 3, "right");
@@ -177,11 +141,11 @@ function rideReadout(canvas, names) {
 
 /** B against A, second by second, with the line where both read the same and each pair's fitted line. */
 function drawScatter(canvas, pairs, colors) {
-  const { ctx, w, h } = fitCanvas(canvas);
+  const { ctx, w, h } = fit(canvas);
   const pts = pairs.flatMap((p) => p.scatter);
   if (!pts.length) return;
-  let lo = Math.min(...pts.flat());
-  let hi = Math.max(...pts.flat());
+  let lo = least(pts.flat());
+  let hi = most(pts.flat());
   lo = Math.max(0, Math.floor(lo / 50) * 50);
   hi = Math.ceil(hi / 50) * 50;
   const padL = 38;
@@ -191,13 +155,13 @@ function drawScatter(canvas, pairs, colors) {
   const y0 = 6;
   const X = (v) => x0 + ((v - lo) / (hi - lo)) * size;
   const Y = (v) => y0 + size - ((v - lo) / (hi - lo)) * size;
-  ctx.strokeStyle = css("--line");
+  ctx.strokeStyle = INK.line;
   ctx.lineWidth = 1;
   ctx.strokeRect(x0 + 0.5, y0 + 0.5, size, size);
   const ticks = size < 160 ? [lo, hi] : [lo, (lo + hi) / 2, hi];
   for (const v of ticks) {
-    text(ctx, String(Math.round(v)), x0 - 5, Y(v) + 4, "right", css("--muted"), 10);
-    text(ctx, String(Math.round(v)), X(v), y0 + size + 13, "center", css("--muted"), 10);
+    text(ctx, String(Math.round(v)), x0 - 5, Y(v) + 4, "right", INK.muted);
+    text(ctx, String(Math.round(v)), X(v), y0 + size + 13, "center", INK.muted);
   }
   ctx.save();
   ctx.setLineDash([5, 5]);
@@ -215,13 +179,13 @@ function drawScatter(canvas, pairs, colors) {
     ctx.globalAlpha = 1;
     if (p.fit) {
       const ya = (a) => p.fit.slope * a + p.fit.offset;
-      const a0 = Math.max(lo, Math.min(...p.scatter.map((q) => q[0])));
-      const a1 = Math.min(hi, Math.max(...p.scatter.map((q) => q[0])));
+      const a0 = Math.max(lo, least(p.scatter.map((q) => q[0])));
+      const a1 = Math.min(hi, most(p.scatter.map((q) => q[0])));
       line(ctx, [[X(a0), Y(ya(a0))], [X(a1), Y(ya(a1))]], c, 2.5);
     }
   });
-  text(ctx, "A →", x0 + size, y0 + size + 13, "right", css("--white"), 10);
-  text(ctx, "B ↑", x0 + 4, y0 + 12, "left", css("--white"), 10);
+  text(ctx, "A →", x0 + size, y0 + size + 13, "right", INK.white);
+  text(ctx, "B ↑", x0 + 4, y0 + 12, "left", INK.white);
 }
 
 // ---------- panels ----------
@@ -371,9 +335,9 @@ function renderPower(grid, p) {
   // through the ride (drift)
   if (two) {
     const q = pairs[0];
-    const most = Math.max(2, ...q.chunks.map((c) => Math.abs(c.pct))) * 1.6; // room for the value over each column
+    const top = Math.max(2, ...q.chunks.map((c) => Math.abs(c.pct))) * 1.6; // room for the value over each column
     const cols = el("div", { class: "cols" }, ...q.chunks.map((c) => {
-      const hgt = (Math.abs(c.pct) / most) * 50;
+      const hgt = (Math.abs(c.pct) / top) * 50;
       return el("div", { class: "col", title: `${fmtClock(c.from_s)}: ${signed(c.pct)} % (off its own line ${signed(c.off_line_pct)} %)` },
         el("i", { style: `--c: ${COLORS.power[1]}; ${c.pct >= 0 ? `bottom: calc((100% - 16px) / 2 + 16px); height: calc((100% - 16px) * ${hgt / 100})` : `top: calc((100% - 16px) / 2); height: calc((100% - 16px) * ${hgt / 100})`}` }),
         el("b", { style: c.pct >= 0 ? `bottom: calc((100% - 16px) / 2 + 18px + (100% - 16px) * ${hgt / 100})` : `top: calc((100% - 16px) / 2 + 2px + (100% - 16px) * ${hgt / 100})`, text: `${signed(c.pct)}` }),
@@ -432,11 +396,11 @@ function renderHr(grid, hr) {
 
   // following the efforts
   if (two && hr.response.length) {
-    const most = Math.max(10, ...hr.response.flatMap((r) => r.seconds.filter((x) => x != null)));
+    const top = Math.max(10, ...hr.response.flatMap((r) => r.seconds.filter((x) => x != null)));
     const bars = el("div", { class: "rbars" }, ...hr.response.map((r) => el("div", { class: "rbar" },
       el("span", { class: "rbar__label", text: `${r.index == null ? "" : `#${r.index + 1} `}${r.from_w}→${r.to_w} W` }),
       el("div", { class: "rbar__set" }, ...r.seconds.map((sec, k) => el("div", { class: "rbar__row", style: `--c: ${COLORS.hr[k]}` },
-        el("i", { style: `width: ${sec == null ? 0 : (sec / most) * 80}%` }), el("span", { text: sec == null ? "--" : `${sec} s` })))))));
+        el("i", { style: `width: ${sec == null ? 0 : (sec / top) * 80}%` }), el("span", { text: sec == null ? "--" : `${sec} s` })))))));
     const avg = hr.response_avg.map((v, k) => `<span style="color:${COLORS.hr[k]}">${"ABC"[k]}</span> ${v == null ? "--" : `${f(v)} s`}`).join(" · ");
     setPanel(panels.response, "Following your efforts", { tip: "Seconds each sensor takes to show half of the rise at the start of a hard interval" },
       note(`Seconds to half of the rise, on average: ${avg}`), bars,
@@ -524,7 +488,7 @@ function wrap(ctx, text, width) {
   if (line) lines.push(line);
   return lines;
 }
-function frame(ctx, x, y, w, h, color = "#2A1A44") {
+function frame(ctx, x, y, w, h, color = INK.line) {
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
@@ -534,7 +498,7 @@ function frame(ctx, x, y, w, h, color = "#2A1A44") {
   ctx.restore();
 }
 
-/** A picture of the open tab, drawn at 1600 × 900 and placed for Strava,: the verdict, the ride chart, the line (power) and the main numbers. */
+/** A picture of the open tab, drawn at 1600 × 900: the verdict, the ride chart, the line (power) and the main numbers. */
 async function sharePicture() {
   await document.fonts.ready;
   const kind = tab;
@@ -593,7 +557,7 @@ async function sharePicture() {
     ctx.fillRect(lx - 26, top + 24, 18, 4);
     lx -= 50;
   }
-  const fresh = (w, h) => Object.assign(document.createElement("canvas"), { _fixed: { w, h } });
+  const fresh = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
   if (chart?._args) {
     const off = fresh(chartW - 32, chartH - 6);
     drawRide(off, chart._args);
@@ -661,7 +625,8 @@ function showImportButton() {
 $("add-fit").dataset.title = $("add-fit").title;
 $("add-fit").addEventListener("click", async () => {
   if (!hasImport()) { $("fit-file").click(); return; }
-  await fetch(`/api/rides/${rideId}/import-fit`, { method: "DELETE" });
+  try { await api("DELETE", `/api/rides/${rideId}/import-fit`); }
+  catch (e) { toast(e.message, { warn: true }); return; }
   for (const k of ["power", "hr"]) if (refs[k] === IMPORTED) refs[k] = null;
   toast("Imported file removed");
   load();
@@ -674,9 +639,9 @@ $("fit-file").addEventListener("change", async () => {
   const r = await fetch(`/api/rides/${rideId}/import-fit`, {
     method: "POST", body: await file.arrayBuffer(),
     headers: { "Content-Type": "application/octet-stream", "X-Filename": file.name.replace(/[^\w .()-]/g, "") },
-  });
-  const info = await r.json().catch(() => ({}));
-  if (!r.ok) { toast(info.detail ?? "That file could not be added", { warn: true, ms: 6000 }); return; }
+  }).catch(() => null);
+  if (!r?.ok) { toast(r ? await whyNot(r, "That file could not be added") : "That file could not be added", { warn: true, ms: 6000 }); return; }
+  const info = await r.json();
   const off = info.shift_s ? `${Math.abs(info.shift_s)} s ${info.shift_s > 0 ? "behind" : "ahead"}` : "on time";
   toast(`${info.name} added · its clock was ${off} · lined up by ${info.by === "power" ? "power" : "heart rate"} (r ${info.correlation.toFixed(2)})`, { ms: 6000 });
   load();
@@ -718,7 +683,7 @@ function render() {
   for (const kind of ["power", "hr"]) {
     const grid = $(`grid-${kind}`);
     if (report[kind]) (kind === "power" ? renderPower : renderHr)(grid, report[kind]);
-    else for (const s of grid.querySelectorAll("[data-panel]")) setPanel(s, s.dataset.panel, { zoom: false }, emptyNote(`No ${NAME[kind]} in this ride.`));
+    else for (const s of grid.querySelectorAll("[data-panel]")) setPanel(s, kind === "power" ? "Power" : "Heart rate", { zoom: false }, emptyNote(`No ${NAME[kind]} in this ride.`));
   }
   showTab();
 }

@@ -5,7 +5,7 @@ Built with AI, by cyclists for cyclists. A Python app that connects to a smart t
 ## Stack
 - Python 3.12, managed with `uv`
 - `bleak` for Bluetooth LE (Cycling Power 0x1818, Heart Rate 0x180D, FTMS 0x1826)
-- `openant` for optional ANT+ (power, heart rate, FE-C trainer). Needs a USB ANT+ stick and libusb. BLE-only works without it.
+- ANT+ is planned, not built: it would use `openant`, a USB ANT+ stick and libusb. The app is Bluetooth only for now.
 - `FastAPI` + `uvicorn` serving a WebSocket and static pages from `src/wattdisco/web/`
 - `pywebview` opens the app in its own native window (no browser). `wattdisco` opens the window, `wattdisco serve` is browser-only for development.
 - Frontend: plain HTML, CSS, JS (no framework). Canvas or SVG for charts.
@@ -16,18 +16,17 @@ Built with AI, by cyclists for cyclists. A Python app that connects to a smart t
 ## Layout
 ```
 src/wattdisco/
-  ble/      scanner.py, heart_rate.py, power.py, ftms.py
-  ant/      stick.py, profiles.py, source.py   (optional ANT+)
+  ble/      scanner.py, heart_rate.py, power.py, ftms.py, sources.py (ANT+ would be its own package next to it; not built)
   core/     session.py, smoothing.py, workout.py, recorder.py, plans.py, progress.py, ftp_history.py, hrv.py,
             compare.py, sensor_report.py, fit_import.py, effort.py (energy reserve, interval fade, power when tired)
   export/   fit.py, strava.py, csv_export.py
-  sim/      simulator.py   (fake sensors and replay of recorded rides)
+  sim/      simulator.py   (fake sensors)
   core/climbs/  the famous climbs as data (ODbL), made by tools/make_climbs.py
   ride.py   the ride engine (class Ride): sensors, player, recorder, the state the screens get
   server.py create_app: start-up, page redirects, ride routes and the WebSocket
   api/      the other routes, one module per area (devices, data, compare, workouts, training, rides, strava, notes,
             settings), models.py, files.py (web files, same-site guard), common.py
-  web/      one page per screen, shared theme.css, live.js (ships inside the package)
+  web/      one page per screen; shared: theme.css, util.js, components.js, canvas.js, charts.js, units.js, live.js (ships inside the package)
 tools/      make_climbs.py (developer tool: builds core/climbs from OpenStreetMap and Copernicus DEM; needs internet)
 packaging/  PyInstaller spec, launcher, icon, make_dmg.sh (apps built by .github/workflows/release.yml; tests.yml runs the tests on every push)
 design/     concept screens (*.dc.html, optional PNG copies), visual reference only, never served or shipped; kept locally, not in the repository (.gitignore)
@@ -126,7 +125,7 @@ The app starts in its own window on the launch screen, scans and reconnects devi
 - On target means within ±5 % of target power.
 
 ## Build order
-See `ARCHITECTURE.md` section 9 for the full table. Short version:
+How the app was built, step by step (ANT+ is the part still open):
 0. Repo setup. 1. Scanner and parsers. 2. Simulator and session. 3. Server, shared neon style, main workout screen. 4. Workout player and ERG control. 5. Recorder, stats, summary screens, .fit export. 6. Strava upload screen. 7. Launch, connect, multiple sensors, ready and editor screens. 8. Sensor test bench, then 8b. optional ANT+ (receive-only first). 9. Big numbers, nerd mode, zoom, polish.
 
 The UI is built together with the logic, screen by screen, in the step where it gets real data. The reference for each screen is the matching file in `design/`:

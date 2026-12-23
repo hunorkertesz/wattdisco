@@ -104,10 +104,11 @@
 </div>
 <script type="module">
 import { logoSvg, renderStrip, toast } from "/components.js";
+import { api, whyNot } from "/util.js";
 renderStrip(document.getElementById("strip"), { active: "zones" });
 document.getElementById("logo").append(logoSvg(56));
 try {
-  const about = await (await fetch("/api/about")).json();
+  const about = await api("GET", "/api/about");
   const where = about.app === "apple" ? "for iPhone, iPad and Mac" : "for Mac and Windows";
   document.getElementById("version").textContent = `Watt Disco ${about.version} · ${where}`;
   document.getElementById("libraries").innerHTML = about.app === "apple"
@@ -127,23 +128,22 @@ function showUpdate(u) {
   const button = document.getElementById("update-on");
   button.textContent = u.on ? "Turn off" : "Turn on";
   button.onclick = async () => {
-    const r = await fetch("/api/update", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !u.on }) });
-    if (r.ok) showUpdate(await r.json());
+    try { showUpdate(await api("PUT", "/api/update", { on: !u.on })); } catch (e) { toast(e.message, { warn: true }); }
   };
 }
-fetch("/api/update").then((r) => r.json()).then(showUpdate).catch(() => {});
+api("GET", "/api/update").then(showUpdate).catch(() => {}); // no answer: the box stays hidden
 
 // ---------- your data: back up, restore, the folder ----------
 const status = (text) => { document.getElementById("data-status").textContent = text; };
 document.getElementById("folder-btn").onclick = async () => {
-  const api = window.pywebview?.api;
-  if (api?.open_data_folder) {
-    const r = await api.open_data_folder();
+  const app = window.pywebview?.api; // the app window's own functions (app.py Files)
+  if (app?.open_data_folder) {
+    const r = await app.open_data_folder();
     if (!r?.ok) status(`Could not open it · ${r?.error ?? ""}`);
     return;
   }
   // in a browser (wattdisco serve) the folder can't be opened from the page: show where it is
-  const { path } = await (await fetch("/api/data-folder")).json();
+  const { path } = await api("GET", "/api/data-folder");
   status(`Your data folder: ${path}`);
 };
 const input = document.getElementById("restore-file");
@@ -158,8 +158,8 @@ input.onchange = async () => {
   status("Restoring…");
   try {
     const r = await fetch("/api/restore", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file });
+    if (!r.ok) throw new Error(await whyNot(r, "could not restore"));
     const body = await r.json();
-    if (!r.ok) throw new Error(body.detail ?? "could not restore");
     status(`Restored ${body.rides} rides and ${body.workouts} workout files · your data before is in backups/${body.before}`);
     toast("Backup restored");
   } catch (e) {

@@ -10,6 +10,7 @@ of the rider's own workouts.
   with the rider's FTP.
 """
 
+import contextlib
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -59,6 +60,8 @@ def import_workout(filename: str, text: str, ftp: int) -> tuple[dict, list[str]]
 
 
 def _zwo(text: str):
+    """Read a Zwift workout: (name, parts, notes). A part is (seconds, start, end, cadence, hint), powers as a share of
+    FTP."""
     try:
         root = ET.fromstring(text)
     except ET.ParseError as e:
@@ -79,10 +82,9 @@ def _zwo(text: str):
                         value = v
                         break
             if value not in (None, ""):
-                try:
-                    return float(value)
-                except ValueError:
-                    pass
+                with contextlib.suppress(ValueError):
+                    if math.isfinite(number := float(value)):
+                        return number
         return default
 
     for e in workout:
@@ -121,6 +123,7 @@ def _zwo(text: str):
 
 
 def _erg(text: str, ext: str, ftp: int):
+    """Read an .erg (watts) or .mrc (% of FTP) file: the same as `_zwo`, from its list of time and power points."""
     header, data, section = {}, [], None
     columns = ""
     for raw in text.splitlines():
@@ -140,9 +143,11 @@ def _erg(text: str, ext: str, ftp: int):
         elif section == "COURSE DATA":
             fields = re.split(r"[\s,]+", line)
             try:
-                data.append((float(fields[0]), float(fields[1])))
+                point = (float(fields[0]), float(fields[1]))
             except (IndexError, ValueError):
                 continue
+            if all(map(math.isfinite, point)):
+                data.append(point)
     if not data:
         raise WorkoutFileError(f"that {ext} file has no [COURSE DATA] points")
     percent = "PERCENT" in columns if columns else ext == ".mrc"
@@ -170,7 +175,8 @@ def _erg(text: str, ext: str, ftp: int):
 # ---------- parts to phases ----------
 
 
-def _zone_kind(pct: float) -> str:
+def zone_kind(pct: float) -> str:
+    """The phase type that goes with a power (share of FTP)."""
     kinds = ("recovery", "endurance", "tempo", "sweetspot", "threshold")
     for kind, top in zip(kinds, ZONE_TOPS):
         if pct <= top + 1e-9:
@@ -179,6 +185,8 @@ def _zone_kind(pct: float) -> str:
 
 
 def _phases(parts: list, notes: list[str]) -> list[dict]:
+    """Turn the parts into phases the editor knows: joins very short ones, keeps powers in range and names each by its
+    power."""
     clamped = False
     phases = []
     for seconds, start, end, cadence, hint in parts:
@@ -193,7 +201,7 @@ def _phases(parts: list, notes: list[str]) -> list[dict]:
         if hint in ("warmup", "cooldown"):
             kind = hint
         else:
-            kind = _zone_kind(max(start, end or 0))
+            kind = zone_kind(max(start, end or 0))
             if hint == "rest" and kind == "endurance":
                 kind = "recovery"  # the easy part of an interval; a hard "off" part (over-unders) keeps its zone
         cadence = round(cadence) if cadence and 30 <= cadence <= 160 else None

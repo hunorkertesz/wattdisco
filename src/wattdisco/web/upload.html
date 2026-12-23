@@ -179,17 +179,11 @@
 
 <script type="module">
 import { chipGroup, fmtClock, renderStrip } from "/components.js";
+import { api } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 renderStrip($("strip"), { active: "train" });
 const params = new URLSearchParams(location.search);
-
-async function json(url, options) {
-  const r = await fetch(url, options);
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail ?? `request failed (${r.status})`);
-  return body;
-}
 
 function setStatus(text, kind = "", link = null) {
   const box = $("status");
@@ -203,12 +197,12 @@ function setStatus(text, kind = "", link = null) {
 
 // ---------- which ride ----------
 let rideId = params.get("ride");
-if (!rideId) rideId = (await json("/api/rides?include_sim=true"))[0]?.id;
+if (!rideId) rideId = (await api("GET", "/api/rides?include_sim=true"))[0]?.id;
 if (!rideId) { setStatus("No ride to upload yet", "error"); }
 
 let summary = null;
 if (rideId) {
-  try { summary = await json(`/api/rides/${encodeURIComponent(rideId)}/summary`); }
+  try { summary = await api("GET", `/api/rides/${encodeURIComponent(rideId)}/summary`); }
   catch (e) { setStatus(e.message === "ride is still running" ? "This ride is still running. End it first." : e.message, "error"); }
 }
 if (summary) {
@@ -221,7 +215,7 @@ if (summary) {
   $("compare").href = `/breakdown.html?ride=${summary.id}`;
   $("skip").href = $("back").href = `/summary.html?ride=${summary.id}`;
   $("sim-warn").hidden = !summary.sim;
-  const d = await json(`/api/rides/${summary.id}/description`);
+  const d = await api("GET", `/api/rides/${summary.id}/description`);
   $("name").value = d.name;
   $("description").value = d.description;
 } else {
@@ -229,7 +223,7 @@ if (summary) {
 }
 
 // ---------- Strava state ----------
-let status = await json("/api/strava/status");
+let status = await api("GET", "/api/strava/status");
 const sport = chipGroup([{ value: "VirtualRide", label: "Virtual ride" }, { value: "Ride", label: "Ride" }],
   { value: status.sport_type, label: "Activity type" });
 const visibility = chipGroup([{ value: "private", label: "Only me" }, { value: "default", label: "Strava default" }],
@@ -265,22 +259,24 @@ if (result) history.replaceState(null, "", `${location.pathname}${rideId ? `?rid
 
 $("auto").addEventListener("click", async () => {
   const on = $("auto").getAttribute("aria-checked") !== "true";
-  try { status = await json("/api/strava/options", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ auto_upload: on }) }); }
+  try { status = await api("PUT", "/api/strava/options", { auto_upload: on }); }
   catch (e) { setStatus(e.message, "error"); }
   renderStatus();
 });
 
 $("disconnect").addEventListener("click", async () => {
-  status = await json("/api/strava/disconnect", { method: "POST" });
+  try { status = await api("POST", "/api/strava/disconnect"); }
+  catch (e) { setStatus(e.message, "error"); return; }
   renderStatus();
   setStatus("Strava disconnected");
 });
 
 // ---------- upload ----------
+/** Show how the upload is doing, and ask again every 2 s until it is done. */
 async function poll() {
-  const s = await json(`/api/rides/${rideId}/upload`);
+  const s = await api("GET", `/api/rides/${rideId}/upload`).catch(() => ({ state: "uploading" })); // no answer: ask again
+  $("upload").disabled = s.state === "uploading";
   if (s.state === "uploading") { setStatus("Uploading… Strava is processing the file"); setTimeout(poll, 2000); return; }
-  $("upload").disabled = false;
   if (s.state === "done") { setStatus("On Strava.", "ok", s.url); $("upload").textContent = "Upload again"; }
   else if (s.state === "duplicate") setStatus("Already on Strava.", "ok", s.url);
   else if (s.state === "error") setStatus(s.message, "error");
@@ -292,16 +288,12 @@ $("form").addEventListener("submit", async (event) => {
   if (summary.sim && !$("allow-sim").checked) { setStatus("Tick the box to upload a simulated ride", "error"); return; }
   $("upload").disabled = true;
   try {
-    await json(`/api/rides/${rideId}/upload`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: $("name").value.trim(),
-        description: $("description").value.trim(),
-        sport_type: pressed(sport),
-        private: pressed(visibility) === "private",
-        allow_sim: $("allow-sim").checked,
-      }),
+    await api("POST", `/api/rides/${rideId}/upload`, {
+      name: $("name").value.trim(),
+      description: $("description").value.trim(),
+      sport_type: pressed(sport),
+      private: pressed(visibility) === "private",
+      allow_sim: $("allow-sim").checked,
     });
     poll();
   } catch (e) {
@@ -310,7 +302,7 @@ $("form").addEventListener("submit", async (event) => {
   }
 });
 
-if (rideId && status.connected) poll().catch(() => {});
+if (summary && status.connected) poll();
 </script>
 </body>
 </html>

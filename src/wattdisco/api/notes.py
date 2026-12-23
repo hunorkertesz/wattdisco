@@ -20,6 +20,8 @@ def add_routes(app: FastAPI, ride: Ride) -> None:
             state = json.loads(json.dumps(ride.plan))
             if plans.forget_ride(state, ride_id):
                 await asyncio.to_thread(ride.save_plan, state)
+        if ride.interrupted and ride.interrupted["id"] == ride_id:  # nothing left to continue
+            ride.interrupted = None
         if ride.last_ride_id == ride_id:
             ride.last_ride_id = None
         if ride.review_id == ride_id:

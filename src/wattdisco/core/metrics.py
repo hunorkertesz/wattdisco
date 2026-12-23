@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class MetricInfo:
+    """How a kind of extra value is named and shown."""
+
     key: str
     label: str
     unit: str
@@ -33,6 +35,8 @@ CATALOG = {
 
 @dataclass
 class MetricValue:
+    """The latest value of a metric, ready for its tile."""
+
     key: str
     label: str
     unit: str

@@ -1,4 +1,4 @@
-"""The pedal stroke: torque, smoothness and power phase.
+"""The pedal stroke: torque, smoothness and power phase, and the left/right balance.
 
 Average torque comes from power and cadence on every ride: torque = power ÷ crank speed, with the crank speed
 2π × rpm ÷ 60 (rad/s). Only seconds with pedalling count (cadence of 30 rpm or more and some power).
@@ -13,7 +13,6 @@ Angles are measured from the crank straight up (0°), forwards.
 """
 
 import math
-from collections import Counter
 from collections.abc import Sequence
 
 MIN_CADENCE = 30.0
@@ -28,6 +27,7 @@ def torque(watts: float | None, rpm: float | None) -> float | None:
 
 
 def avg_torque(ticks: Sequence[dict]) -> float | None:
+    """Average torque over the pedalling seconds, Nm."""
     values = [v for v in (torque(t.get("power"), t.get("cadence")) for t in ticks) if v is not None]
     return round(sum(values) / len(values), 1) if values else None
 
@@ -44,6 +44,7 @@ def circular_mean(angles: Sequence[float]) -> int | None:
 
 
 def _smoothness(samples: Sequence[dict]) -> float | None:
+    """Mean pedal smoothness, %; None with too few strokes."""
     values = []
     for s in samples:
         avg = torque(s["watts"], s.get("cadence"))
@@ -54,6 +55,7 @@ def _smoothness(samples: Sequence[dict]) -> float | None:
 
 
 def _phase(samples: Sequence[dict]) -> dict | None:
+    """Mean power phase (start, end, length) and peak angle, degrees; None with too few strokes."""
     pairs = [(s["phase_start"], s["phase_end"]) for s in samples
              if s.get("phase_start") is not None and s.get("phase_end") is not None and s["watts"] > 0]
     if len(pairs) < MIN_STROKES:
@@ -74,9 +76,7 @@ def pedalling(ride, ticks: Sequence[dict], intervals: Sequence[dict]) -> dict | 
            "peak_torque": None, "smoothness": None, "phase": None, "intervals": []}
     if not ride.pedal:
         return out
-    mains = Counter(t.get("main_power_id") for t in ticks if t.get("main_power_id"))
-    device = next((d for d, _ in mains.most_common() if d in ride.pedal), None) \
-        or max(ride.pedal, key=lambda d: len(ride.pedal[d]))
+    device = ride.main_power_with(ride.pedal)
     samples = [s for s in ride.pedal[device] if s["watts"] > 0 and (s.get("cadence") or 0) >= MIN_CADENCE]
     peaks = [s["peak_torque"] for s in samples if s.get("peak_torque")]
     out.update({
@@ -93,3 +93,32 @@ def pedalling(ride, ticks: Sequence[dict], intervals: Sequence[dict]) -> dict | 
         if smooth is not None:
             out["intervals"].append({"index": iv["index"], "smoothness": smooth})
     return out
+
+
+# ---------- left/right balance (a dual-sided power meter) ----------
+
+def left_right(samples: Sequence[tuple[float, float, int]]) -> dict | None:
+    """The pedals' shares of the work, %, over (t, left %, watts) samples: each weighted by its power."""
+    work = sum(w for _, _, w in samples if w > 0)
+    if not work:
+        return None
+    left = round(sum(b * w for _, b, w in samples if w > 0) / work, 1)
+    return {"left": left, "right": round(100 - left, 1)}
+
+
+def balance(ride) -> tuple[dict, list[tuple[float, float, int]]] | None:
+    """The ride's balance, its two halves and the change between them, with the samples it came from."""
+    if not ride.balance:
+        return None
+    device = ride.main_power_with(ride.balance)
+    samples = ride.balance[device]
+    whole = left_right(samples)
+    if whole is None:
+        return None
+    mid = (samples[0][0] + samples[-1][0]) / 2
+    first, second = (left_right([s for s in samples if (s[0] < mid) == early]) for early in (True, False))
+    return {
+        "device_id": device, "device": ride.device_name(device), **whole,
+        "first_half_left": first and first["left"], "second_half_left": second and second["left"],
+        "drift": round(second["left"] - first["left"], 1) if first and second else None,
+    }, samples

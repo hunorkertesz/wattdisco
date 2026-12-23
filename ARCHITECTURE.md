@@ -1,6 +1,6 @@
-# Watt Disco – Architecture plan
+# Watt Disco – Architecture
 
-This file is the plan to start from. Read `CLAUDE.md` for the product rules and screens. This file says how the code is organised and in what order to build it.
+How the code is organised, which way the data flows, and what the server and the files look like. `CLAUDE.md` says what each screen does and the rules the app follows; [`CONTRIBUTING.md`](CONTRIBUTING.md) says how to change something.
 
 ## 1. Big picture
 
@@ -24,100 +24,54 @@ Rules that keep it simple:
 
 ## 2. Folder layout
 
+Every module starts with a docstring that says what it is for; this is the map.
+
 ```
 wattdisco/
 ├── CLAUDE.md                 product rules, screens, design
 ├── ARCHITECTURE.md           this file
-├── README.md                 how to install and run
-├── pyproject.toml
-├── .env.example              STRAVA_CLIENT_ID=, STRAVA_CLIENT_SECRET=
-├── .gitignore                .venv, .env, data/, __pycache__
-├── .github/workflows/release.yml   per version tag: tests, Mac .dmg and Windows .exe, draft GitHub Release
-├── packaging/                PyInstaller spec, launcher (output to wattdisco.log when there's no terminal), app icon, make_dmg.sh,
-│                             licenses.py + native-licenses/ + package-licenses/ (licence texts copied into the app)
-├── design/                   exported concept screens (reference only, never served or shipped; local, not in the repository)
-├── relay/                    Strava relay (Cloudflare Worker): holds the shared app's client secret, swaps sign-in codes and refreshes tokens
+├── CONTRIBUTING.md           how to run, change and test the app
+├── PRIVACY.md                what leaves the rider's computer (kept in step with the code)
+├── .github/workflows/        tests.yml: the tests on every push · release.yml: Mac .dmg and Windows .exe per version tag
+├── packaging/                PyInstaller spec, launcher, icon, make_dmg.sh, licenses.py (licence texts copied into the app)
+├── relay/                    Strava relay (Cloudflare Worker): holds the shared app's client secret, never ride data
+├── tools/make_climbs.py      developer tool: builds core/climbs from OpenStreetMap and Copernicus heights
 ├── src/wattdisco/
-│   ├── __main__.py           CLI: `wattdisco` (opens the app window), `wattdisco serve` (browser only), `--sim`, `scan`
-│   ├── app.py                desktop window: server on a free port in a thread, pywebview window, size remembered in window.json
-│   ├── console.py            terminal output for `scan`: device list, live line per second
-│   ├── config.py             settings (FTP, weight, HR method, max HR, threshold HR) in settings.json, power zones from FTP, HR zones; DATA_DIR (per-user app folder, WATTDISCO_DATA overrides, a checkout's old data/ copied once) and WEB_DIR
-│   ├── models.py             dataclasses: Sample types, Device, Phase, Workout, Ride
-│   ├── ble/
-│   │   ├── scanner.py        discover devices, identify roles from advertised services
-│   │   ├── manager.py        connect, auto-reconnect, dropout detection, per-device tasks
-│   │   ├── heart_rate.py     parse 0x2A37
-│   │   ├── power.py          parse 0x2A63 (power, crank revs -> cadence), zero offset
-│   │   ├── ftms.py           trainer control: set target power, resistance, read trainer data
-│   │   └── sources.py        BleManager (scan, connect, disconnect, zero offset) + LiveSensor (per-device reconnect, trainer control)
-│   ├── ant/                  optional ANT+ support (needs a USB ANT+ stick)
-│   │   ├── stick.py          open the stick with openant, detect if present
-│   │   ├── profiles.py       ANT+ Power (0x0B), Heart Rate (0x78), FE-C trainer (0x11) parsers
-│   │   └── source.py         AntSource implementing SensorSource
-│   ├── sim/
-│   │   ├── simulator.py      SimSource: fake power, HR, cadence following the workout
-│   │   └── replay.py         replay a recorded ride file as live data
-│   ├── core/
-│   │   ├── bus.py            tiny sync pub/sub (topics in section 5)
-│   │   ├── clock.py          ride clock (speed factor for sim) + ManualClock for tests
-│   │   ├── sources.py        SensorSource protocol (here, not in ble/, so sim never imports bleak)
-│   │   ├── metrics.py        catalog of extra metrics (core temp, skin temp, heat strain, W/kg)
-│   │   ├── session.py        live state: main sensors, latest values, smoothed values
-│   │   ├── smoothing.py      RAW / 3 s / 10 s windows (display only)
-│   │   ├── workouts.py       workout library: built-ins + workouts/*.json in the data folder, in % FTP; validate, describe
-│   │   ├── workout_import.py .zwo / .erg / .mrc files -> workout spec in % FTP
-│   │   ├── plans.py         a rider's way through a training plan: tailoring, dates, next session, suggestions, report, own plans
-│   │   ├── plan_library.py  the plans themselves, the easier/harder ladders, "Help me choose"; plans_before.json: weeks up to 1.6.3
-│   │   ├── workout_notes.py what each built-in trains, how it feels, how to ride it, when it is too hard
-│   │   ├── hrv.py           DFA alpha 1 from RR intervals, aerobic threshold per ride
-│   │   ├── speed.py          estimated speed and distance from power and weight, flat or on a gradient
-│   │   ├── climb_import.py   a .gpx file -> a climb: distance on the earth's surface, heights every 10 m smoothed over 100 m, 100 m segments, gradients −10 to +20 %; positions dropped
-│   │   ├── climb.py          climbs: profile from segments, built-in climbs, ClimbPlayer (position by distance, gradient to the trainer)
-│   │   ├── workout.py        workout player: current phase, countdown, target, ERG commands
-│   │   ├── effort.py         energy reserve (W′ balance), interval fade, power when tired, efforts found, cadence split
-│   │   ├── stats.py          on-target %, difference, weighted power, intensity, training load, VI, HR drift
-│   │   ├── updates.py        is there a newer version? asks GitHub once a day (download only)
-│   │   ├── compare.py        sensor comparison: up to 3 sources per kind, per second, each vs A: delta, mean, lag (detrended), correlation, CSV
-│   │   └── recorder.py       writes all samples to rides/<id>.jsonl in the data folder while riding
-│   ├── export/
-│   │   ├── fit.py            jsonl -> .fit
-│   │   └── strava.py         OAuth once (shared app through relay/, or own keys from .env), token refresh, upload, set type and visibility
-│   ├── ride.py               the ride engine: sensors, player, recorder, the state the screens get
-│   ├── server.py             FastAPI: start-up, ride routes, WebSocket, serves web/
-│   ├── api/                  the other routes, one module per area
-│   └── web/                  the pages, shipped inside the package
-│       ├── theme.css         neon tokens, buttons, titles (shared by all pages)
-│       ├── components.js     strip/tabs, sensor chips, neon buttons
-│       ├── live.js           WebSocket client, state store
-│       ├── charts.js         workout chart, HR/power curves, live traces and heartbeat rings (canvas)
-│       ├── ride-view.js      shared by the ride screens: hidden menu, finished intervals, phase bar, 3 · 2 · 1 and "interval done"
-│       ├── road.js           the road just ahead on a climb, and its next bend and steep part
-│       ├── workout.css  zones.css   page styles (one .css per page when needed)
-│       ├── zones.html        FTP, weight, power zones, heart rate zones
-│       ├── launch.html  connect.html  sensors.html  editor.html  ready.html
-│       └── workout.html  big.html  summary.html  upload.html  compare.html  history.html
-└── tests/
-    ├── test_parsers.py       power / HR byte parsing with known byte strings
-    ├── test_smoothing.py
-    ├── test_workout.py       phase transitions, targets
-    ├── test_stats.py         on-target, weighted power / intensity / load against hand-checked values
-    └── test_recorder_fit.py  round trip jsonl -> fit
+│   ├── __main__.py           command line: `wattdisco` (the app window), `serve` (browser), `scan` (terminal), `--sim`
+│   ├── app.py                the window: server in a thread, pywebview, size remembered, Save dialogs (`Files`)
+│   ├── server.py             create_app: start-up, page redirects, ride routes, the WebSocket
+│   ├── ride.py               the ride engine (`Ride`): sensors, player, recorder, plan, uploads, the state the screens get
+│   ├── config.py             settings, power and heart rate zones, remembered devices, DATA_DIR
+│   ├── models.py             plain data types: samples, Device, Phase, Workout, TrainerCommand
+│   ├── awake.py              keeps the screen on while a ride runs
+│   ├── console.py            terminal output of `scan`
+│   ├── api/                  the other routes, one module per area: devices, data, compare, workouts, training, rides,
+│   │                         strava, notes, settings · models.py (what the pages send) · files.py (serves web/, refuses
+│   │                         other websites) · common.py
+│   ├── ble/                  the only code that knows Bluetooth
+│   │   ├── scanner.py        discover devices, roles from the services they advertise, connection order
+│   │   ├── heart_rate.py  power.py  ftms.py   read and write each profile's packets
+│   │   └── sources.py        BleManager (scan, connect, zero offset, calibration) and LiveSensor (one device, reconnects)
+│   ├── sim/simulator.py      SimRider and SimSource: a rider and five sensors that behave like the real ones
+│   ├── core/                 the logic; imports neither Bluetooth nor the server
+│   │   ├── live ride         bus, clock, sources (SensorSource), session, smoothing, metrics, workout (player, ERG),
+│   │   │                     climb, speed, recorder
+│   │   ├── after a ride      rides (files and caches), summary, stats, effort, pedal, hrv, sensor_report, compare,
+│   │   │                     fit_import, progress, ftp_history
+│   │   ├── workouts, plans   workouts (library, % FTP), workout_text, workout_import, workout_notes, climb_import, plans,
+│   │   │                     plan_library, plans_before.json (the weeks up to 1.6.3), climbs/ (famous climbs, ODbL)
+│   │   └── housekeeping      files (written whole or not at all), net, updates, backup, diagnostics
+│   ├── export/               fit.py, csv_export.py, strava.py
+│   └── web/                  the pages, shipped inside the package: see section 8
+└── tests/                    one test file per area; test_web.py checks the page scripts
 ```
 
 ## 3. Core data types (`models.py`)
 
-```python
-@dataclass(frozen=True)
-class PowerSample:   t: float; device_id: str; watts: int; cadence: float | None
-@dataclass(frozen=True)
-class HrSample:      t: float; device_id: str; bpm: int
-@dataclass
-class Device:        id: str; name: str; roles: set[str]; state: str; transport: str   # transport: ble | ant
-@dataclass
-class Phase:         kind: str; seconds: int; watts: int; watts_end: int | None; cadence: int | None
-@dataclass
-class Workout:       name: str; ftp: int; phases: list[Phase]
-```
+- `PowerSample`, `HrSample`, `MetricSample`: one reading of one sensor (`t`, `device_id`, the values). Never changed after they are made.
+- `Device`: a sensor or trainer that was found: its name, state, signal, battery, what it can do (`capabilities`) and what it is used for (`roles`).
+- `Phase`, `Workout`: a workout to ride, in watts. The library stores workouts as plain dicts in % FTP (`core/workouts.py`); `to_workout` turns one into a `Workout` for the rider's FTP.
+- `TrainerCommand` (`erg` + watts, `free`, `sim` + gradient) and `TrainerStatus` (how the trainer took it).
 
 `t` is seconds since the ride started, taken from one monotonic clock on arrival.
 
@@ -158,7 +112,7 @@ REST:
 WebSocket `/ws`:
 - server to browser: `state` (devices, main values, smoothed values, workout position, target, alerts)
 - server to browser: `compare` (sensor comparison of the running ride), only to browsers that sent `{cmd: "watch_compare", value: true}`
-- browser to server: `{cmd: "set_smoothing" | "set_main_power" | "set_main_hr" | "set_main_cadence" | "set_mode" (erg|free) | "skip_phase" | "adjust_phase" (steps, ±5 W each, current phase only)}`
+- browser to server: `{cmd: "set_smoothing" | "set_main_power" | "set_main_hr" | "set_main_cadence" | "set_mode" (erg|free) | "pause" | "resume" | "skip_phase" | "adjust_phase" (steps, ±5 W each, current phase only) | "adjust_workout" (steps, ±2 % each, the rest of the workout)}`
 
 Bus topics: `power`, `hr`, `metric` (MetricSample for extra values, keys in `core/metrics.py`), `device` (sensors); `workout` (player position, 4 Hz); `trainer` (TrainerCommand: erg + watts, or free); `trainer_status` (TrainerStatus from the trainer or the sim).
 
@@ -166,7 +120,7 @@ Bus topics: `power`, `hr`, `metric` (MetricSample for extra values, keys in `cor
 
 - Pure logic with an injected clock, so it can be tested without waiting.
 - Output each second: current phase, seconds left, target watts, next phase.
-- In ERG mode it publishes a `trainer` command when the target changes: small ramp steps at most once a second, jumps of 10 W or more eased in over 3 s (a step every 0.5 s).
+- In ERG mode it publishes a `trainer` command when the target changes: small ramp steps at most once a second, a new phase's target at once (or, with `ease`, over 3 s).
 - Low cadence: below 50 rpm for 2 s, ERG lets go (`free`) so the cranks never lock up; at 60 rpm or more for 2 s it takes hold again, eased in from the rider's current power. No cadence data means it never lets go. `erg_state` (off, holding, easing, released) goes to the screen.
 - FTP tests (`Workout.test`): the ramp test goes straight to the cool-down after 4 s under 50 rpm in a step. `stats.ftp_estimate` gives the result (ramp: 75 % of the best minute of the steps; 20 min test: 95 % of the best 20 min; any other ride: 95 % of the best 20 min, only when that beats the FTP). A finished test sets the FTP (never from a simulated ride); the summary shows the result with undo, or the suggestion with a button. `ble/sources.py` passes it to `ftms.FtmsController` (Set Target Power); the simulated trainer obeys it too. The last command is re-sent when a trainer reconnects.
 - In free ride mode it sends one `free` command: FTMS indoor bike simulation on a flat road, so the trainer stops holding power. The target is only shown.
@@ -174,15 +128,9 @@ Bus topics: `power`, `hr`, `metric` (MetricSample for extra values, keys in `cor
 - `WorkoutPlayer.adjustments` holds the rider's per-phase changes (W by phase index). `Position.target` includes them, so ERG, the sim and the recorded target follow; the state's `workout.adjustments` lets the chart draw them.
 - Ramps (warm-up, cool-down) interpolate from `watts` to `watts_end`.
 
-## 6b. ANT+ support (optional transport)
+## 6b. Another transport (ANT+)
 
-- Needs a USB ANT+ stick (for example a Garmin or Suunto stick). Without a stick the app runs BLE-only and the Connect screen shows "No ANT+ stick found".
-- Library: `openant`, which needs `libusb` (macOS: `brew install libusb`). Check on your Mac early, USB access can need extra permissions.
-- Profiles: power meter (ANT+ Bike Power), heart rate (ANT+ HR), trainer control (ANT+ FE-C). Cadence comes from the power profile.
-- `AntSource` and `BleSource` both implement `SensorSource` and publish the same `PowerSample` and `HrSample` on the bus. Nothing in `core/` knows which transport a sample came from, except `Device.transport` for display.
-- The scanner merges both transports into one device list. The same physical sensor may appear twice (BLE and ANT+). Match by name or ID where possible, and let the user pick which transport to use. Never use both for the same role at once.
-- The UI shows a small `BLE` or `ANT+` tag on every device row and in the multiple sensors screen.
-- Trainer control over ANT+ FE-C is a separate, later step. Start with receive-only (power, HR, cadence).
+ANT+ is planned, not built: the app is Bluetooth only. A new transport is a package next to `ble/` whose source fits `core/sources.SensorSource` and publishes the same samples on the bus. Nothing in `core/`, the server or the pages has to know where a sample came from.
 
 ## 7. Reliability rules for BLE
 
@@ -194,7 +142,17 @@ Bus topics: `power`, `hr`, `metric` (MetricSample for extra values, keys in `cor
 
 ## 8. Frontend structure
 
-- No framework. Each page loads `theme.css`, `components.js` and `live.js`.
+- No framework and no build step: plain HTML, CSS and JavaScript modules. One `.html` per screen; a screen with a lot of script has its own `.js`, and its own `.css` when needed.
+- Shared by the screens:
+  - `theme.css`: colours, sizes, buttons, titles. Every page loads it; sizes and gaps come from its variables.
+  - `util.js`: no page elements. `recall` / `remember` (this browser's memory), `api` (a request that throws an error the rider can read), `sendJson`, `saveSettings`, numbers and times as text.
+  - `components.js`: page elements: `el`, top strip and tabs, chips, selects, toasts, help cards, zoom, pictures; zone colours.
+  - `canvas.js`: what every chart starts from: `fit` (sharp on any screen), `font`, the palette.
+  - `charts.js`: the workout chart, previews and live traces. `units.js`: metric or imperial. `live.js`: the WebSocket.
+  - `transitions.js`: the fade between screens.
+- The ride: `ride-view.js` (phase bar, 3 · 2 · 1, finished intervals), `dock.js` (controls and keys), `road.js` (climbs), `sound.js`.
+- The summary: `summary.js` puts it together; `summary-base`, `-changes`, `-compare`, `-feel`, `-insights`, `-nerd` and `-trend` are its parts.
+- The editor: `editor.js`, with its logic in `workout-blocks.js` (no page needed, so it is tested). The plans: `plan.js`, `plan-build.js`.
 - `live.js` keeps one state object updated by the WebSocket and calls `render(state)` on the page.
 - Charts are drawn on canvas in `charts.js`. The workout chart takes the workout plus the recorded power and HR series.
 - Neon rules live only in `theme.css` (tokens, glow, buttons, straight titles). The workout data area uses a `.clean` scope with its own palette.
@@ -212,39 +170,14 @@ Bus topics: `power`, `hr`, `metric` (MetricSample for extra values, keys in `cor
 - Known caveat: pywebview uses the system web view (WebKit on macOS). Check that Web Bluetooth is NOT needed, since all Bluetooth goes through Python (it does).
 - Later, packaging into a double-click app: PyInstaller or briefcase builds `Watt Disco.app` for macOS (and an .exe for Windows). Bluetooth permission text goes into the app's `Info.plist`.
 
-## 9. Build order (each step runs on its own)
+## 9. Testing
 
-The UI is built step by step together with the logic. Each screen is built in the step where it first has real data to show. The `.dc.html` files in `design/` are the visual reference for that screen. Open the file and read its inline styles for exact colours, sizes and spacing. If a PNG with the same name exists next to it, look at that too. Do not design everything first.
+- Everything runs without hardware: `uv run pytest`. Parsers get known bytes, the player and the statistics run on a `ManualClock`, the server tests use the simulator and a temporary data folder.
+- `test_web.py` reads the page scripts: every import exists and is used, and every id a page's script looks up is on the page. `test_editor_blocks.py` runs the editor's logic in Node or the Mac's own JavaScript.
+- The hardware checklist in `README.md` is for a release.
 
-| Step | Deliverable | UI built in this step (reference in `design/`) | Done when |
-|---|---|---|---|
-| 0 | repo, `pyproject.toml`, `.gitignore`, `README`, `wattdisco scan` stub | none | `uv run wattdisco --help` works |
-| 1 | `ble/scanner.py`, `heart_rate.py`, `power.py`, parser tests | none (terminal output only) | scan shows your real sensors, live values print |
-| 2 | `bus`, `session`, `sim/simulator`, `smoothing` | none | `--sim` prints a fake ride |
-| 3 | `server.py`, `theme.css`, `components.js`, `charts.js` | **shared neon style first** (`theme.css`, `components.js`: colours, buttons, straight titles, top strip with logo and tabs), then `workout.html` from `Main.dc.html` | the workout screen runs live on simulated data |
-| 4 | `workout.py`, `ftms.py` | ERG toggle and target display on the workout screen | ERG changes the trainer target on a real KICKR |
-| 5 | `recorder`, `stats`, `export/fit` | `summary.html` basic and nerd (`Summary.dc.html`, `SummaryNerd.dc.html`) | a finished ride shows both summaries, .fit opens in another tool |
-| 6 | `export/strava` | `upload.html` (`Upload.dc.html`) | one ride uploads to Strava |
-| 7 | `app.py` (desktop window with pywebview), start-up flow launch to connect, device list and role endpoints, workout storage | `launch.html`, `connect.html`, `sensors.html`, `ready.html`, `editor.html` (`Launch`, `Connect`, `MultiSensor`, `Ready`, `Editor`) | full flow from launch to upload |
-| 8 | `compare.py` | `compare.html` (`Compare.dc.html`) | up to three power sources and three HR sensors compared live and after the ride |
-| 8b | `ant/` receive-only: ANT+ power, HR and cadence | transport tag and ANT+ stick status on the connect and multiple sensors screens | an ANT+ power meter and HR strap show live values |
-| 9 | polish | `big.html` (`Big.dc.html`), nerd mode and zoom on the workout screen (`MainNerd.dc.html`) | feature list in CLAUDE.md complete |
+## 10. Decisions
 
-Rules for UI work:
-- Step 3 starts with `theme.css` and `components.js`. Every later screen reuses them, so the look stays consistent.
-- Match the designs, but do not copy their markup. They use fixed 1280 px sizes and inline styles. Take the exact values from them and build responsive pages.
-- Build each screen against the simulator first, then check it with real sensors.
-
-## 10. Testing approach
-
-- Parsers: feed known byte strings, check watts, bpm and cadence.
-- Workout and stats: deterministic, no hardware, no real time.
-- Replay: record a real ride once, then replay it in tests and for UI work.
-- Manual hardware checklist in `README.md`: connect, dropout and reconnect, ERG step, zero offset.
-
-## 11. Open decisions (decide when you reach the step)
-
-- ANT+ trainer control (FE-C): add after receive-only ANT+ works.
 - FIT writing library: `fit-tool` (BSD-3-Clause, reads and writes FIT activity files; tests read every export back). It replaced `garmin-fit-sdk`; Garmin's decoder reads the files without errors.
 - Packaging: PyInstaller (`packaging/wattdisco.spec`): a folder .app in a .dmg on macOS (Apple silicon, unsigned, Bluetooth usage text in Info.plist), one .exe on Windows. Built by `.github/workflows/release.yml` for each `v*` tag. Every bundled package's licence, Python's and the runtime's C libraries' go into the app's `licenses/` folder (`packaging/licenses.py`; the build fails on a package without one).
 - Storage: files in the data folder are enough for now. Move to SQLite only if listing rides gets slow.

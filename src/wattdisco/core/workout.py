@@ -34,6 +34,8 @@ INTENSITY_RANGE = (70, 130)  # %
 
 @dataclass(frozen=True)
 class Position:
+    """Where a ride is in its workout."""
+
     elapsed: float  # workout seconds
     total: int
     done: bool
@@ -55,6 +57,11 @@ class Position:
 
 
 class WorkoutPlayer:
+    """Plays a workout: which phase, which target, and what the trainer is told.
+
+    It has no clock of its own. Time comes in as `now`, so tests can jump through an hour of riding.
+    """
+
     def __init__(self, workout: Workout, mode: str = "erg", start: float = 0.0, ease: bool = False) -> None:
         self.workout = workout
         self.ease = ease  # ease big target changes in over ERG_EASE_S instead of a step
@@ -101,6 +108,7 @@ class WorkoutPlayer:
         return max(0.0, now + self._offset)
 
     def position(self, now: float) -> Position:
+        """The phase, target and countdown at `now`."""
         w = self.workout
         elapsed = self.elapsed(now)
         work = [i for i, p in enumerate(w.phases) if p.kind not in REST_KINDS]
@@ -150,6 +158,7 @@ class WorkoutPlayer:
         return self.intensities.get(pos.index, 100)
 
     def set_intensity(self, index: int, pct: int) -> None:
+        """Make every phase from `index` on this many % of its written target."""
         pct = min(INTENSITY_RANGE[1], max(INTENSITY_RANGE[0], pct))
         for i in range(index, len(self.workout.phases)):
             if pct == 100:

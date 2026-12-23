@@ -16,6 +16,7 @@ def _fmt(value: float | None, width: int, unit: str) -> str:
 
 
 def _device_part(d: DeviceState) -> str:
+    """One device in the live line: its reading, or what is wrong with it."""
     if d.state != "connected":
         return f"{d.name} {d.state.upper()}"
     if d.no_data:
@@ -29,6 +30,7 @@ def _device_part(d: DeviceState) -> str:
 
 
 def live_line(session: Session, workout: Workout | None = None) -> str:
+    """The state of the session as one line of text."""
     s = session.snapshot()
     minutes, seconds = divmod(int(s.t), 60)
     parts = [f"{minutes:3d}:{seconds:02d}"]
@@ -50,6 +52,7 @@ def live_line(session: Session, workout: Workout | None = None) -> str:
 async def print_live(
     session: Session, clock: Clock, duration: float | None, workout: Workout | None = None
 ) -> None:
+    """Print a live line per second for `duration` seconds, or until cancelled."""
     if duration is None:
         print("live values, Ctrl+C to stop")
     else:

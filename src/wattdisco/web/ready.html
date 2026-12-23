@@ -350,12 +350,13 @@
 </div>
 
 <script type="module">
-import { LENGTHS, LOW_BATTERY, chipGroup, driftText, el, fmtClock, helpCard, neonSelect, renderDeviceChips, renderStrip, setZoneTops, workoutOptions } from "/components.js";
-import { drawClimbProfile, drawWorkoutPreview } from "/charts.js";
+import { LENGTHS, LOW_BATTERY, chipGroup, driftText, el, fmtClock, helpCard, neonSelect, picked, renderDeviceChips, renderStrip, setZoneTops, workoutOptions } from "/components.js";
+import { drawClimbProfile, drawOpenRoad, drawWorkoutPreview } from "/charts.js";
 import { CLIMB_CREDIT } from "/road.js";
-import { KG_PER_LB, distance as inDistance, distanceUnit, imperial, setUnits, weight as inWeight, weightUnit } from "/units.js";
+import { KG_PER_LB, distance as inDistance, distanceUnit, heightText, imperial, setUnits, weight as inWeight, weightUnit } from "/units.js";
 import { connectLive } from "/live.js";
 import { addSoundButton, cue, setSound, soundOn, syncSound, unlockSound } from "/sound.js";
+import { dayText, hourMin, recall, remember, saveSettings, sendJson, whyNot } from "/util.js";
 
 const $ = (id) => document.getElementById(id);
 const strip = renderStrip($("strip"), { active: "train" });
@@ -382,9 +383,8 @@ const planNext = await (await fetch("/api/plan/next")).json().catch(() => null);
 // Home band: this week (the plan's week if one runs), form (yesterday's fitness − fatigue), the last ride.
 fetch("/api/home").then((r) => r.json()).then((h) => {
   const set = (id, big, small) => { $(id).querySelector("b").textContent = big; $(id).querySelector("small").textContent = small; };
-  const hours = (sec) => `${Math.floor(sec / 3600)}:${String(Math.round((sec % 3600) / 60)).padStart(2, "0")} h`;
   if (h.plan && !h.plan.finished) set("home-week", `${h.plan.week_done} of ${h.plan.week_sessions} sessions`, `${h.plan.name} · week ${h.plan.week} of ${h.plan.weeks}`);
-  else set("home-week", `${h.week.rides} ride${h.week.rides === 1 ? "" : "s"} · ${hours(h.week.seconds)}`, h.plan?.finished ? `${h.plan.name} finished · pick a new plan` : `Last 7 days · load ${h.week.load} · no plan`);
+  else set("home-week", `${h.week.rides} ride${h.week.rides === 1 ? "" : "s"} · ${hourMin(h.week.seconds)} h`, h.plan?.finished ? `${h.plan.name} finished · pick a new plan` : `Last 7 days · load ${h.week.load} · no plan`);
   const f = h.form;
   if (f) {
     set("home-form", `${f.form > 0 ? "+" : ""}${Math.round(f.form)} · ${f.label}`, `Fitness ${Math.round(f.fitness)} · fatigue ${Math.round(f.fatigue)}`);
@@ -398,9 +398,9 @@ fetch("/api/home").then((r) => r.json()).then((h) => {
   $("home").hidden = false;
   // "Not now" keeps the sensor warning away until the pair has been ridden three more times (per browser)
   const d = h.sensors;
-  const later = Number(localStorage.getItem("wd.drift") ?? 0);
+  const later = Number(recall("wd.drift", 0));
   if (d && (d.count >= later || d.count < later - 3)) {
-    notice("sensor-drift", driftText(d), () => localStorage.setItem("wd.drift", String(d.count + 3)));
+    notice("sensor-drift", driftText(d), () => remember("wd.drift", d.count + 3));
   }
 }).catch(() => {});
 
@@ -412,15 +412,14 @@ function notice(id, text, later) {
 
 // A newer version of the downloaded app (core/updates.py); the App Store takes care of its own.
 fetch("/api/update").then((r) => r.json()).then((u) => {
-  if (!u.available || localStorage.getItem("wd.update") === u.available) return;
+  if (!u.available || recall("wd.update") === u.available) return;
   $("new-version").querySelector("a").href = u.url;
-  notice("new-version", `Watt Disco ${u.available} is out. You have ${u.current}.`, () => localStorage.setItem("wd.update", u.available));
+  notice("new-version", `Watt Disco ${u.available} is out. You have ${u.current}.`, () => remember("wd.update", u.available));
 }).catch(() => {});
 const pickWorkout = (id) => { picker.set?.(id); choose(id); };
 
 let favourites = settings.favourites ?? [];
-let length = "all";
-try { length = localStorage.getItem("wd.length") ?? "all"; } catch {}
+let length = recall("wd.length", "all");
 // Workouts and climbs are listed apart: the switch picks which, and each remembers its last pick.
 // Three kinds of ride: workouts, climbs, or just riding (no workout, no target).
 const kindOf = (w) => (w.open ? "ride" : w.climb ? "climb" : "workout");
@@ -430,8 +429,7 @@ const lastKey = (k) => (k === "climb" ? "wd.lastClimb" : "wd.lastWorkout");
 // Workout type (endurance, sweet spot, VO2 max, …): only the types that have workouts, remembered per browser.
 const types = library.categories.filter((c) => ofKind("workout").some((w) => (w.category ?? "custom") === c.id));
 let search = ""; // narrows the picker as you type; not remembered
-let type = "all";
-try { type = localStorage.getItem("wd.type") ?? "all"; } catch {}
+let type = recall("wd.type", "all");
 if (type !== "all" && !types.some((c) => c.id === type)) type = "all";
 const options = () => workoutOptions(ofKind(kind), library.categories,
   { favourites, length: kind === "climb" ? "all" : length, type: kind === "workout" ? type : "all", keep: selected?.id,
@@ -449,8 +447,7 @@ const KIND_HINT = {
 };
 function switchKind(k) {
   if (k === kind) return;
-  let id = null;
-  try { id = localStorage.getItem(lastKey(k)); } catch {}
+  const id = recall(lastKey(k));
   const list = ofKind(k);
   const next = list.find((w) => w.id === id) ?? (k === "workout" ? list.find((w) => w.id === library.selected) : null) ?? list[0];
   if (next) pickWorkout(next.id);
@@ -465,7 +462,7 @@ function showKind() {
   $("pick-label").textContent = k === "climb" ? "Climb" : "Workout";
   $("kind-hint").textContent = KIND_HINT[k];
   $("ready-line").textContent = k === "climb" ? "Ready to climb" : "Ready to ride";
-  if (k !== "ride") try { localStorage.setItem(lastKey(k), selected.id); } catch {}
+  if (k !== "ride") remember(lastKey(k), selected.id);
   if (changed) { picker.setOptions(options()); picker.set(selected.id); }
 }
 const picker = neonSelect({
@@ -483,7 +480,7 @@ const picker = neonSelect({
 $("workout").replaceWith(picker);
 const lengthGroup = chipGroup(LENGTHS.map(({ value, label }) => ({ value, label })), {
   value: length, label: "Workout length",
-  onChange: (v) => { length = v; try { localStorage.setItem("wd.length", v); } catch {} picker.setOptions(options()); },
+  onChange: (v) => { length = v; remember("wd.length", v); picker.setOptions(options()); },
 });
 $("length").replaceWith(lengthGroup);
 $("filter-toggle").onclick = () => { // small windows only
@@ -494,7 +491,7 @@ const typePicker = neonSelect({
   label: "Workout type", compact: true,
   options: [{ value: "all", label: "All types" }, ...types.map((c) => ({ value: c.id, label: c.label }))],
   value: type,
-  onChange: (v) => { type = v; try { localStorage.setItem("wd.type", v); } catch {} picker.setOptions(options()); },
+  onChange: (v) => { type = v; remember("wd.type", v); picker.setOptions(options()); },
 });
 typePicker.classList.add("type-pick");
 $("type").replaceWith(typePicker);
@@ -526,18 +523,21 @@ $("fav").addEventListener("click", async () => {
   showFav();
   picker.setOptions(options());
   picker.set(selected.id);
-  await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ favourites }) });
+  await saveSettings({ favourites });
 });
 
 function choose(id) {
   selected = workouts.find((w) => w.id === id);
   showKind();
   showFav();
-  const keep = new URLSearchParams({ workout: selected.id }); // the address names the workout; a way back stays
-  for (const k of ["from", "plan"]) if (params.get(k)) keep.set(k, params.get(k));
-  history.replaceState(null, "", `?${keep}`);
+  history.replaceState(null, "", address());
   renderWorkout();
   suggestMode();
+}
+function address() { // this screen's address names the workout; the way back to the plan stays
+  const keep = new URLSearchParams({ workout: selected.id });
+  for (const k of ["from", "plan"]) if (params.get(k)) keep.set(k, params.get(k));
+  return `?${keep}`;
 }
 
 // Your own climbs: import from GPX, delete (a second tap within 3 s).
@@ -554,10 +554,9 @@ $("gpx-file").addEventListener("change", async () => {
   if (!file) return;
   $("status").textContent = `Reading ${file.name}…`;
   try {
-    const r = await fetch("/api/climbs/import", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename: file.name, text: await file.text() }) });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) { $("status").textContent = `Could not import ${file.name}: ${body.detail ?? "unknown error"}`; return; }
+    const r = await sendJson("POST", "/api/climbs/import", { filename: file.name, text: await file.text() });
+    if (!r.ok) { $("status").textContent = `Could not import ${file.name}: ${await whyNot(r, "unknown error")}`; return; }
+    const body = await r.json();
     await reloadLibrary(body.workout.id);
     $("status").textContent = `Imported “${body.workout.name}” · ${body.notes.join(" · ")}`;
   } catch {
@@ -580,7 +579,7 @@ $("delete-climb").addEventListener("click", async () => {
   const gone = selected;
   const r = await fetch(`/api/workouts/${encodeURIComponent(gone.id)}`, { method: "DELETE" });
   if (!r.ok) { $("status").textContent = "Could not delete the climb"; return; }
-  try { localStorage.removeItem("wd.lastClimb"); } catch {}
+  remember("wd.lastClimb", null);
   await reloadLibrary();
   $("status").textContent = `Deleted “${gone.name}” · its rides stay in your history`;
 });
@@ -605,23 +604,7 @@ const inWatts = (w) => ({
   phases: w.phases.map((p) => ({ ...p, watts: Math.round(p.pct * w.ftp), watts_end: p.pct_end == null ? null : Math.round(p.pct_end * w.ftp) })),
 });
 
-// Just riding: no blocks to show, only a flat road line and what this ride is.
-function drawOpenRide(canvas) {
-  const r = canvas.getBoundingClientRect();
-  const dpr = devicePixelRatio || 1;
-  canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const w = r.width, h = r.height, y = h * 0.72;
-  ctx.strokeStyle = "#3DD9FF"; ctx.lineWidth = 2; ctx.shadowColor = "#3DD9FF"; ctx.shadowBlur = 12;
-  ctx.setLineDash([18, 12]);
-  ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-  ctx.setLineDash([]); ctx.shadowBlur = 0;
-  ctx.fillStyle = "#A99BC9"; ctx.textAlign = "center";
-  ctx.font = "500 12px 'Martian Mono', monospace";
-  ctx.fillText("NO TARGET · YOUR GEARS · YOUR PACE", w / 2, y - 18);
-}
-const drawPreviewOf = (w) => (w.open ? drawOpenRide($("preview")) : w.climb
+const drawPreviewOf = (w) => (w.open ? drawOpenRoad($("preview")) : w.climb
   ? drawClimb($("preview"), w)
   : drawWorkoutPreview($("preview"), inWatts(w), w.ftp ?? selected.ftp));
 const drawPreview = () => drawPreviewOf(selected);
@@ -644,7 +627,7 @@ function renderWorkout() {
   $("avg-label").textContent = climb ? "Distance" : open ? "Target" : "Avg power";
   $("avg").textContent = climb ? `${inDistance(selected.length / 1000).toFixed(1)} ${distanceUnit()}` : open ? "None" : `${Math.round(selected.avg_power)} W`;
   $("intervals-label").textContent = climb ? "Climbing" : open ? "Trainer" : "Intervals";
-  $("intervals").textContent = climb ? (imperial() ? `${Math.round(selected.ascent * 3.28084)} ft` : `${Math.round(selected.ascent)} m`)
+  $("intervals").textContent = climb ? heightText(selected.ascent)
     : open ? "Flat road" : selected.intervals;
   $("ftp").textContent = `${selected.ftp} W`;
   $("load").textContent = open ? "--" : Math.round(selected.load);
@@ -687,21 +670,20 @@ setMode("erg");
 suggestMode();
 
 // A climb's difficulty: the share of the uphill gradient the trainer simulates. Remembered per browser.
-let difficulty = "1";
-try { difficulty = localStorage.getItem("wd.climbDifficulty") ?? "1"; } catch {}
-const difficultyGroup = chipGroup(["0.25", "0.5", "0.75", "1"].map((v) => ({ value: v, label: `${Math.round(v * 100)} %` })),
-  { value: ["0.25", "0.5", "0.75", "1"].includes(difficulty) ? difficulty : "1", label: "Climb difficulty",
-    onChange: (v) => { difficulty = v; try { localStorage.setItem("wd.climbDifficulty", v); } catch {} } });
+const DIFFICULTIES = ["0.25", "0.5", "0.75", "1"];
+const difficulty = recall("wd.climbDifficulty", "1");
+const difficultyGroup = chipGroup(DIFFICULTIES.map((v) => ({ value: v, label: `${Math.round(v * 100)} %` })),
+  { value: DIFFICULTIES.includes(difficulty) ? difficulty : "1", label: "Climb difficulty",
+    onChange: (v) => remember("wd.climbDifficulty", v) });
 difficultyGroup.setAttribute("aria-labelledby", "difficulty-label");
 $("difficulty").replaceWith(difficultyGroup);
 
 // The ghost: your best earlier ride up this climb rides along as a second dot. On or off, per browser
 // (the same setting as G on the ride screen).
-let ghostOn = true;
-try { ghostOn = localStorage.getItem("wd.ghost") !== "0"; } catch {}
+let ghostOn = recall("wd.ghost") !== "0";
 const ghostGroup = chipGroup([{ value: "1", label: "ON" }, { value: "0", label: "OFF" }],
   { value: ghostOn ? "1" : "0", label: "Ghost",
-    onChange: (v) => { ghostOn = v === "1"; try { localStorage.setItem("wd.ghost", v); } catch {} showGhostHint(); } });
+    onChange: (v) => { ghostOn = v === "1"; remember("wd.ghost", v); showGhostHint(); } });
 ghostGroup.setAttribute("aria-labelledby", "ghost-label");
 $("ghost").replaceWith(ghostGroup);
 let ghostBest = null; // the fastest time up the selected climb, or null
@@ -714,7 +696,7 @@ async function loadGhost(climb) {
   showGhostHint();
 }
 function showGhostHint() {
-  const when = ghostBest ? new Date(ghostBest.started).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const when = ghostBest ? dayText(ghostBest.started, "numeric") : "";
   $("ghost-hint").textContent = !ghostOn ? "No ghost: just you and the road."
     : ghostBest ? `You ride against your best: ${fmtClock(ghostBest.seconds)} on ${when}. It shows as the BEST dot, with how far ahead or behind you are.`
       : "No ghost yet: once you reach the top, your best ride up this climb rides along next time.";
@@ -723,11 +705,10 @@ ghostReady = true;
 if (selected.climb) { ghostFor = selected.id; loadGhost(selected); }
 
 // ERG interval changes: a step (default) or a 3 s ease. Remembered per browser.
-let easeChoice = "step";
-try { easeChoice = localStorage.getItem("wd.ease") === "ease" ? "ease" : "step"; } catch {}
+let easeChoice = recall("wd.ease") === "ease" ? "ease" : "step";
 const ease = chipGroup([{ value: "step", label: "STEP" }, { value: "ease", label: "EASE 3 S" }],
   { value: easeChoice, label: "Interval changes in ERG",
-    onChange: (v) => { easeChoice = v; try { localStorage.setItem("wd.ease", v); } catch {} } });
+    onChange: (v) => { easeChoice = v; remember("wd.ease", v); } });
 ease.setAttribute("aria-labelledby", "ease-label");
 $("ease").replaceWith(ease);
 $("ease-info").addEventListener("click", () => {
@@ -737,16 +718,14 @@ $("ease-info").addEventListener("click", () => {
 });
 
 // Start: now (after the 3-2-1) or when the rider pedals; remembered per browser. Auto-pause is a setting.
-let begin = "now";
-try { begin = localStorage.getItem("wd.begin") === "pedal" ? "pedal" : "now"; } catch {}
+let begin = recall("wd.begin") === "pedal" ? "pedal" : "now";
 const beginGroup = chipGroup([{ value: "now", label: "NOW" }, { value: "pedal", label: "WHEN I PEDAL" }],
-  { value: begin, label: "Start", onChange: (v) => { begin = v; try { localStorage.setItem("wd.begin", v); } catch {} } });
+  { value: begin, label: "Start", onChange: (v) => { begin = v; remember("wd.begin", v); } });
 beginGroup.setAttribute("aria-labelledby", "begin-label");
 $("begin").replaceWith(beginGroup);
 const autoGroup = chipGroup([{ value: "on", label: "ON" }, { value: "off", label: "OFF" }],
   { value: settings.auto_pause === false ? "off" : "on", label: "Auto-pause",
-    onChange: (v) => fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ auto_pause: v === "on" }) }) });
+    onChange: (v) => saveSettings({ auto_pause: v === "on" }) });
 autoGroup.setAttribute("aria-labelledby", "autopause-label");
 $("autopause").replaceWith(autoGroup);
 const soundGroup = chipGroup([{ value: "on", label: "ON" }, { value: "off", label: "OFF" }],
@@ -755,10 +734,8 @@ soundGroup.setAttribute("aria-labelledby", "sound-label");
 $("sound").replaceWith(soundGroup);
 unlockSound(() => soundGroup.set(soundOn() ? "on" : "off")); // also when M or the speaker changes it
 
-let rideText = "normal";
-try { rideText = localStorage.getItem("wd.rideText") ?? "normal"; } catch {}
 const textGroup = chipGroup([{ value: "normal", label: "NORMAL" }, { value: "large", label: "LARGE" }, { value: "xl", label: "EXTRA LARGE" }],
-  { value: rideText, label: "Ride numbers size", onChange: (v) => { try { localStorage.setItem("wd.rideText", v); } catch {} } });
+  { value: recall("wd.rideText", "normal"), label: "Ride numbers size", onChange: (v) => remember("wd.rideText", v) });
 textGroup.setAttribute("aria-labelledby", "text-label");
 $("ride-text").replaceWith(textGroup);
 
@@ -766,7 +743,6 @@ let powerSource = null;
 const smoothing = chipGroup([{ value: "raw", label: "RAW" }, { value: "3s", label: "3 S" }, { value: "10s", label: "10 S" }],
   { value: "3s", label: "Power display smoothing" });
 $("smoothing").replaceWith(smoothing);
-const pressed = (group) => group.querySelector('[aria-pressed="true"]')?.dataset.value;
 
 let powerGroup = null;
 function renderPower(s) {
@@ -774,7 +750,8 @@ function renderPower(s) {
   const signature = sources.map((d) => d.id).join("|");
   if (!powerGroup || powerGroup.dataset.signature !== signature) {
     powerGroup = chipGroup(sources.map((d) => ({ value: d.id, label: d.name })),
-      { value: powerSource ?? s.main_power_id, label: "Power source", onChange: (v) => { powerSource = v; } });
+      { value: sources.some((d) => d.id === powerSource) ? powerSource : s.main_power_id, // the one picked may be gone
+         label: "Power source", onChange: (v) => { powerSource = v; } });
     powerGroup.dataset.signature = signature;
     $("power").replaceChildren(sources.length ? powerGroup : el("p", { class: "hint", text: "No power source connected." }));
   }
@@ -782,6 +759,7 @@ function renderPower(s) {
 }
 
 let smoothingTouched = false;
+let starting = false; // between the click on Start and the ride (or a refusal)
 smoothing.addEventListener("click", () => { smoothingTouched = true; });
 
 // demo mode from Connect (not an app started with --sim): a short guide on top of the options
@@ -809,7 +787,7 @@ function render(store) {
   const s = store.state;
   if (!s) return;
   syncSound(store.settings, store.speed);
-  renderDeviceChips(strip.devices, s.devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));
+  renderDeviceChips(strip.devices, s.devices);
   renderPower(s);
   if (!smoothingTouched) smoothing.set(s.smoothing);
   const connected = s.devices.filter((d) => d.state === "connected");
@@ -835,18 +813,19 @@ function render(store) {
       + `${lost.seconds ? ` of ${fmtClock(lost.seconds)}` : ""}. Continue where it was (the clock starts when you pedal),`
       + " or keep it as it is in your history. Starting another workout keeps it as it is.";
   }
-  $("start").disabled = s.ride.active;
+  $("start").disabled = s.ride.active || starting;
 }
 connectLive(render);
 
 $("interrupted-go").addEventListener("click", async () => {
   const r = await fetch("/api/ride/continue", { method: "POST" });
   if (r.ok) { location.href = "/workout.html"; return; }
-  $("status").textContent = (await r.json().catch(() => ({}))).detail ?? "Could not continue the ride";
+  $("status").textContent = await whyNot(r, "Could not continue the ride");
 });
 $("interrupted-save").addEventListener("click", async () => {
   const r = await fetch("/api/ride/interrupted/save", { method: "POST" });
-  if (r.ok) location.href = `/summary.html?ride=${(await r.json()).id}`;
+  if (r.ok) { location.href = `/summary.html?ride=${(await r.json()).id}`; return; }
+  $("status").textContent = await whyNot(r, "Could not save the ride");
 });
 
 // A 3-2-1 count-in with ticks, then the ride starts with the "go" tone.
@@ -896,10 +875,9 @@ $("ftp-form").onsubmit = async (e) => {
   e.preventDefault();
   const ftp = Math.round(Number($("ftp-in").value));
   const kg = Number($("kg-in").value) * (imperial() ? KG_PER_LB : 1);
-  const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ftp, weight_kg: Math.round(kg * 10) / 10 }) });
-  if (!r.ok) { $("status").textContent = (await r.json().catch(() => ({}))).detail ?? "Could not save FTP and weight"; return; }
-  location.replace(`?workout=${encodeURIComponent(selected.id)}${location.search.includes("from=plan") ? "&from=plan" : ""}`); // every watt follows the new FTP
+  const r = await saveSettings({ ftp, weight_kg: Math.round(kg * 10) / 10 });
+  if (!r.ok) { $("status").textContent = await whyNot(r, "Could not save FTP and weight"); return; }
+  location.replace(address()); // loaded again: every watt follows the new FTP
 };
 
 // ---------- the ride options in one line; the panels fold away once they are as you like them ----------
@@ -927,25 +905,23 @@ function optionsLine() {
   $("options-text").replaceChildren(...parts.flatMap(([words, value], i) => [
     i ? " · " : "", words, words && value != null ? " " : "", value != null ? el("b", { text: value }) : ""]));
 }
-let folded = false;
-try { folded = localStorage.getItem("wd.optionsFolded") === "1"; } catch {}
+let folded = recall("wd.optionsFolded") === "1";
 function fold(on) {
   folded = on;
   $("options").hidden = on;
   $("options-sum").classList.toggle("is-open", !on);
   $("options-toggle").textContent = on ? "Change" : "Hide options";
   $("options-toggle").setAttribute("aria-expanded", String(!on));
-  try { localStorage.setItem("wd.optionsFolded", on ? "1" : "0"); } catch {}
+  remember("wd.optionsFolded", on ? "1" : "0");
 }
 $("options-toggle").onclick = () => fold(!folded);
 // power source, smoothing and numbers size: shown on request, remembered per browser
-let more = false;
-try { more = localStorage.getItem("wd.moreOptions") === "1"; } catch {}
+let more = recall("wd.moreOptions") === "1";
 function showMore(on) {
   more = on;
   $("more-options").hidden = !on;
   $("more-toggle").setAttribute("aria-expanded", String(on));
-  try { localStorage.setItem("wd.moreOptions", on ? "1" : "0"); } catch {}
+  remember("wd.moreOptions", on ? "1" : "0");
 }
 $("more-toggle").onclick = () => showMore(!more);
 showMore(more);
@@ -956,17 +932,23 @@ new MutationObserver(() => { cancelAnimationFrame(optionsFrame); optionsFrame = 
 optionsLine();
 
 $("start").addEventListener("click", async () => {
-  $("start").disabled = true;
-  if (begin === "now" && !(await countIn())) { $("start").disabled = false; return; }
-  const body = { workout_id: selected.id, mode, smoothing: pressed(smoothing), ease: easeChoice === "ease",
-    wait_for_pedal: begin === "pedal" };
-  if (selected.climb) body.difficulty = Number(difficultyGroup.querySelector('[aria-pressed="true"]')?.dataset.value ?? difficulty);
-  const source = powerGroup ? pressed(powerGroup) : null;
-  if (source) body.power_source = source;
-  const r = await fetch("/api/ride/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (r.ok) { location.href = "/workout.html"; return; }
-  $("status").textContent = (await r.json().catch(() => ({}))).detail ?? "Could not start the ride";
-  $("start").disabled = false;
+  if (starting) return; // Enter on the focused button during the count-in
+  starting = $("start").disabled = true;
+  try {
+    if (begin === "now" && !(await countIn())) return;
+    const body = { workout_id: selected.id, mode, smoothing: picked(smoothing), ease: easeChoice === "ease",
+      wait_for_pedal: begin === "pedal" };
+    if (selected.climb) body.difficulty = Number(picked(difficultyGroup));
+    const source = picked(powerGroup);
+    if (source) body.power_source = source;
+    const r = await sendJson("POST", "/api/ride/start", body);
+    if (r.ok) location.href = "/workout.html";
+    else $("status").textContent = await whyNot(r, "Could not start the ride");
+  } catch {
+    $("status").textContent = "Watt Disco did not answer. Is it still running?";
+  } finally {
+    starting = $("start").disabled = false;
+  }
 });
 </script>
 </body>

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from wattdisco.config import DEFAULT_FTP
 from wattdisco.core import climb, stats
+from wattdisco.core.files import write_atomic
 from wattdisco.core.workout_notes import NOTES
 from wattdisco.models import Phase, Workout
 
@@ -54,6 +55,7 @@ PHASE_DEFAULTS = {
 
 def _phase(kind: str, seconds: int | None = None, pct: float | None = None, pct_end: float | None = None,
            cadence: int | None = None) -> dict:
+    """One phase of a built-in; what is not given comes from the defaults of its kind."""
     d_seconds, d_pct, d_end, d_cadence = PHASE_DEFAULTS[kind]
     return {
         "kind": kind,
@@ -73,6 +75,7 @@ COOLDOWN = _phase("cooldown", 600, 0.60, 0.40)
 
 
 def _w(category: str, name: str, *phases: dict, test: str | None = None, mode: str | None = None) -> dict:
+    """One built-in workout. Its phases are copied, so no two workouts share one."""
     spec = {"name": name, "category": category, "phases": [dict(p) for p in phases]}
     if test:
         spec["test"] = test
@@ -296,7 +299,7 @@ def _repeat_run(body: list[dict]) -> tuple[int, int, int] | None:
     """(start, unit length, count) of the longest stretch of a block of phases repeated 2+ times."""
     best = None
     for k in range(1, len(body) // 2 + 1):
-        for start in range(0, len(body) - 2 * k + 1):
+        for start in range(len(body) - 2 * k + 1):
             unit = body[start:start + k]
             n = 1
             while body[start + n * k:start + (n + 1) * k] == unit:
@@ -353,6 +356,7 @@ def fit_length(spec: dict, target: int) -> dict:
 
 
 def to_workout(spec: dict, ftp: int) -> Workout:
+    """A stored workout (% of FTP) as one to ride, in watts for this FTP."""
     def w(pct: float) -> int:
         return round(pct * ftp)
 
@@ -379,9 +383,6 @@ def rescale(workout: Workout, ftp: int) -> Workout:
 def default_workout(ftp: int = DEFAULT_FTP) -> Workout:
     """The built-in sweet spot workout in watts for this FTP."""
     return to_workout(BUILTIN[DEFAULT_WORKOUT_ID], ftp)
-
-
-sweet_spot_3x4 = default_workout
 
 
 MAX_CLIMB_SEGMENTS = 5000
@@ -416,6 +417,7 @@ for _id, _note in NOTES.items():
 
 
 def _validate_climb(name: str, data: dict) -> dict:
+    """Check a climb of the rider's own and return it clean."""
     segments = (data.get("climb") or {}).get("segments")
     if not isinstance(segments, list) or not 1 <= len(segments) <= MAX_CLIMB_SEGMENTS:
         raise ValueError(f"a climb needs 1 to {MAX_CLIMB_SEGMENTS} segments")
@@ -454,7 +456,7 @@ def validate(data: dict) -> dict:
             pct = float(p["pct"])
             pct_end = None if p.get("pct_end") in (None, "") else float(p["pct_end"])
             cadence = None if p.get("cadence") in (None, "") else int(p["cadence"])
-        except (KeyError, TypeError, ValueError) as e:
+        except (KeyError, TypeError, ValueError, OverflowError) as e:
             raise ValueError(f"phase {i} is incomplete") from e
         if kind not in KINDS:
             raise ValueError(f"phase {i}: unknown type {kind!r}")
@@ -489,6 +491,7 @@ def _described(key: str, ftp: int) -> dict:
 
 
 def _describe(spec: dict, ftp: int) -> dict:
+    """What the lists show about a workout: length, powers, load and its text."""
     if spec.get("open"):  # Just ride: nothing planned, so nothing to add up
         return {"seconds": 0, "avg_power": None, "wp": None, "intensity": None, "load": None, "intervals": 0,
                 "text": "NO WORKOUT · NO TARGET · RIDE AS YOU LIKE"}
@@ -548,11 +551,10 @@ class WorkoutStore:
         return self.dir / f"{workout_id}.json"
 
     def get(self, workout_id: str) -> dict:
-        if workout_id in BUILTIN:
-            return {"id": workout_id, "builtin": True, **BUILTIN[workout_id]}
-        fitted = builtin_spec(workout_id)
-        if fitted is not None:  # a built-in fitted to a length (training plans)
-            return {"id": workout_id, "builtin": True, **fitted}
+        """A workout by id. KeyError when there is none, ValueError when its file is damaged."""
+        builtin = builtin_spec(workout_id)
+        if builtin is not None:
+            return {"id": workout_id, "builtin": True, **builtin}
         try:
             spec = json.loads(self._path(workout_id).read_text())
         except OSError as e:
@@ -560,6 +562,7 @@ class WorkoutStore:
         return {"id": workout_id, "builtin": False, **validate(spec)}
 
     def list(self) -> list[dict]:
+        """Every built-in, then the rider's own by name."""
         own = []
         if self.dir.exists():
             for path in sorted(self.dir.glob("*.json")):
@@ -570,19 +573,16 @@ class WorkoutStore:
         return [self.get(i) for i in BUILTIN] + sorted(own, key=lambda w: w["name"].lower())
 
     def save(self, data: dict, workout_id: str | None = None) -> str:
-        """Create (no id, or a built-in id: saved as the rider's copy) or update a workout."""
+        """Create (no id, or a built-in one, fitted or not: saved as the rider's copy) or update a workout."""
         spec = validate(data)
-        if workout_id is None or workout_id in BUILTIN:
+        if workout_id is None or builtin_spec(workout_id) is not None:
             slug = re.sub(r"[^a-z0-9]+", "-", spec["name"].lower()).strip("-")[:40] or "workout"
             workout_id = f"{slug}-{secrets.token_hex(3)}"
         path = self._path(workout_id)
-        self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(spec, indent=2))
-        tmp.replace(path)
+        write_atomic(path, json.dumps(spec, indent=2))
         return workout_id
 
     def delete(self, workout_id: str) -> None:
-        if workout_id in BUILTIN:
+        if builtin_spec(workout_id) is not None:
             raise ValueError("built-in workouts cannot be deleted")
         self._path(workout_id).unlink(missing_ok=True)

@@ -12,6 +12,8 @@ _FLAG_RR = 0x10
 
 @dataclass(frozen=True)
 class HeartRateMeasurement:
+    """One Heart Rate Measurement packet (characteristic 0x2A37)."""
+
     bpm: int
     contact: bool | None  # None when the strap does not report skin contact
     energy_kj: int | None
@@ -27,6 +29,8 @@ def parse_heart_rate(data: bytes | bytearray) -> HeartRateMeasurement:
 
 
 def _parse_heart_rate(data: bytes | bytearray) -> HeartRateMeasurement:
+    """Read the fields in the order the flags byte announces them. A cut-off packet raises IndexError or struct.error,
+    which the public function turns into ValueError."""
     if len(data) < 2:
         raise ValueError(f"heart rate packet too short: {bytes(data).hex()}")
     flags = data[0]

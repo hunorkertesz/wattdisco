@@ -9,6 +9,7 @@ from wattdisco.models import Device
 
 
 def roles_from_services(service_uuids: list[str]) -> set[str]:
+    """What a device can be used for, from the Bluetooth services it advertises."""
     uuids = {u.lower() for u in service_uuids}
     roles: set[str] = set()
     if CYCLING_POWER_SERVICE in uuids:
@@ -30,6 +31,10 @@ def connect_order(device: Device) -> int:
 
 
 async def discover(scan_seconds: float) -> list[tuple[Device, BLEDevice, int]]:
+    """Scan once: (device, its Bluetooth handle, signal strength) for each sensor the app can use.
+
+    In the order to connect them (connect_order: trainers last), the strongest first within a kind.
+    """
     found: dict[str, tuple[BLEDevice, AdvertisementData]] = await BleakScanner.discover(
         timeout=scan_seconds, return_adv=True
     )

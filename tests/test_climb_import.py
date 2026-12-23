@@ -5,7 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wattdisco.core.climb import Profile
-from wattdisco.core.climb_import import ClimbFileError, import_climb, segments_from_points
+from wattdisco.core.climb_import import (
+    ClimbFileError,
+    import_climb,
+    segments_from_points,
+)
 from wattdisco.core.clock import Clock
 from wattdisco.core.workouts import default_workout, to_workout
 from wattdisco.ride import Ride

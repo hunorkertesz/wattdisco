@@ -2,7 +2,7 @@
 
     10m warmup, 5x(4m @105%, 3m @55%), 15m @88% 95rpm, 10m cooldown
 
-Parts are separated by commas or new lines. Each part starts with its length (10m, 30s, 1h, 4:30, 1m30s), then any
+Parts are separated by commas or new lines. Each part starts with its length (10m, 30s, 1h, 1h30m, 4:30, 1m30s), then any
 of: a power (@105 %, @250 W, a ramp @50-75 % or @120-200 W), a type (warmup, cooldown, recovery, endurance, tempo,
 sweet spot, threshold, vo2, sprint) and a cadence (95rpm). "5x(…)" or "5x …" repeats what follows. Without a
 power a part takes its type's usual power (a warm-up ramps up, a cool-down down); without a type it follows its
@@ -11,7 +11,7 @@ power, as an imported file does (`workout_import`). Powers are kept as % of FTP,
 
 import re
 
-from wattdisco.core.workout_import import _zone_kind
+from wattdisco.core.workout_import import zone_kind
 from wattdisco.core.workouts import MAX_PHASES, PHASE_DEFAULTS
 
 MIN_S, MAX_S = 10, 4 * 3600
@@ -30,7 +30,9 @@ WORDS = {
     "test": "test",
 }
 TOKEN = re.compile(r"""
-    (?P<dur>\d+:\d{2}\b|\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])
+    (?P<dur>\d+:\d{2}\b
+        |\d+\s*(?:hours?|hrs?|h)\s*\d+\s*(?:minutes?|mins?|m)(?![a-z])
+        |\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])
         (?:\s*\d+\s*(?:seconds?|secs?|s)(?![a-z]))?)
   | (?P<power>@?\s*\d+(?:\.\d+)?\s*(?:%|w(?![a-z]))?\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*(?:%|w(?![a-z]))
              | @\s*\d+(?:\.\d+)?\s*(?:%|w(?![a-z]))? | \d+(?:\.\d+)?\s*(?:%|w(?![a-z])))
@@ -45,6 +47,7 @@ class WorkoutTextError(ValueError):
 
 
 def _seconds(text: str) -> int:
+    """A length as typed ("4m", "1h30m", "4:30", "45s") in seconds."""
     t = text.lower().replace(" ", "")
     if ":" in t:
         m, s = t.split(":")
@@ -82,6 +85,7 @@ def _split(text: str) -> list[str]:
 
 
 def _segments(text: str, ftp: int, where: str) -> list[dict]:
+    """The parts of one stretch of text without repeats. `where` names it in an error."""
     segs: list[dict] = []
     pos = 0
     text = text.replace("(", " ").replace(")", " ").replace(",", " ")
@@ -143,7 +147,7 @@ def from_text(text: str, ftp: int) -> tuple[list[dict], list[str]]:
                 d = PHASE_DEFAULTS[kind or "endurance"]
                 pct, end = d[1], d[2]
             if kind is None:
-                kind = _zone_kind(max(pct, end or 0))
+                kind = zone_kind(max(pct, end or 0))
                 if repeat > 1 and len(segs) > 1 and pct < hardest and kind == "endurance":
                     kind = "recovery"  # the easy part between intervals
             clamp = lambda v: None if v is None else round(min(MAX_PCT, max(MIN_PCT, v)), 4)  # noqa: E731
@@ -160,6 +164,7 @@ def from_text(text: str, ftp: int) -> tuple[list[dict], list[str]]:
 # ---------- the other way: phases written as text ----------
 
 def _dur(s: int) -> str:
+    """A length as it would be typed: "1h", "4m", "4:30", "45s"."""
     if s % 3600 == 0:
         return f"{s // 3600}h"
     if s >= 60 and s % 60 == 0:
@@ -174,10 +179,11 @@ def _pct(v: float) -> str:
 
 
 def _part(p: dict, easy_in_repeat: bool = False) -> str:
+    """One phase as text; its type only where the power does not say it."""
     out = [_dur(p["seconds"])]
     out.append(f"@{_pct(p['pct'])}%" if p.get("pct_end") is None else f"@{_pct(p['pct'])}-{_pct(p['pct_end'])}%")
     pct = max(p["pct"], p.get("pct_end") or 0)
-    guess = _zone_kind(pct)
+    guess = zone_kind(pct)
     if easy_in_repeat and guess == "endurance":
         guess = "recovery"  # what from_text reads for the easy part of a repeat
     if p["kind"] in ("warmup", "cooldown", "test") or guess != p["kind"]:

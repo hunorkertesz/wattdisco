@@ -3,7 +3,6 @@ import pytest
 from wattdisco.ble.heart_rate import parse_heart_rate
 from wattdisco.ble.power import CadenceCalculator, parse_cycling_power
 
-
 # Heart rate (0x2A37)
 
 def test_hr_uint8():
@@ -122,7 +121,10 @@ def test_roles_from_services():
 # Cycling power control point (zero offset)
 
 def test_power_control_response():
-    from wattdisco.ble.power import parse_power_control_response, start_offset_compensation
+    from wattdisco.ble.power import (
+        parse_power_control_response,
+        start_offset_compensation,
+    )
 
     assert start_offset_compensation() == b"\x0c"
     r = parse_power_control_response(bytes([0x20, 0x0C, 0x01, 0xFD, 0xFF]))
@@ -175,3 +177,14 @@ def test_power_pedal_stroke_from_force_uses_a_172_5_mm_crank():
     m = parse_cycling_power(data)
     assert m.peak_torque == 69.0 and m.peak_angle is None and m.phase_start is None
     assert parse_cycling_power(bytes.fromhex("0000fa00")).peak_torque is None  # most meters send none of it
+
+
+def test_cadence_starts_afresh_after_the_crank_clock_went_round():
+    c = CadenceCalculator()
+    c.update(0, 0, now=0.0)
+    c.update(1, 1024, now=1.0)
+    c.update(1, 1024, now=4.0)
+    assert c.cadence == 0.0
+    # 70 s without a stroke: the 64 s clock has gone round, so the ticks in between say nothing
+    assert c.update(2, 1500, now=71.0) == 0.0
+    assert c.update(3, 1500 + 1024, now=72.0) == pytest.approx(60.0)

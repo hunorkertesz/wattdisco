@@ -19,7 +19,15 @@ from collections.abc import Iterable
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import Clock
 from wattdisco.core.workouts import default_workout
-from wattdisco.models import Device, HrSample, MetricSample, PowerSample, TrainerCommand, TrainerStatus, Workout
+from wattdisco.models import (
+    Device,
+    HrSample,
+    MetricSample,
+    PowerSample,
+    TrainerCommand,
+    TrainerStatus,
+    Workout,
+)
 
 TRAINER = Device(id="sim-trainer", name="SIM TRAINER", roles={"power", "cadence", "control"}, rssi=-52)  # mains: no battery
 POWER_METER = Device(id="sim-pm", name="SIM Power meter", roles={"power", "cadence"}, rssi=-61, battery=64)
@@ -71,6 +79,7 @@ class SimRider:
         return power, cadence
 
     def _planned(self, t: float) -> tuple[float, float]:
+        """The target and cadence the simulated rider goes for at `t`."""
         if self.follow is not None:  # the workout player tells the rider what to ride
             target, cadence = self.follow
             return float(target), float(cadence or 88)
@@ -82,6 +91,7 @@ class SimRider:
         return float(phase.target_at(s)), float(phase.cadence or 88)
 
     def step(self, t: float) -> list[PowerSample | HrSample | MetricSample]:
+        """Ride on to `t`: a sample from every simulated sensor. The same seed gives the same ride."""
         dt = 1.0 if self._last_t is None else max(0.0, t - self._last_t)
         self._last_t = t
         rng = self.rng
@@ -232,6 +242,7 @@ class SimSource:
         self.rider.workout = workout
 
     async def run(self, bus: Bus, clock: Clock) -> None:
+        """Send the rider's samples every second, and act on trainer commands like a real trainer."""
         self._bus = bus
 
         def on_trainer(cmd: TrainerCommand) -> None:

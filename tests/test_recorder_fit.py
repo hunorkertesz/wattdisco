@@ -234,3 +234,35 @@ def test_continued_ride_keeps_its_first_line_after_a_half_written_one(tmp_path):
 
     ride = load_ride(path)
     assert ride.hr["strap"] == [(1.0, 120), (3.0, 125)]
+
+
+def test_lap_work_counts_riding_time_only(tmp_path):
+    """A pause inside a lap is no work: 120 s at 100 W is 12 kJ, however long the pause was."""
+    from wattdisco.core.recorder import load_ride
+
+    workout = default_workout(240)
+    ride_id = new_ride_id(STARTED)
+    rec = Recorder(ride_path(tmp_path, ride_id), {
+        "id": ride_id, "started": STARTED.isoformat(),
+        "workout": {"name": workout.name, "ftp": 240, "phases": [vars(p) for p in workout.phases], "seconds": workout.seconds},
+        "ftp": 240, "weight_kg": 75.0, "speed": 1.0, "sim": True})
+    for i, t in enumerate([*range(1, 61), *range(181, 241)]):
+        rec.write({"type": "tick", "t": t, "elapsed": i + 1, "index": 0, "kind": "warmup", "target": 100,
+                   "power": 100, "hr": 110, "cadence": 85, "main_power_id": "kickr"})
+        if t == 60:
+            rec.write({"type": "pause", "t": 60.5})
+            rec.write({"type": "resume", "t": 180.5})
+    rec.close()
+    ride = load_ride(ride_path(tmp_path, ride_id))
+    lap = read_fit(build_fit(ride, build_summary(ride)))["lap"][0]
+    assert lap.total_work == pytest.approx(12_000)
+
+
+def test_one_damaged_ride_does_not_hide_the_others(tmp_path):
+    ride_id = record_ride(tmp_path, seconds=60)
+    store = RideStore(tmp_path)
+    ride_path(tmp_path, ride_id, ".strava.json").write_text("[]")
+    ride_path(tmp_path, ride_id, ".notes.json").write_text('"x"')
+    ride_path(tmp_path, "20200101-000000").write_text('{"type": "meta", "id": "20200101-000000", "workout": null}\n')
+    assert store.upload_status(ride_id) == {"state": "none"} and store.notes(ride_id) == {}
+    assert [r["id"] for r in store.list(include_sim=True)] == [ride_id]

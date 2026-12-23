@@ -9,7 +9,14 @@ import pytest
 from stravalib.exc import ActivityUploadFailed
 
 from wattdisco.export.strava import (
-    Strava, StravaError, StravaKeys, duplicate_activity_id, load_keys, relay_post, revoke_token, use_api_host,
+    Strava,
+    StravaError,
+    StravaKeys,
+    duplicate_activity_id,
+    load_keys,
+    relay_post,
+    revoke_token,
+    use_api_host,
 )
 
 KEYS = StravaKeys(12345, "shh")
@@ -418,3 +425,11 @@ def test_relay_trusts_the_bundled_certificates(monkeypatch):
 def test_relay_unreachable():
     with pytest.raises(StravaError, match="internet"):
         relay_post("http://127.0.0.1:9/token", {"code": "abc"})
+
+
+@pytest.mark.parametrize("stored", ["{half a fi", "[]", '{"athlete": {}}'])
+def test_a_damaged_sign_in_file_asks_to_connect_again(strava, stored):
+    sign_in(strava)
+    strava.token_path.write_text(stored)
+    status = strava.status()
+    assert status["configured"] is True and status["connected"] is False and status["athlete"] is None

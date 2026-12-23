@@ -14,6 +14,7 @@ import json
 import queue
 import re
 import threading
+from collections import Counter
 from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime
 from pathlib import Path
@@ -24,10 +25,12 @@ PEDAL_KEYS = ("peak_torque", "peak_angle", "phase_start", "phase_end")  # writte
 
 
 def new_ride_id(started: datetime) -> str:
+    """A ride's id is its start in local time, so the files sort by date."""
     return started.strftime("%Y%m%d-%H%M%S")
 
 
 def ride_path(rides_dir: Path, ride_id: str, suffix: str = ".jsonl") -> Path:
+    """One of a ride's files. ValueError for an id that is none, so a made-up one never leaves the folder."""
     if not RIDE_ID.match(ride_id):
         raise ValueError(f"bad ride id {ride_id!r}")
     return rides_dir / f"{ride_id}{suffix}"
@@ -73,6 +76,7 @@ class Recorder:
         self._thread.join()
 
     def _write_loop(self) -> None:
+        """The writing thread: takes lines from the queue, so a slow disk never holds up the ride."""
         try:
             cut = _ends_mid_line(self.path)
             f = self.path.open("a", encoding="utf-8")
@@ -124,8 +128,20 @@ class RideData:
     def device_name(self, device_id: str) -> str:
         return self.devices.get(device_id, {}).get("name", device_id)
 
+    def main_device(self, key: str) -> str | None:
+        """The sensor that was the main one for most of the ride; `key` is "main_power_id" or "main_hr_id"."""
+        used = Counter(t[key] for t in self.ticks if t.get(key))
+        return used.most_common(1)[0][0] if used else None
+
+    def main_power_with(self, data: dict[str, list]) -> str:
+        """Of the devices in `data` (balance or pedal strokes, by device): the power meter that was the main one
+        the longest, else the one that sent the most."""
+        used = Counter(t["main_power_id"] for t in self.ticks if t.get("main_power_id"))
+        return next((d for d, _ in used.most_common() if d in data), None) or max(data, key=lambda d: len(data[d]))
+
 
 def _ends_mid_line(path: Path) -> bool:
+    """Whether the file stops in the middle of a line (the app was killed while writing)."""
     try:
         with path.open("rb") as f:
             f.seek(0, 2)
@@ -135,6 +151,13 @@ def _ends_mid_line(path: Path) -> bool:
             return f.read(1) != b"\n"
     except OSError:  # no file yet: a new ride
         return False
+
+
+def end_ride_file(path: Path, t: float) -> None:
+    """Add the end line to a ride file the app never closed (after a crash)."""
+    cut = _ends_mid_line(path)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(("\n" if cut else "") + json.dumps({"type": "end", "t": t}, separators=(",", ":")) + "\n")
 
 
 def ended(path: Path) -> bool:
@@ -147,6 +170,7 @@ def ended(path: Path) -> bool:
 
 
 def load_ride(path: Path) -> RideData:
+    """Read a ride file. A half-written last line (a crash) is skipped; ValueError when it is no ride at all."""
     ride: RideData | None = None
     with path.open(encoding="utf-8") as f:
         for line in f:

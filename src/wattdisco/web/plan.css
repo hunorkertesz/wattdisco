@@ -213,6 +213,11 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
   .choice__for, .choice__about { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 }
 
+/* narrower than a full screen: four sessions a row would cut their names */
+@media (max-width: 1240px) {
+  .week__sessions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* half a screen: the chooser and the plan stack */
 @media (max-width: 1100px) {
   /* two columns of compact cards (no load chart, which "View plan" shows), so every card keeps its buttons */
@@ -226,7 +231,6 @@ a.sess--done:hover { box-shadow: 0 0 10px rgba(54, 227, 196, .5); }
 @media (max-width: 1000px) {
   .week { grid-template-columns: 110px minmax(0, 1fr); }
   .week__total { display: none; }
-  .week__sessions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .how { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 860px) {

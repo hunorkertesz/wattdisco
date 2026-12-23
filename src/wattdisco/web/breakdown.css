@@ -58,7 +58,6 @@
 .panel .scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .zoom-only { display: none !important; }
 .is-zoomed .zoom-only { display: revert !important; }
-.is-zoomed .not-zoomed { display: none !important; }
 .is-zoomed .note { font-size: 13px; }
 .is-zoomed.panel { gap: 12px; padding: 18px 24px; }
 .is-zoomed .explain { max-width: 90ch; }
@@ -72,7 +71,6 @@
 .sb-table td:first-child { font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; color: var(--muted); }
 .sb-table .src { color: var(--c); font-family: var(--font-mono); font-size: 11px; }
 .sb-table .pos { color: var(--yellow); }
-.sb-table .neg { color: var(--cyan); }
 .sb-table .bad { color: var(--pink); }
 .sb-table .ok { color: var(--teal); }
 .sb-table td.zone-cell { color: var(--zone); }

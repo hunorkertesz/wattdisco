@@ -24,14 +24,25 @@ from dataclasses import dataclass, field
 from wattdisco.core import stats
 from wattdisco.core.bus import Bus
 from wattdisco.core.clock import Clock
+from wattdisco.core.pedal import left_right
 from wattdisco.core.recorder import RideData
-from wattdisco.core.sensor_report import (DROPOUT_S, LOCK_APART_BPM, LOCK_MATCH_BPM, LOCK_SHARE, LOCK_WINDOW_S,
-                                          POWER_CHECK_PCT, _hr_verdict, _power_verdict, clear_lag)
+from wattdisco.core.sensor_report import (
+    DROPOUT_S,
+    LABELS,
+    LOCK_APART_BPM,
+    LOCK_MATCH_BPM,
+    LOCK_SHARE,
+    LOCK_WINDOW_S,
+    MAX_SOURCES,
+    POWER_CHECK_PCT,
+    clear_lag,
+    hr_verdict,
+    power_verdict,
+    shift,
+)
 from wattdisco.models import HrSample, PowerSample
 
 KINDS = ("power", "hr")
-LABELS = "ABC"
-MAX_SOURCES = len(LABELS)  # per kind; three power sources is already rare
 CHART_SECONDS = 120  # live charts show the last two minutes; a finished ride shows all of it
 MAX_SECONDS = 4 * 3600  # stats over at most the last four hours
 STALE_S = 5  # a "now" value older than this is shown as no signal
@@ -52,11 +63,15 @@ class Channel:
     counts: dict[int, int] = field(default_factory=dict)
     latest: float | None = None
     latest_t: float | None = None
-    last_second: int | None = None
+    first_second: int | None = None  # with its first reading
+    last_second: int | None = None  # ... and its latest
     done: list[float | None] = field(default_factory=list)  # the averages of seconds 0, 1, …, worked out once
     in_time: set[int] = field(default_factory=set)  # empty seconds between readings that were not late (stats.LATE_S)
 
     def add(self, second: int, value: float, t: float) -> None:
+        """A reading at time `t`, in the ride's `second`."""
+        if self.first_second is None:
+            self.first_second = second
         if self.latest_t is not None and t - self.latest_t < stats.LATE_S:
             self.in_time.update(range(self.last_second + 1, second))
         self.last_second = second
@@ -67,15 +82,19 @@ class Channel:
         self.latest, self.latest_t = value, t
 
     def series(self, first: int, last: int) -> list[float | None]:
+        """The averages of seconds first … last-1, None where nothing was sent."""
         if last > len(self.done):
             self.done.extend(self.sums[s] / self.counts[s] if s in self.counts else None for s in range(len(self.done), last))
         return self.done[first:last]
 
     def readings(self, first: int, last: int) -> int:
+        """How many readings came in those seconds."""
         return sum(self.counts.get(s, 0) for s in range(first, last))
 
 
 class CompareBench:
+    """The comparison of one ride: live from the bus, or a finished one from `from_ride`."""
+
     def __init__(self, bus: Bus | None, clock: Clock | None, name_of: Callable[[str], str] = str) -> None:
         self.clock = clock
         self.name_of = name_of
@@ -91,7 +110,7 @@ class CompareBench:
         self._second: tuple[tuple, dict] = ((), {})  # (which second, what was worked out in it): see _once
         self._whole: dict[tuple, tuple[int, dict]] = {}  # (kind, A, B) -> (second it was worked out, result)
         self._alerts_at: tuple[int, list[dict]] | None = None  # (second, alerts): the ride state asks 4 times a second
-        self.reference: dict[str, str | None] = {kind: None for kind in KINDS}
+        self.reference: dict[str, str | None] = dict.fromkeys(KINDS)
         if bus is not None:
             bus.subscribe("power", self._on_power)
             bus.subscribe("hr", self._on_hr)
@@ -108,11 +127,13 @@ class CompareBench:
         self.reference = {kind: (reference or {}).get(kind) for kind in KINDS}
 
     def stop(self) -> None:
+        """The ride ended; what was compared stays to look at."""
         if self.running:
             self.running = self.paused = False
             self.stopped = self.clock.now()
 
     def set_reference(self, kind: str, device_id: str) -> None:
+        """Make a source the one the others are compared with (A)."""
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {list(KINDS)}")
         if device_id not in (c.device_id for c in self.channels[kind]):
@@ -143,32 +164,36 @@ class CompareBench:
 
     # ---------- samples ----------
 
+    @staticmethod
+    def _channel(channels: list[Channel], device_id: str) -> Channel | None:
+        """The device's channel, made on its first reading; None when there are MAX_SOURCES already."""
+        for channel in channels:
+            if channel.device_id == device_id:
+                return channel
+        if len(channels) >= MAX_SOURCES:
+            return None
+        channels.append(Channel(device_id))
+        return channels[-1]
+
     def _add(self, kind: str, device_id: str, value: float, t: float) -> None:
+        """Take one reading of a source into its second."""
         if self.started is None or t < self.started or self.paused:
             return
-        channels = self.channels[kind]
-        channel = next((c for c in channels if c.device_id == device_id), None)
-        if channel is None:
-            if len(channels) >= MAX_SOURCES:
-                return
-            channel = Channel(device_id)
-            channels.append(channel)
-        second = math.floor(t - self.started)
-        channel.add(second, value, t)
-        self.live_seconds.add(second)
+        channel = self._channel(self.channels[kind], device_id)
+        if channel is not None:
+            second = math.floor(t - self.started)
+            channel.add(second, value, t)
+            self.live_seconds.add(second)
 
     def _add_cadence(self, device_id: str, rpm: float, t: float) -> None:
         if self.started is None or t < self.started or self.paused:
             return
-        channel = next((c for c in self.cadence if c.device_id == device_id), None)
-        if channel is None:
-            if len(self.cadence) >= MAX_SOURCES:
-                return
-            channel = Channel(device_id)
-            self.cadence.append(channel)
-        channel.add(math.floor(t - self.started), rpm, t)
+        channel = self._channel(self.cadence, device_id)
+        if channel is not None:
+            channel.add(math.floor(t - self.started), rpm, t)
 
     def _on_power(self, sample: PowerSample) -> None:
+        """A power sample brings power, and often cadence and balance too."""
         if self.running:
             self._add("power", sample.device_id, sample.watts, sample.t)
             if sample.cadence is not None:
@@ -184,6 +209,7 @@ class CompareBench:
 
     @property
     def elapsed(self) -> float:
+        """Seconds since the ride started, up to now or to its end."""
         if self.started is None:
             return 0.0
         end = self.clock.now() if self.running else self.stopped
@@ -199,14 +225,21 @@ class CompareBench:
         ref = self.reference[kind]
         return sorted(self.channels[kind], key=lambda c: c.device_id != ref)
 
+    def _ordered_cadence(self) -> list[Channel]:
+        """Cadence in the same order as power: it comes from the same devices."""
+        ref = self.reference["power"]
+        return sorted(self.cadence, key=lambda c: c.device_id != ref)
+
     def _now(self, channel: Channel) -> float | None:
+        """The latest reading, or None once it is too old to be the value now."""
         if not self.running or channel.latest_t is None or self.clock.now() - channel.latest_t >= STALE_S:
             return None
         return channel.latest
 
     def _health(self, channel: Channel, last: int) -> dict:
         """Readings per second and seconds missing over the last minute, and the last dropout."""
-        first = max(0, last - RECENT_S, min(channel.counts, default=last))
+        began = last if channel.first_second is None else channel.first_second
+        first = max(0, last - RECENT_S, began)
         live = [sec for sec in range(first, last) if sec in self.live_seconds]
         # the next reading can still come in time
         waiting = channel.latest_t is not None and self.elapsed - (channel.latest_t - self.started) < stats.LATE_S
@@ -215,8 +248,9 @@ class CompareBench:
             return sec not in channel.counts and sec not in channel.in_time and not (waiting and sec > channel.last_second)
 
         last_drop, run = None, 0
-        since = max(min(channel.counts, default=last), last - DROPOUT_LOOKBACK_S)
-        for sec in sorted(sec for sec in self.live_seconds if since <= sec < last):
+        for sec in range(max(0, began, last - DROPOUT_LOOKBACK_S), last):
+            if sec not in self.live_seconds:  # paused, or nothing sent at all
+                continue
             run = run + 1 if is_missing(sec) else 0
             if run >= DROPOUT_S:
                 last_drop = sec
@@ -226,11 +260,13 @@ class CompareBench:
             "last_dropout_ago_s": None if last_drop is None else last - last_drop,
         }
 
-    def _cadence_lock(self, hr: list, other: list | None, cadence: list | None) -> bool:
-        """The last half minute: heart rate on the cadence while the other sensor is elsewhere."""
-        if other is None or cadence is None:
+    @staticmethod
+    def _cadence_lock(series: list[list], i: int, cadence: list | None) -> bool:
+        """The last half minute: heart rate source `i` on the cadence while the other sensor is elsewhere."""
+        if len(series) < 2 or cadence is None:
             return False
-        window = list(zip(hr, other, cadence))[-LOCK_WINDOW_S:]
+        hr, other = series[i], series[1 if i == 0 else 0]
+        window = list(zip(hr[-LOCK_WINDOW_S:], other[-LOCK_WINDOW_S:], cadence[-LOCK_WINDOW_S:]))
         if len(window) < LOCK_WINDOW_S:
             return False
         hits = sum(h is not None and o is not None and bool(c) and abs(h - c) <= LOCK_MATCH_BPM and abs(h - o) >= LOCK_APART_BPM
@@ -238,11 +274,11 @@ class CompareBench:
         return hits >= LOCK_SHARE * LOCK_WINDOW_S
 
     def _main_cadence(self, first: int, last: int) -> list | None:
-        ref = self.reference["power"]
-        channels = sorted(self.cadence, key=lambda c: c.device_id != ref)
+        channels = self._ordered_cadence()
         return channels[0].series(first, last) if channels else None
 
     def _kind(self, kind: str) -> dict | None:
+        """Everything the screen shows for power or heart rate; None without a source."""
         channels = self.ordered(kind)
         if not channels:
             return None
@@ -258,8 +294,7 @@ class CompareBench:
             "mean": self._once(("mean", kind, c.device_id), lambda s=s: stats.mean(s)),
             "max": self._once(("max", kind, c.device_id), lambda s=s: stats.maximum(s)),
             "health": self._health(c, last),
-            **({"cadence_lock": self._cadence_lock(s, series[1 if i == 0 else 0] if len(series) > 1 else None, cadence)}
-               if kind == "hr" else {}),
+            **({"cadence_lock": self._cadence_lock(series, i, cadence)} if kind == "hr" else {}),
         } for i, (c, s) in enumerate(zip(channels, series))]
         diffs = []
         for i in range(1, len(channels)):
@@ -314,16 +349,16 @@ class CompareBench:
             return None
         if kind == "power":
             pct = None if result.get("mean_diff_pct") is None else -result["mean_diff_pct"]
-            return _power_verdict(a["name"], b["name"], pct, None)
+            return power_verdict(a["name"], b["name"], pct, None)
         locked = a.get("cadence_lock") or b.get("cadence_lock")  # a sensor on the cadence has no lag worth telling
-        return _hr_verdict(a["name"], b["name"], -result["mean_diff"], None if locked else result.get("lag_s"), 0)
+        return hr_verdict(a["name"], b["name"], -result["mean_diff"], None if locked else result.get("lag_s"), 0)
 
     def _cadence_block(self) -> dict | None:
+        """Cadence from every power source, each against the first."""
         if not self.cadence:
             return None
         first, last = self._seconds()
-        ref = self.reference["power"]
-        channels = sorted(self.cadence, key=lambda c: c.device_id != ref)
+        channels = self._ordered_cadence()
         series = [c.series(first, last) for c in channels]
         nows = [self._now(c) for c in channels]
         sources = [{"id": c.device_id, "label": LABELS[i], "name": self.name_of(c.device_id), "now": nows[i],
@@ -338,6 +373,7 @@ class CompareBench:
         return {"sources": sources, "diffs": diffs}
 
     def _balance_block(self) -> dict | None:
+        """Left/right balance: now, over the last minute and over the ride."""
         if not self.balance:
             return None
         ref = self.reference["power"]
@@ -345,16 +381,16 @@ class CompareBench:
         samples = self.balance[device]
         end = self.elapsed
 
-        def left(part):
-            work = sum(w for _, _, w in part if w > 0)
-            return round(sum(b * w for _, b, w in part if w > 0) / work, 1) if work else None
+        def left(part) -> float | None:
+            shares = left_right(part)
+            return shares and shares["left"]
 
         latest = samples[-1] if samples else None
         return {
             "device": self.name_of(device),
             "now": latest[1] if latest and self.running and end - latest[0] < STALE_S else None,
-            "left_60s": left([x for x in samples if x[0] >= end - RECENT_S]),
-            "left": left(samples),
+            "left_60s": self._once(("balance 60 s", device), lambda: left([x for x in samples if x[0] >= end - RECENT_S])),
+            "left": self._once(("balance", device), lambda: left(samples)),
         }
 
     def _alerts(self, kinds: dict) -> list[dict]:
@@ -397,8 +433,8 @@ class CompareBench:
                 "name": self.name_of(c.device_id),
                 "now": self._now(c),
                 "health": self._health(c, last),
-                "cadence_lock": kind == "hr" and self._cadence_lock(s, series[1 if i == 0 else 0] if len(series) > 1 else None, cadence),
-            } for i, (c, s) in enumerate(zip(channels, series))]
+                "cadence_lock": kind == "hr" and self._cadence_lock(series, i, cadence),
+            } for i, c in enumerate(channels)]
             diffs = []
             for i in range(1, len(channels)):
                 recent = [(x, y) for x, y in zip(series[0], series[i]) if x is not None and y is not None]
@@ -413,6 +449,7 @@ class CompareBench:
         return out
 
     def snapshot(self) -> dict:
+        """What the comparison screen shows, sent to it four times a second while riding."""
         kinds = {kind: self._kind(kind) for kind in KINDS}
         return {
             "type": "compare",
@@ -430,6 +467,9 @@ class CompareBench:
     def to_csv(self) -> str:
         """One row per second of the ride: every source and its difference to A, the difference with the
         lag lined up, cadence from every power source and left/right balance."""
+        def minus(a: list, b: list) -> list:
+            return [None if x is None or y is None else x - y for x, y in zip(a, b)]
+
         last = math.floor(self.elapsed)
         columns: list[tuple[str, list]] = []
         units = {"power": "W", "hr": "bpm"}
@@ -441,22 +481,17 @@ class CompareBench:
             for i, (c, s) in enumerate(zip(channels, series)):
                 columns.append((f"{kind} {LABELS[i]} {self.name_of(c.device_id)} ({unit})", s))
             for i in range(1, len(channels)):
-                columns.append((f"{kind} A-{LABELS[i]} ({unit})",
-                                [None if x is None or y is None else x - y for x, y in zip(series[0], series[i])]))
+                columns.append((f"{kind} A-{LABELS[i]} ({unit})", minus(series[0], series[i])))
                 lag = clear_lag((stats.source_difference(series[0], series[i]) or {}).get("lag_s"))
-                k = 0 if lag is None else round(lag)
-                b = series[i][k:] + [None] * k if k > 0 else [None] * -k + series[i][:len(series[i]) + k] if k < 0 else series[i]
-                lined.append((f"{kind} A-{LABELS[i]} lag lined up {k:+d} s ({unit})",
-                              [None if x is None or y is None else x - y for x, y in zip(series[0], b)]))
+                lined.append((f"{kind} A-{LABELS[i]} lag lined up {0 if lag is None else round(lag):+d} s ({unit})",
+                              minus(series[0], shift(series[i], lag))))
         columns += lined
-        ref = self.reference["power"]
-        cad = sorted(self.cadence, key=lambda c: c.device_id != ref)
+        cad = self._ordered_cadence()
         cad_series = [c.series(0, last) for c in cad]
         for i, (c, s) in enumerate(zip(cad, cad_series)):
             columns.append((f"cadence {LABELS[i]} {self.name_of(c.device_id)} (rpm)", s))
         for i in range(1, len(cad)):
-            columns.append((f"cadence A-{LABELS[i]} (rpm)",
-                            [None if x is None or y is None else x - y for x, y in zip(cad_series[0], cad_series[i])]))
+            columns.append((f"cadence A-{LABELS[i]} (rpm)", minus(cad_series[0], cad_series[i])))
         for device, samples in self.balance.items():
             columns.append((f"balance left {self.name_of(device)} (%)", stats.per_second([(t, b) for t, b, _ in samples], last)))
         out = io.StringIO()

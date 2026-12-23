@@ -69,8 +69,8 @@ def test_restore_refuses_what_isnt_a_backup(tmp_path):
 
 
 def test_backup_and_restore_over_the_api(tmp_path):
-    from wattdisco.core.clock import Clock
     from wattdisco.core import plans
+    from wattdisco.core.clock import Clock
     from wattdisco.core.workouts import DEFAULT_WORKOUT_ID, default_workout
     from wattdisco.ride import Ride
     from wattdisco.server import create_app
@@ -99,3 +99,24 @@ def test_backup_and_restore_over_the_api(tmp_path):
         assert c.post("/api/restore", content=r.content).status_code == 200 and ride.workout_id == DEFAULT_WORKOUT_ID
         assert c.post("/api/restore", content=b"nope").status_code == 400
         assert c.get("/api/data-folder").json()["path"] == str(folder)
+
+
+def test_a_damaged_backup_changes_nothing(tmp_path):
+    data = bytearray(make_backup(data_folder(tmp_path / "a")))
+    at = data.index(b"my-intervals.json") + len(b"my-intervals.json")
+    data[at + 2] ^= 0xFF  # one byte of that workout's data
+    other = tmp_path / "b"
+    with pytest.raises(BackupError, match="damaged"):
+        restore_backup(other, bytes(data))
+    assert not list(other.rglob("*.json*"))  # not even the files before the damaged one
+
+
+@pytest.mark.parametrize("manifest, name, words", [
+    ("[]", "settings.json", "can't be read"), ('{"format": 1}', "rides/..", "doesn't use")])
+def test_restore_refuses_odd_manifests_and_names(tmp_path, manifest, name, words):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("watt-disco-backup.json", manifest)
+        z.writestr(name, "{}")
+    with pytest.raises(BackupError, match=words):
+        restore_backup(tmp_path, buf.getvalue())

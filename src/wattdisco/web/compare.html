@@ -105,7 +105,6 @@
     padding: 6px 14px; border: 1px solid rgba(255, 246, 229, .14); border-radius: 10px; background: rgba(255, 246, 229, .04);
   }
   .dcell { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .diffs.is-finished .col-now, .diffs.is-finished .col-recent { display: none; }
   .dcell .mono { font-size: 11px; letter-spacing: .06em; white-space: nowrap; color: var(--muted); }
   .dcell b { font-size: clamp(17px, 3vh, 26px); line-height: 1.1; font-weight: 600; color: var(--white); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .diffs .pair { align-self: center; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 14px; letter-spacing: .08em; color: var(--c); white-space: nowrap; }
@@ -188,10 +187,12 @@
 </template>
 
 <script type="module">
-import { chipGroup, fmtClock, renderDeviceChips, renderStrip, holdScreen } from "/components.js";
+// The live sensor comparison of the running ride. A finished ride opens its full breakdown (breakdown.html) instead.
+import { chipGroup, el, fmtClock, renderDeviceChips, renderStrip, holdScreen } from "/components.js";
 import { drawCompareChart, drawDiffStrip } from "/charts.js";
 import { connectLive } from "/live.js";
 import { addSoundButton, rideCues, unlockSound } from "/sound.js";
+import { api, recall, remember, signed, trailing } from "/util.js";
 const soundCues = rideCues();
 unlockSound();
 
@@ -201,16 +202,12 @@ addSoundButton($("strip"));
 const params = new URLSearchParams(location.search);
 
 const KINDS = {
-  power: { card: "power-card", title: "Power · W", unit: "W", colors: ["#FFC93C", "#3DD9FF", "#36E3C4"], one: "power source", second: "a second power source" },
-  hr: { card: "hr-card", title: "Heart rate · bpm", unit: "bpm", colors: ["#FF3D81", "#C77DFF", "#FF9F68"], one: "heart rate sensor", second: "a second heart rate sensor" },
+  power: { card: "power-card", title: "Power · W", unit: "W", colors: ["#FFC93C", "#3DD9FF", "#36E3C4"], second: "a second power source" },
+  hr: { card: "hr-card", title: "Heart rate · bpm", unit: "bpm", colors: ["#FF3D81", "#C77DFF", "#FF9F68"], second: "a second heart rate sensor" },
 };
-const signed = (v, digits = 1, unit = "") => (v == null ? "--" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(digits)}${unit}`);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
-
-// "live": the running ride, pushed over the WebSocket. "finished": a ride's recording. "idle": nothing yet.
+// "live": the running ride, pushed over the WebSocket. "leaving": on the way to a finished ride's breakdown.
+// "idle": nothing yet.
 let mode = "idle";
-let rideId = null;
-const refs = { power: params.get("power"), hr: params.get("hr") };
 let devices = [];
 
 for (const [kind, k] of Object.entries(KINDS)) {
@@ -223,24 +220,24 @@ for (const [kind, k] of Object.entries(KINDS)) {
 // The chart lines can be averaged over the last 3 or 10 s, so a jumpy source (pedals) and a smooth one (a trainer
 // in ERG, which reports close to its target) are easier to compare. Only the chart and its difference strip change:
 // every number (now, mean, difference, lag, correlation) stays from the raw data. Remembered per browser.
+const SHOWN_S = 120; // how much of the ride the charts show
 const SMOOTH = { raw: 1, "3s": 3, "10s": 10 };
-let smooth = "raw";
-try { smooth = SMOOTH[localStorage.getItem("wd.compareSmooth")] ? localStorage.getItem("wd.compareSmooth") : "raw"; } catch {}
+let smooth = recall("wd.compareSmooth");
+if (!SMOOTH[smooth]) smooth = "raw";
 let lastData = null;
 $("smooth").replaceWith(chipGroup([{ value: "raw", label: "Raw" }, { value: "3s", label: "3 s" }, { value: "10s", label: "10 s" }],
   { value: smooth, label: "Chart average", onChange: (v) => {
     smooth = v;
-    try { localStorage.setItem("wd.compareSmooth", v); } catch {}
+    remember("wd.compareSmooth", v);
     if (lastData) render(lastData);
   } }));
 
 // "Line up lag" moves each source back by its lag against A in the chart only, so the lines sit on each other.
-let align = false;
-try { align = localStorage.getItem("wd.compareAlign") === "on"; } catch {}
+let align = recall("wd.compareAlign") === "on";
 $("align").replaceWith(chipGroup([{ value: "off", label: "Off" }, { value: "on", label: "On" }],
   { value: align ? "on" : "off", label: "Line up lag", onChange: (v) => {
     align = v === "on";
-    try { localStorage.setItem("wd.compareAlign", v); } catch {}
+    remember("wd.compareAlign", v);
     if (lastData) render(lastData);
   } }));
 
@@ -251,45 +248,23 @@ function shifted(values, k) {
     : [...new Array(Math.min(-k, values.length)).fill(null), ...values.slice(0, k)];
 }
 
-/** Trailing average over `n` seconds of one source's per-second values (gaps stay gaps). */
-function trailing(values, n) {
-  if (n <= 1) return values;
-  const out = new Array(values.length);
-  let sum = 0;
-  let count = 0;
-  for (let i = 0; i < values.length; i++) {
-    if (values[i] != null) { sum += values[i]; count++; }
-    const gone = values[i - n];
-    if (i >= n && gone != null) { sum -= gone; count--; }
-    out[i] = values[i] == null || !count ? null : sum / count;
-  }
-  return out;
-}
-
 // ---------- rendering ----------
 
-function tile(source, color, value, unit, state, warn = false) {
-  const t = el("button", "tile");
-  t.type = "button";
-  t.title = source.label === "A" ? `${source.name} · the reference source` : `Compare against ${source.name}`;
-  t.style.setProperty("--c", color);
-  const name = el("div", "tile__name");
-  name.append(el("i"), el("span", "mono name", `${source.label} · ${source.name}`));
-  const v = el("div", "tile__v");
-  v.append(el("b", "", value == null ? "--" : Math.round(value)), el("span", "", unit));
-  const st = el("span", `mono state${warn ? " is-warn" : ""}`, state);
-  st.title = state;
-  const mean = el("div", "tile__mean");
-  mean.append(el("span", "mono", "Mean"), el("b", "", source.mean == null ? "--" : Math.round(source.mean)), el("small", "", unit));
-  const row = el("div", "tile__row"); // side by side where there is room, else under each other
-  row.append(v, mean);
-  t.append(name, row, st);
-  if (source.cadence_lock) {
-    const lock = el("span", "mono lock", "Follows your cadence?");
-    lock.title = "This heart rate sits on your cadence while the other sensor reads something else: an optical sensor counting pedal strokes. Tighten it or move it.";
-    t.append(lock);
-  }
-  return t;
+/** One source: its value now, its mean and its health. Tapped, it becomes A, the one the others are compared with. */
+function tile(kind, s, i) {
+  const { colors, unit } = KINDS[kind];
+  const health = healthText(s);
+  const number = (v) => (v == null ? "--" : String(Math.round(v)));
+  return el("button", { class: `tile${i === 0 ? " is-ref" : ""}`, type: "button", style: `--c: ${colors[i]}`,
+    title: i === 0 ? `${s.name} · the reference source` : `Compare against ${s.name}`,
+    onclick: () => { if (i > 0) setReference(kind, s.id); } },
+    el("div", { class: "tile__name" }, el("i"), el("span", { class: "mono name", text: `${s.label} · ${s.name}` })),
+    el("div", { class: "tile__row" }, // side by side where there is room, else under each other
+      el("div", { class: "tile__v" }, el("b", { text: number(s.now) }), el("span", { text: unit })),
+      el("div", { class: "tile__mean" }, el("span", { class: "mono", text: "Mean" }), el("b", { text: number(s.mean) }), el("small", { text: unit }))),
+    el("span", { class: `mono state${health.warn ? " is-warn" : ""}`, text: health.text, title: health.text }),
+    s.cadence_lock ? el("span", { class: "mono lock", text: "Follows your cadence?",
+      title: "This heart rate sits on your cadence while the other sensor reads something else: an optical sensor counting pedal strokes. Tighten it or move it." }) : null);
 }
 
 /** The live health line: readings per second, and seconds missing in the last minute. */
@@ -313,35 +288,27 @@ function deviceState(id) {
   return `Connected · ${id.startsWith("sim-") ? "SIM" : "BLE"}`;
 }
 
-function diffRow(table, d, color, unit) {
-  const pair = el("span", "pair");
-  pair.style.setProperty("--c", color);
-  pair.append(el("i"), d.label);
-  const cell = (label, value, cls = "") => {
-    const c = el("span", `dcell ${cls}`.trim());
-    c.append(el("span", "mono", label), el("b", "", value));
-    return c;
-  };
-  const corr = d.correlation == null ? "--" : d.correlation.toFixed(2);
+/** One source against A: the difference now, over the last minute and over the ride, the lag and the correlation. */
+function diffRow(d, color, unit) {
+  const cell = (label, value, attrs = {}) => el("span", { ...attrs, class: `dcell ${attrs.class ?? ""}`.trim() },
+    el("span", { class: "mono", text: label }), el("b", { text: value }));
   const edge = d.lag_s != null && Math.abs(d.lag_s) >= 4.95; // at the edge of the search: no clear lag
-  const lag = cell("Lag · Corr.", `${d.lag_s == null || edge ? "--" : `${Math.abs(d.lag_s).toFixed(1)} s`} · ${corr}`);
-  lag.title = (d.lag_s == null ? "Needs about 30 s of data" : edge ? "No clear lag: the sources do not move together closely enough" : `${d.lag_s >= 0 ? d.label.slice(-1) : "A"} reports later`)
-    + " · correlation: 1 means both sources rise and fall together";
-  const row = el("div", "drow");
-  row.append(
-    pair,
-    cell("Now", d.diff_now == null ? "--" : `${signed(d.diff_now, 0)} ${unit}`, "col-now"),
+  const lag = d.lag_s == null || edge ? "--" : `${Math.abs(d.lag_s).toFixed(1)} s`;
+  const lagTitle = d.lag_s == null ? "Needs about 30 s of data"
+    : edge ? "No clear lag: the sources do not move together closely enough" : `${d.lag_s >= 0 ? d.label.slice(-1) : "A"} reports later`;
+  return el("div", { class: "drow" },
+    el("span", { class: "pair", style: `--c: ${color}` }, el("i"), d.label),
+    cell("Now", signed(d.diff_now, 0, ` ${unit}`)),
     ...(unit === "W" ? [
-      cell("Last min Δ %", d.mean_diff_pct_60s == null ? "--" : `${signed(d.mean_diff_pct_60s)} %`, "col-recent"),
-      cell("Ride Δ", d.mean_diff == null ? "--" : `${signed(d.mean_diff)} ${unit}`),
-      cell("Ride Δ %", d.mean_diff_pct == null ? "--" : `${signed(d.mean_diff_pct)} %`),
+      cell("Last min Δ %", signed(d.mean_diff_pct_60s, 1, " %")),
+      cell("Ride Δ", signed(d.mean_diff, 1, ` ${unit}`)),
+      cell("Ride Δ %", signed(d.mean_diff_pct, 1, " %")),
     ] : [ // heart rate: in beats, which say more than a share
-      cell("Last min Δ", d.mean_diff_60s == null ? "--" : `${signed(d.mean_diff_60s, 0)} ${unit}`, "col-recent"),
-      cell("Ride Δ", d.mean_diff == null ? "--" : `${signed(d.mean_diff)} ${unit}`),
+      cell("Last min Δ", signed(d.mean_diff_60s, 0, ` ${unit}`)),
+      cell("Ride Δ", signed(d.mean_diff, 1, ` ${unit}`)),
     ]),
-    lag,
-  );
-  table.append(row);
+    cell("Lag · Corr.", `${lag} · ${d.correlation == null ? "--" : d.correlation.toFixed(2)}`,
+      { title: `${lagTitle} · correlation: 1 means both sources rise and fall together` }));
 }
 
 function renderCard(kind, data) {
@@ -357,25 +324,15 @@ function renderCard(kind, data) {
     if (mode === "idle") {
       card.querySelector(".need").textContent = "The comparison starts on its own with your next workout";
       Object.assign(link, { href: "/train", textContent: "Start a workout" });
-    } else if (mode === "finished") {
-      card.querySelector(".need").textContent = sources.length ? `Only one ${k.one} in this ride` : `No ${k.one} in this ride`;
-      link.hidden = true;
     } else {
       card.querySelector(".need").textContent = `Connect ${k.second} to compare`;
-      Object.assign(link, { href: "/connect.html", textContent: "Connect devices", hidden: false });
+      Object.assign(link, { href: "/connect.html", textContent: "Connect devices" });
     }
     return;
   }
-  const finished = mode === "finished";
   const now = card.querySelector(".tiles--now");
   now.dataset.n = sources.length;
-  now.replaceChildren(...sources.map((s, i) => {
-    const health = finished ? { text: "Max over the ride", warn: false } : healthText(s);
-    const t = tile(finished ? { ...s, cadence_lock: false } : s, k.colors[i], finished ? s.max : s.now, k.unit, health.text, health.warn);
-    t.classList.toggle("is-ref", i === 0);
-    t.addEventListener("click", () => i > 0 && setReference(kind, s.id));
-    return t;
-  }));
+  now.replaceChildren(...sources.map((s, i) => tile(kind, s, i)));
 
   const verdicts = data.diffs.map((d) => d.verdict).filter(Boolean);
   const vbox = card.querySelector(".verdict");
@@ -388,56 +345,33 @@ function renderCard(kind, data) {
     vbox.title = text;
   }
 
-  const table = card.querySelector(".diffs");
-  table.classList.toggle("is-finished", finished);
-  table.replaceChildren();
-  data.diffs.forEach((d, i) => diffRow(table, d, k.colors[i + 1], k.unit));
+  card.querySelector(".diffs").replaceChildren(...data.diffs.map((d, i) => diffRow(d, k.colors[i + 1], k.unit)));
 
-  const span = finished ? data.series.t.length : 120;
-  const labels = finished ? ["0:00", fmtClock(data.series.t.length)] : ["−2:00", "NOW"];
   const lags = [0, ...data.diffs.map((d) => (align && d.lag_s != null ? Math.round(d.lag_s) : 0))];
   const series = { ...data.series, values: data.series.values.map((v, i) => trailing(shifted(v, lags[i] ?? 0), SMOOTH[smooth])) };
-  drawCompareChart(card.querySelector(".chart"), series, k.colors, span);
-  drawDiffStrip(card.querySelector(".strip-chart"), series, k.colors, span, labels);
+  drawCompareChart(card.querySelector(".chart"), series, k.colors, SHOWN_S);
+  drawDiffStrip(card.querySelector(".strip-chart"), series, k.colors, SHOWN_S, ["−2:00", "NOW"]);
 }
 
 /** Cadence from every source and left/right balance, in one slim row. */
 function renderExtras(c) {
-  const box = $("extras");
   const cad = c?.cadence;
   const bal = c?.balance;
-  const finished = mode === "finished";
+  const val = (label, value, unit, color) => el("span", { class: "val", style: color ? `--c: ${color}` : "" },
+    el("em", { text: label }), el("b", { text: value }), el("small", { text: unit }));
   const groups = [];
-  const val = (label, value, unit, color) => {
-    const v = el("span", "val");
-    if (color) v.style.setProperty("--c", color);
-    v.append(el("em", "", label), el("b", "", value), el("small", "", unit));
-    return v;
-  };
   if (cad?.sources.length) {
-    const g = el("div", "grp");
-    g.append(el("span", "mono", "CADENCE"));
-    cad.sources.forEach((s, i) => {
-      const v = val(`${s.label} · ${s.name}`, finished || s.now == null ? (s.mean == null ? "--" : Math.round(s.mean)) : Math.round(s.now),
-        finished ? "rpm avg" : "rpm", KINDS.power.colors[i]);
-      g.append(v);
-    });
-    for (const d of cad.diffs) {
-      const value = finished ? d.mean_diff : d.diff_now ?? d.mean_diff;
-      g.append(val(d.label, value == null ? "--" : signed(value, 1), finished ? "rpm avg" : "rpm"));
-    }
-    groups.push(g);
+    groups.push(el("div", { class: "grp" }, el("span", { class: "mono", text: "CADENCE" }),
+      ...cad.sources.map((s, i) => { const v = s.now ?? s.mean; return val(`${s.label} · ${s.name}`, v == null ? "--" : String(Math.round(v)), "rpm", KINDS.power.colors[i]); }),
+      ...cad.diffs.map((d) => val(d.label, signed(d.diff_now ?? d.mean_diff), "rpm"))));
   }
   if (bal && (bal.left != null || bal.now != null)) {
-    const g = el("div", "grp");
-    g.append(el("span", "mono", `L / R · ${bal.device}`));
     const lr = (x) => (x == null ? "--" : `${Math.round(x)}/${Math.round(100 - x)}`);
-    if (!finished) g.append(val("now", lr(bal.now), ""), val("last min", lr(bal.left_60s), ""));
-    g.append(val("ride", lr(bal.left), "%"));
-    groups.push(g);
+    groups.push(el("div", { class: "grp" }, el("span", { class: "mono", text: `L / R · ${bal.device}` }),
+      val("now", lr(bal.now), ""), val("last min", lr(bal.left_60s), ""), val("ride", lr(bal.left), "%")));
   }
-  box.hidden = !groups.length;
-  box.replaceChildren(...groups);
+  $("extras").hidden = !groups.length;
+  $("extras").replaceChildren(...groups);
 }
 
 function render(c) {
@@ -447,17 +381,12 @@ function render(c) {
   const np = count("power");
   const nh = count("hr");
   $("title").title = mode === "idle" ? "Runs with every workout"
-    : `${np} power source${np === 1 ? "" : "s"} · ${nh} heart rate sensor${nh === 1 ? "" : "s"}${sim ? " · simulated" : ""}`
-      + (mode === "finished" ? ` · ride ${rideLabel(rideId)}` : "");
+    : `${np} power source${np === 1 ? "" : "s"} · ${nh} heart rate sensor${nh === 1 ? "" : "s"}${sim ? " · simulated" : ""}`;
   $("timer").hidden = mode === "idle";
   $("elapsed").textContent = fmtClock(c?.elapsed ?? 0);
-  $("rec").textContent = mode === "finished" ? "Finished" : c?.paused ? "Paused" : "Recording";
-  $("rec").classList.toggle("is-stopped", mode === "finished" || !!c?.paused);
+  $("rec").textContent = c?.paused ? "Paused" : "Recording";
+  $("rec").classList.toggle("is-stopped", !!c?.paused);
   $("csv").hidden = mode === "idle";
-  $("csv").href = mode === "finished" ? `/api/rides/${rideId}/compare.csv${refQuery()}` : "/api/compare/export.csv";
-  Object.assign($("back"), mode === "finished"
-    ? { href: `/summary.html?ride=${rideId}`, textContent: "‹ Ride summary" }
-    : { href: "/train", textContent: "‹ Workout" });
   renderExtras(c);
   // Compare only what can be compared: when just one kind has two sources or more (two power meters and one strap,
   // or two straps and no power), that kind takes the whole screen. Both or neither: power on top, heart rate below.
@@ -470,30 +399,18 @@ function render(c) {
   if (only !== "power") renderCard("hr", c?.hr);
 }
 
-const rideLabel = (id) => (id ? `${id.slice(6, 8)}.${id.slice(4, 6)}. ${id.slice(9, 11)}:${id.slice(11, 13)}` : "");
-const refQuery = () => {
-  const q = new URLSearchParams(Object.entries(refs).filter(([, v]) => v));
-  return q.size ? `?${q}` : "";
-};
-
 // ---------- reference source (A) ----------
 
 async function setReference(kind, id) {
-  if (mode === "live") {
-    const r = await fetch("/api/compare/reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, id }) });
-    if (r.ok) render(await r.json());
-  } else if (mode === "finished") {
-    refs[kind] = id;
-    await showFinished(rideId);
-  }
+  try { render(await api("POST", "/api/compare/reference", { kind, id })); } catch { /* the ride just ended */ }
 }
 
-// ---------- modes ----------
+// ---------- which ride ----------
 
-// A finished ride opens its full breakdown (breakdown.html): the verdict, the charts and every number.
-async function showFinished(id) {
-  mode = "finished";
-  location.replace(`/breakdown.html?ride=${id}${refQuery().replace("?", "&")}`);
+/** A finished ride's comparison has its own page: the verdict, the charts and every number. */
+function openBreakdown(id) {
+  mode = "leaving";
+  location.replace(`/breakdown.html?ride=${encodeURIComponent(id)}`);
 }
 
 function onLive(store) {
@@ -501,11 +418,11 @@ function onLive(store) {
     soundCues(store);
     holdScreen(store.state.ride?.active);
     devices = store.state.devices;
-    renderDeviceChips(strip.devices, devices.filter((d) => d.state !== "found" && d.state !== "disconnected"));
+    renderDeviceChips(strip.devices, devices);
     const ride = store.state.ride;
     // the workout ended: show the whole ride from its recording (CSV stays available)
     // (not while it is finishing: until then last_id is still the ride before)
-    if (mode === "live" && !ride.active && !ride.finishing && ride.last_id) showFinished(ride.last_id);
+    if (mode === "live" && !ride.active && !ride.finishing && ride.last_id) openBreakdown(ride.last_id);
     // a workout started while this page shows nothing or an old ride without a chosen one
     if (mode === "idle" && ride.active) location.href = "/compare.html";
   }
@@ -514,16 +431,17 @@ function onLive(store) {
 
 connectLive(onLive, { onOpen: (l) => l.send({ cmd: "watch_compare", value: true }) });
 
+// opened for a ride: that one (with the sources picked in the address); else the running ride, else the last one
 if (params.get("ride")) {
-  await showFinished(params.get("ride"));
+  location.replace(`/breakdown.html?${params}`);
 } else {
-  const c = await (await fetch("/api/compare")).json();
+  const c = await api("GET", "/api/compare");
   if (c.running) {
     mode = "live";
     render(c);
   } else {
-    const last = (await (await fetch("/api/rides?include_sim=true")).json())[0]?.id;
-    if (last) await showFinished(last);
+    const last = (await api("GET", "/api/rides?include_sim=true"))[0]?.id;
+    if (last) openBreakdown(last);
     else render(null);
   }
 }

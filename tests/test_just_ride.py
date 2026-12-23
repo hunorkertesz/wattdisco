@@ -2,9 +2,15 @@ import time
 
 from fastapi.testclient import TestClient
 
-from wattdisco.core.workout import OpenRidePlayer
-from wattdisco.core.workouts import BUILTIN, JUST_RIDE_ID, OPEN_RIDE_SECONDS, default_workout, to_workout
 from wattdisco.core.clock import Clock
+from wattdisco.core.workout import OpenRidePlayer
+from wattdisco.core.workouts import (
+    BUILTIN,
+    JUST_RIDE_ID,
+    OPEN_RIDE_SECONDS,
+    default_workout,
+    to_workout,
+)
 from wattdisco.models import TrainerCommand
 from wattdisco.ride import Ride
 from wattdisco.server import create_app

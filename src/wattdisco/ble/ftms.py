@@ -37,7 +37,6 @@ STATUS_SPIN_DOWN = 0x14  # Fitness Machine Status op code
 SPIN_DOWN_STATUS = {0x01: "requested", 0x02: "success", 0x03: "error", 0x04: "stop"}
 
 OP_REQUEST_CONTROL = 0x00
-OP_RESET = 0x01
 OP_SET_TARGET_POWER = 0x05
 OP_START = 0x07
 OP_SET_SIMULATION = 0x11
@@ -46,6 +45,7 @@ SPIN_DOWN_START = 0x01
 OP_RESPONSE = 0x80
 
 RESULT_SUCCESS = 0x01
+RESULT_NOT_SUPPORTED = 0x02
 RESULT_TEXT = {
     0x01: "ok",
     0x02: "not supported",
@@ -84,6 +84,8 @@ def spin_down_start() -> bytes:
 
 @dataclass(frozen=True)
 class ControlResponse:
+    """The trainer's answer to one control point request."""
+
     request_op: int
     result: int
     params: bytes = b""  # what follows the result (spin-down: the target speed band)
@@ -130,6 +132,8 @@ def parse_bike_speed(data: bytes | bytearray) -> float | None:
 
 @dataclass(frozen=True)
 class PowerRange:
+    """The targets the trainer accepts in ERG, in watts."""
+
     min: int
     max: int
     step: int
@@ -169,10 +173,13 @@ class FtmsController:
         self.power_range: PowerRange | None = None
         self.simulation: bool | None = None  # the trainer can simulate a gradient (None: it didn't say)
         self.spin_down: bool | None = None  # the trainer offers spin-down calibration (None: it didn't say)
-        self._pending: tuple[int, asyncio.Future] | None = None
+        self._unsupported: set[str] = set()  # command modes the trainer has answered "not supported" to
+        self._listening = False  # its answers are subscribed to (once per connection)
+        self._pending: tuple[int, asyncio.Future] | None = None  # (op code, answer) of the command on its way
         self._lock = asyncio.Lock()
 
     def _on_indication(self, _char, data: bytearray) -> None:
+        """The trainer answered: hand the answer to the request that waits for it. Anything else is ignored."""
         try:
             response = parse_control_response(data)
         except ValueError:
@@ -181,6 +188,7 @@ class FtmsController:
             self._pending[1].set_result(response)
 
     async def _call(self, payload: bytes) -> ControlResponse:
+        """Send one request and wait for its answer. One at a time: the answers only name the kind of request."""
         async with self._lock:
             future = asyncio.get_running_loop().create_future()
             self._pending = (payload[0], future)
@@ -191,6 +199,8 @@ class FtmsController:
                 self._pending = None
 
     async def setup(self) -> None:
+        """Read what the trainer can do and take control of it. Raises OSError or BleakError when it doesn't give
+        control; may then be called again."""
         try:
             self.power_range = parse_power_range(await self.client.read_gatt_char(SUPPORTED_POWER_RANGE))
         except (BleakError, ValueError, struct.error, KeyError):
@@ -202,17 +212,21 @@ class FtmsController:
         except (BleakError, ValueError, struct.error, KeyError):
             self.simulation = None  # unknown: try, and let the trainer's answer say
             self.spin_down = None
-        await self.client.start_notify(CONTROL_POINT, self._on_indication)
+        if not self._listening:
+            await self.client.start_notify(CONTROL_POINT, self._on_indication)
+            self._listening = True
         response = await self._call(request_control())
         if not response.ok:
             raise ConnectionError(f"trainer refused control: {response.text}")
-        await self._call(start())  # some trainers answer "not supported"; that is fine
+        with contextlib.suppress(TimeoutError):  # some trainers answer "not supported" or not at all: that is fine
+            await self._call(start())
 
     def can(self, cmd: TrainerCommand) -> bool:
         """False when this trainer has said it can't do this kind of command at all, so asking again is no use."""
-        return cmd.mode != "sim" or self.simulation is not False
+        return cmd.mode not in self._unsupported and not (cmd.mode == "sim" and self.simulation is False)
 
     async def apply(self, cmd: TrainerCommand) -> bool:
+        """Send one command and report the trainer's answer. True when it did as asked."""
         if cmd.mode == "erg":
             watts = cmd.watts if self.power_range is None else self.power_range.clamp(cmd.watts)
             payload = set_target_power(watts)
@@ -228,13 +242,15 @@ class FtmsController:
             if response.result == RESULT_NOT_PERMITTED:  # trainer forgot us, e.g. after its own reset
                 await self._call(request_control())
                 response = await self._call(payload)
-        except (TimeoutError, asyncio.TimeoutError):
+        except TimeoutError:
             self.on_result(False, cmd, "trainer did not answer")
             return False
-        if cmd.mode == "sim" and response.text == "not supported":
-            self.simulation = False
-            self.on_result(False, cmd, NO_SIMULATION)
-            return False
+        if response.result == RESULT_NOT_SUPPORTED:
+            self._unsupported.add(cmd.mode)
+            if cmd.mode == "sim":
+                self.simulation = False
+                self.on_result(False, cmd, NO_SIMULATION)
+                return False
         self.on_result(response.ok, cmd, response.text)
         return response.ok
 
@@ -271,9 +287,9 @@ class FtmsController:
                 if response.result == RESULT_NOT_PERMITTED:
                     await self._call(request_control())
                     response = await self._call(spin_down_start())
-            except (TimeoutError, asyncio.TimeoutError) as e:
+            except TimeoutError as e:
                 raise ValueError("the trainer did not answer") from e
-            if response.text == "not supported":
+            if response.result == RESULT_NOT_SUPPORTED:
                 self.spin_down = False
                 raise ValueError(NO_SPIN_DOWN)
             if not response.ok:
@@ -288,7 +304,7 @@ class FtmsController:
                     raise ValueError("the trainer didn't finish the spin-down in time")
                 try:
                     status = await asyncio.wait_for(events.get(), left)
-                except (TimeoutError, asyncio.TimeoutError):
+                except TimeoutError:
                     continue
                 if status == "stop":
                     progress({"stage": "stop"})

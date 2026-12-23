@@ -39,6 +39,7 @@ from wattdisco.core.metrics import metric_value
 from wattdisco.core.recorder import (
     RECORDED_TOPICS,
     Recorder,
+    end_ride_file,
     ended,
     load_ride,
     new_ride_id,
@@ -82,6 +83,7 @@ def recent_average(values: deque, seconds: int) -> float | None:
 
 
 def device_kind(capabilities) -> str:
+    """What a device is, in the words of the connect screen."""
     caps = set(capabilities)
     if "control" in caps:
         return "Smart trainer"
@@ -100,6 +102,7 @@ def default_title(summary: dict) -> str:
 
 
 def _clock(seconds: float) -> str:
+    """e.g. 5:07 or 1:02:30."""
     s = round(seconds)
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
 
@@ -166,6 +169,13 @@ def workout_dict(workout: Workout) -> dict:
         d["length"] = round(profile.length, 1)
         d["ascent"] = round(profile.total_ascent, 1)
     return d
+
+
+def _recorded_workout(spec: dict) -> Workout:
+    """The workout as a ride file keeps it (in watts), to ride it again."""
+    keys = ("kind", "seconds", "watts", "watts_end", "cadence")
+    phases = [Phase(**{k: p[k] for k in keys if k in p}) for p in spec["phases"]]
+    return Workout(spec["name"], spec["ftp"], phases, spec.get("test"), spec.get("climb"), bool(spec.get("open")))
 
 
 def workout_payload(pos: Position, power: int | None, ftp: int, mode: str, erg: str = "off",
@@ -294,6 +304,7 @@ class Ride:
         self._trainer_ok: bool | None = None
 
     def _load_review(self) -> str | None:
+        """The ride TRAIN showed when the app was closed, if it still exists."""
         try:
             ride_id = json.loads(self._review_path.read_text()).get("ride")
         except (OSError, ValueError, AttributeError):
@@ -319,6 +330,7 @@ class Ride:
             save()
 
     def _record(self, topic: str, payload) -> None:
+        """Every sensor message goes into the recording, except during a pause (devices always do)."""
         if self.recorder is not None and topic in RECORDED_TOPICS and (not self.paused or topic == "device"):
             self.recorder.record(topic, payload, self.clock.now() - self.ride_start)
 
@@ -328,6 +340,10 @@ class Ride:
         self.workout_id = workout_id
         self.workout_factory = lambda ftp: to_workout(spec, ftp)
         self.workout = self.workout_factory(self.settings.ftp)
+        self._tell_source()
+
+    def _tell_source(self) -> None:
+        """The simulated rider follows the selected workout; real sensors have no use for it."""
         set_workout = getattr(self.source, "set_workout", None)
         if set_workout:
             set_workout(self.workout)
@@ -350,24 +366,17 @@ class Ride:
             self.plans.save(state)
         self.select_plan_workout()
 
-    def _check_finished(self) -> None:
-        """The last ride's end still changes the ride's state until its file and results are saved (a few seconds)."""
-        if self.finishing:
-            raise ValueError("The last ride is still being saved. Try again in a moment.")
-
     def check_can_start(self) -> None:
         """Before anything about the next ride is set: a refused start never touches the ride that is running."""
         if self.active:
             raise ValueError("a ride is already running")
-        self._check_finished()
+        if self.finishing:  # the last ride's end still changes the ride's state until its results are saved (seconds)
+            raise ValueError("The last ride is still being saved. Try again in a moment.")
 
     def start_ride(self, mode: str | None = None, smoothing: str | None = None, power_source: str | None = None,
                    ease: bool = False, wait_for_pedal: bool = False, difficulty: float | None = None) -> str:
+        """Start riding the selected workout; returns the ride's id. ValueError (nothing has changed then) when it can't."""
         self.check_can_start()
-        if self.review_id is not None:
-            self.set_review(None)  # a new ride: the last one's summary is done with
-        if self.interrupted is not None:
-            self.save_interrupted()  # not continued: keep it as it is, in the history
         climb = bool(self.workout.climb)
         if mode is not None and mode not in (*MODES, "climb"):
             raise ValueError(f"mode must be one of {[*MODES, 'climb']}")
@@ -379,6 +388,11 @@ class Ride:
             self.session.set_smoothing(smoothing)
         if power_source is not None:
             self.session.set_main_power(power_source)
+        if self.review_id is not None:
+            self.set_review(None)  # a new ride: the last one's summary is done with
+        unfinished = self._close_interrupted()  # not continued: keep it as it is, in the history
+        if unfinished is not None:
+            self._save_soon(lambda: self.store.finish(unfinished))
         connected = [d for d in self.session.devices.values() if d.state == "connected"]
         if connected and not self.demo_from_app:  # demo devices never replace the rider's own
             self.known.remember(connected, save=False)  # reconnect these at the next launch
@@ -405,7 +419,6 @@ class Ride:
         self.history = []
         self._recent_power = deque(maxlen=AVG_WINDOWS[-1])
         self._recent_hr = deque(maxlen=AVG_WINDOWS[-1])
-        self._interval = {"index": None, "seconds": 0, "on_target": 0}
         sim = self.clock.speed != 1 or any(d.id.startswith("sim-") for d in self.session.devices.values())
         self.recorder = Recorder(
             self.store.new_path(ride_id, sim),  # a simulated ride is kept apart, never in the history
@@ -423,8 +436,15 @@ class Ride:
                 "sim": sim,
             },
         )
+        self._go(ride_id, now, wait=wait_for_pedal)
+        log.info("ride %s started: %s, mode %s%s", ride_id, self.workout.name, self.player.mode, " (simulated)" if sim else "")
+        return ride_id
+
+    def _go(self, ride_id: str, now: float, wait: bool) -> None:
+        """A ride begins or goes on: its player, road and recorder are ready. `wait`: paused until the rider pedals."""
         for device in self.session.devices.values():  # names and roles of what is already connected
-            self.recorder.record("device", device, 0.0)
+            self.recorder.record("device", device, now - self.ride_start)
+        self._interval = {"index": None, "seconds": 0, "on_target": 0}
         self.ride_id = ride_id
         self.active = True
         self.paused = False
@@ -432,11 +452,9 @@ class Ride:
         # the sensor comparison runs with the ride, the main sensors as reference
         self.bench.start(now, ride_id, {"power": self.session.main_power_id, "hr": self.session.main_hr_id})
         self.auto_paused, self._still, self._pedalling = None, 0, 0
-        if wait_for_pedal:
-            self.pause(auto="waiting")  # the clock starts with the first pedal strokes
-        log.info("ride %s started: %s, mode %s%s", ride_id, self.workout.name, self.player.mode, " (simulated)" if sim else "")
+        if wait:
+            self.pause(auto="waiting")
         self._tick()
-        return ride_id
 
     def best_climb_rides(self, workout_id: str | None, exclude: str | None = None) -> list[dict]:
         """Every real ride up this climb that reached the top, fastest first (simulated rides never count)."""
@@ -485,42 +503,39 @@ class Ride:
         except (OSError, ValueError, KeyError, TypeError):
             return None  # not a ride we can pick up; it stays in the history as it is
 
+    def _close_interrupted(self) -> str | None:
+        """Give the interrupted ride its end line; its id, or None without one (or when it was deleted since)."""
+        info, self.interrupted = self.interrupted, None
+        if info is None or not self.store.exists(info["id"]):
+            return None
+        end_ride_file(self.store.path(info["id"]), info["t"])
+        return info["id"]
+
     def save_interrupted(self) -> str | None:
         """Close the interrupted ride as it is (end line, summary, .fit) and show its summary."""
-        info, self.interrupted = self.interrupted, None
-        if info is None:
-            return None
-        path = self.store.path(info["id"])
-        with path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"type": "end", "t": info["t"]}, separators=(",", ":")) + "\n")
-        self.store.finish(info["id"])
-        self.last_ride_id = info["id"]
-        self.set_review(info["id"])
-        return info["id"]
+        ride_id = self._close_interrupted()
+        if ride_id is not None:
+            self.store.finish(ride_id)
+            self.last_ride_id = ride_id
+            self.set_review(ride_id)
+        return ride_id
 
     def continue_ride(self) -> str:
         """Pick the interrupted ride up where it stopped: same file, same workout, the clock where it was.
 
         It starts paused until the rider pedals; the time in between counts as a pause."""
-        if self.active:
-            raise ValueError("a ride is already running")
-        self._check_finished()
+        self.check_can_start()
         info = self.interrupted
         if info is None:
             raise ValueError("no interrupted ride")
         data = load_ride(self.store.path(info["id"]))
-        spec = data.meta["workout"]
-        self.workout = Workout(spec["name"], spec["ftp"], [Phase(**{k: p[k] for k in ("kind", "seconds", "watts", "watts_end", "cadence") if k in p}) for p in spec["phases"]],
-                               spec.get("test"), spec.get("climb"), bool(spec.get("open")))
+        self.workout = _recorded_workout(data.meta["workout"])
         self.workout_id = data.meta.get("workout_id")
         recorded = self.workout  # a new FTP rescales this workout, not the one picked before
         self.workout_factory = lambda ftp: rescale(recorded, ftp)
-        set_workout = getattr(self.source, "set_workout", None)
-        if set_workout:
-            set_workout(self.workout)
+        self._tell_source()
         if self.review_id is not None:
             self.set_review(None)
-        self.interrupted = None
         now = self.clock.now()
         self.ride_start = now - info["t"]  # the recording's clock goes on from its last second
         weight = data.meta.get("weight_kg", self.settings.weight_kg)
@@ -542,18 +557,9 @@ class Ride:
         self.history = [(round(t.get("elapsed", t["t"])), t.get("power"), t.get("hr")) for t in data.ticks]
         self._recent_power = deque((t.get("power") for t in data.ticks), maxlen=AVG_WINDOWS[-1])
         self._recent_hr = deque((t.get("hr") for t in data.ticks), maxlen=AVG_WINDOWS[-1])
-        self._interval = {"index": None, "seconds": 0, "on_target": 0}
         self.recorder = Recorder(self.store.path(info["id"]), None)
-        for device in self.session.devices.values():
-            self.recorder.record("device", device, info["t"])
-        self.ride_id = info["id"]
-        self.active = True
-        self.paused = False
-        self.awake.hold()
-        self.bench.start(now, info["id"], {"power": self.session.main_power_id, "hr": self.session.main_hr_id})
-        self.auto_paused, self._still, self._pedalling = None, 0, 0
-        self.pause(auto="waiting")
-        self._tick()
+        self.interrupted = None  # picked up: not offered again
+        self._go(info["id"], now, wait=True)
         return info["id"]
 
     def pause(self, auto: str | None = None) -> None:
@@ -576,6 +582,7 @@ class Ride:
         self._tick()
 
     def resume(self) -> None:
+        """Go on after a pause, whoever paused."""
         if not self.active:
             raise ValueError("no ride is running")
         if not self.paused:
@@ -600,6 +607,7 @@ class Ride:
             self.finishing = False
 
     async def _finish_ride(self) -> str:
+        """Close the file, work out the results, then what follows from them (FTP test, plan, upload)."""
         self.paused = False
         self.awake.release()
         self.bench.stop()
@@ -661,6 +669,7 @@ class Ride:
         self.uploads[ride_id] = asyncio.create_task(self._upload(ride_id, options))
 
     async def _upload(self, ride_id: str, options: dict) -> None:
+        """Make the .fit, send it to Strava and keep how it went next to the ride."""
         try:
             fit = await asyncio.to_thread(self.store.fit_path, ride_id, options.get("sport_type", "VirtualRide"))
             status = await asyncio.to_thread(self.strava.upload, fit, ride_id, **options)
@@ -682,6 +691,7 @@ class Ride:
     # ---------- the diagnostics log (core/diagnostics.py): changes only, never sensor values ----------
 
     def _log_device(self, device: Device) -> None:
+        """A device found, connected or lost."""
         if self._device_states.get(device.id) == device.state:
             return
         self._device_states[device.id] = device.state
@@ -690,6 +700,7 @@ class Ride:
         log.log(level, "device %s: %s (roles %s, battery %s)", device.name, device.state, roles, device.battery)
 
     def _log_trainer(self, status: TrainerStatus) -> None:
+        """Note in the log when the trainer stops taking commands, and when it takes them again."""
         before, self._trainer_ok = self._trainer_ok, status.ok
         if status.ok and before is not False:
             return  # only a problem, or the end of one, is worth a line
@@ -699,15 +710,17 @@ class Ride:
             log.warning("trainer problem (%s): %s", status.mode, status.message)
 
     def diagnostics(self) -> str:
+        """The report behind "Copy diagnostics"."""
         snap = self.session.snapshot()
         devices = [{**asdict(d), "transport": "ANT+" if d.id.startswith("ant") else "BLE"} for d in snap.devices]
         trainer = asdict(snap.trainer) if snap.trainer else None
         return diagnostics.report(
             self.data_dir, sim=type(self.source).__name__.startswith("Sim"), devices=devices, trainer=trainer,
             ride={"active": self.active, "paused": self.paused}, settings=asdict(self.settings),
-            strava_connected=self.strava.connected, rides=len(self.store.list()))
+            strava_connected=self.strava.connected, rides=len(self.store.list(exclude=self.ride_id)))
 
     def _on_device(self, device: Device) -> None:
+        """A device connected (again): give it the rider's roles and, a trainer, the current target."""
         if device.state != "connected":
             return
         # Roles the rider chose last time for this device.
@@ -737,9 +750,8 @@ class Ride:
                 "hr": ordered("heart_rate", self.session.main_hr_id)}
 
     def bench_snapshot(self) -> dict:
+        """The live sensor comparison, with the devices that could take part."""
         return {**self.bench.snapshot(), "candidates": self.bench_candidates()}
-
-    # ---------- devices ----------
 
     # ---------- demo mode ----------
 
@@ -778,6 +790,8 @@ class Ride:
         if self._source_task is not None:  # running: start the new source now (otherwise run() does)
             self._start_source()
 
+    # ---------- devices ----------
+
     def device_list(self) -> dict:
         """Everything the connect screen needs about devices."""
         snap = self.session.snapshot()
@@ -805,6 +819,7 @@ class Ride:
         }
 
     def set_roles(self, device_id: str, roles: set[str]) -> None:
+        """What a device is used for, from now on and at the next launch."""
         self.session.set_roles(device_id, roles)
         self.known.update(device_id, roles=sorted(roles), save=False)
         self._save_soon(self.known.save)
@@ -812,6 +827,7 @@ class Ride:
     # ---------- spin-down calibration of the trainer ----------
 
     def calibration(self) -> dict | None:
+        """The calibration that is running, or how the last one went (None: none yet)."""
         return self._calibration
 
     def start_calibration(self, device_id: str) -> dict:
@@ -835,9 +851,7 @@ class Ride:
             try:
                 await self.source.calibrate(device_id, progress)
                 self._calibration["stage"] = "success"
-                if device_id not in self.known.devices:  # calibrated before its first ride: remember it now
-                    self.known.devices[device_id] = {"id": device_id, "name": device.name, "roles": sorted(device.roles),
-                                                     "capabilities": sorted(device.capabilities)}
+                self.known.add(device)
                 self.known.update(device_id, calibrated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), save=False)
                 self._save_soon(self.known.save)
                 log.info("spin-down calibration of %s done", device.name)
@@ -856,16 +870,20 @@ class Ride:
         dates = {i: [d[k] for k in ("zeroed_at", "calibrated_at") if d.get(k)] for i, d in dict(self.known.devices).items()}
         return {i: max(ds) for i, ds in dates.items() if ds}
 
+    # ---------- zero offset of a power meter ----------
+
     async def zero_offset(self, device_id: str) -> dict:
+        """Zero a power meter and remember when; KeyError or ValueError when it can't be."""
         offset = await self.source.zero_offset(device_id)
         at = datetime.now(timezone.utc).isoformat()
         device = self.session.devices.get(device_id)
-        if device and device_id not in self.known.devices:  # zeroed before its first ride: remember it now
-            self.known.devices[device_id] = {"id": device_id, "name": device.name, "roles": sorted(device.roles),
-                                             "capabilities": sorted(device.capabilities)}
+        if device:
+            self.known.add(device)
         self.known.update(device_id, zeroed_at=at, zero_offset=offset, save=False)
         await asyncio.to_thread(self.known.save)
         return {"offset": offset, "at": at}
+
+    # ---------- what the screens get ----------
 
     def _count_nerd(self, pos: Position, power: int | None) -> None:
         """Running numbers for nerd mode: recent averages, on-target share of this phase."""
@@ -877,6 +895,7 @@ class Ride:
             self._interval["on_target"] += abs(power - pos.target) <= ON_TARGET_BAND * pos.target
 
     def nerd(self, workout: dict) -> dict:
+        """Nerd mode's extra numbers; `workout` is this moment's workout_payload."""
         interval = self._interval
         same = interval["index"] == workout.get("index") and interval["seconds"] > 0
         target = workout.get("target")
@@ -890,6 +909,7 @@ class Ride:
         }
 
     def state(self) -> dict:
+        """Everything the ride screens show, sent to every open page four times a second."""
         snap = self.session.snapshot()
         ftp = self.settings.ftp
         w_per_kg = None if snap.power is None else round(snap.power / self.settings.weight_kg, 2)
@@ -931,6 +951,7 @@ class Ride:
         return out + self.bench.alerts()
 
     def hello(self) -> dict:
+        """The first message to a page: the workout, the ride so far and the settings, then only state() follows."""
         return {
             "type": "hello",
             "workout": workout_dict(self.workout),
@@ -940,6 +961,8 @@ class Ride:
             "state": self.state(),
         }
 
+    # ---------- settings and FTP ----------
+
     def ftp_entries(self, current: int | None = None) -> list[dict]:
         """The FTP history; the first time, rebuilt from the rides recorded before it existed."""
         if not self.ftp_history.exists():
@@ -948,6 +971,7 @@ class Ride:
         return self.ftp_history.load()
 
     def _log_ftp(self, before: int, ftp: int, source: str, ride_id: str | None) -> None:
+        """Add an FTP change to the history (rebuilding it first, if this is the first change ever)."""
         self.ftp_entries(current=before)
         self.ftp_history.add(ftp, before, source, ride_id)
 
@@ -967,9 +991,7 @@ class Ride:
         if ftp_changed and self.workout_factory is not None:
             self.workout = self.workout_factory(settings.ftp)
             self.player.set_workout(self.workout)
-            set_workout = getattr(self.source, "set_workout", None)
-            if set_workout:
-                set_workout(self.workout)
+            self._tell_source()
         await self.say_hello()
         return settings
 
@@ -992,7 +1014,10 @@ class Ride:
         await self.say_hello()
         return result
 
+    # ---------- while riding ----------
+
     def command(self, msg: dict) -> None:
+        """What a page asks for over the WebSocket. ValueError, KeyError or TypeError when it makes no sense."""
         cmd = msg.get("cmd")
         if cmd == "set_smoothing":
             self.session.set_smoothing(msg["value"])
@@ -1035,6 +1060,7 @@ class Ride:
             self.bus.publish("trainer", cmd)
 
     async def _play(self) -> None:
+        """Move the workout along, four times per ride second."""
         while True:
             with _carry_on("workout step"):
                 self._tick()
@@ -1079,6 +1105,7 @@ class Ride:
             self.pause(auto="stopped")
 
     def _write_tick(self, n: int) -> None:
+        """Ride second `n`: move the road, add a point to the chart and a line to the recording."""
         snap = self.session.snapshot()
         if self.road is not None:
             self.road.step(snap.power_raw)
@@ -1116,12 +1143,18 @@ class Ride:
                 "trainer_grade": c["trainer_grade"], "speed": c["speed"]}
 
     async def _send(self, ws: WebSocket, text: str) -> None:
+        """Send to one page. One that doesn't take it (a sleeping phone) is let go and its connection closed, so it
+        connects again when it wakes up instead of showing old numbers."""
         try:
             await asyncio.wait_for(ws.send_text(text), SEND_TIMEOUT)
-        except Exception:
+        except Exception:  # noqa: BLE001  gone, or too slow: never the ride's problem
             self.clients.discard(ws)
+            self.compare_clients.discard(ws)
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(ws.close(), SEND_TIMEOUT)
 
     async def _push(self) -> None:
+        """Send the state to every open page, and the sensor comparison to those that show it."""
         while True:
             await asyncio.sleep(PUSH_INTERVAL)
             with _carry_on("screen update"):
@@ -1134,6 +1167,7 @@ class Ride:
                     await asyncio.gather(*(self._send(ws, text) for ws in watching))
 
     async def run(self) -> None:
+        """Everything that runs as long as the app does; cancelling it ends (and saves) a running ride."""
         self._start_source()  # kept apart from the others: demo mode swaps it
         tasks = [
             asyncio.create_task(self._play()),

@@ -14,6 +14,7 @@ from wattdisco.core.recorder import RideData
 
 
 def ride_csv(ride: RideData, summary: dict) -> str:
+    """The ride as CSV: one row per second, each sensor in columns of its own."""
     ticks = ride.ticks
     span = int(ticks[-1]["t"]) + 1 if ticks else 0
     speed = summary["series"].get("speed") or []

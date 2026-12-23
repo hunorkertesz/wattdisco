@@ -25,14 +25,10 @@ from wattdisco.api import (
 )
 from wattdisco.api.files import SameSiteOnly, WebFiles
 from wattdisco.api.models import MainSensors, RideStartIn, Smoothing
-from wattdisco.config import (
-    WEB_DIR,
-)
+from wattdisco.config import WEB_DIR
 from wattdisco.core.updates import Updates
-from wattdisco.core.workouts import (
-    describe,
-)
-from wattdisco.ride import Ride
+from wattdisco.core.workouts import describe
+from wattdisco.ride import Ride, workout_dict
 
 log = logging.getLogger(__name__)
 
@@ -98,7 +94,7 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False, updates
 
     @app.get("/api/workout")
     async def get_workout():
-        return ride.hello()["workout"]
+        return workout_dict(ride.workout)
 
     @app.post("/api/main-sensors")
     async def set_main_sensors(body: MainSensors):
@@ -132,8 +128,7 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False, updates
             raise HTTPException(status_code=404, detail=f"unknown workout or device {e}") from e
         except ValueError as e:
             raise HTTPException(status_code=409, detail=str(e)) from e
-        text = json.dumps(ride.hello())
-        await asyncio.gather(*(ride._send(ws, text) for ws in list(ride.clients)))
+        await ride.say_hello()
         return {"id": ride_id}
 
     @app.post("/api/ride/continue")
@@ -143,8 +138,7 @@ def create_app(ride: Ride, warm: bool = False, local_only: bool = False, updates
             ride_id = ride.continue_ride()
         except (OSError, ValueError, KeyError, TypeError) as e:
             raise HTTPException(status_code=409, detail=str(e)) from e
-        text = json.dumps(ride.hello())
-        await asyncio.gather(*(ride._send(ws, text) for ws in list(ride.clients)))
+        await ride.say_hello()
         return {"id": ride_id}
 
     @app.post("/api/ride/interrupted/save")

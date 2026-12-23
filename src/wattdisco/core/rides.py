@@ -22,7 +22,6 @@ from wattdisco.core.summary import SUMMARY_VERSION, build_summary
 from wattdisco.export.csv_export import ride_csv
 from wattdisco.export.fit import build_fit
 
-
 log = logging.getLogger(__name__)
 
 
@@ -57,6 +56,12 @@ NOTE_CHARS = 2000
 
 
 class RideStore:
+    """The recorded rides on disk: `<id>.jsonl` is the recording, and beside it lie the files worked out from it.
+
+    Those others (summary, sensor report, comparison) are caches: each carries a version and is made again when the
+    version or the recording changed. The rider's notes are not a cache.
+    """
+
     def __init__(self, rides_dir: Path) -> None:
         self.dir = rides_dir
         self.sim_dir = rides_dir.parent / "sim-ride"
@@ -94,7 +99,8 @@ class RideStore:
                 continue
             try:
                 row = self._cached_row(path.stem)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # damaged: the others still show
+                log.warning("ride %s can't be read: %r", path.stem, e)
                 continue
             if include_sim or not row.get("sim"):
                 rides.append(row)
@@ -145,6 +151,7 @@ class RideStore:
         }
 
     def summary(self, ride_id: str) -> dict:
+        """The ride's summary, from its cache when that is still good."""
         cache = self.path(ride_id, ".summary.json")
         source = self.path(ride_id)
         if cache.exists() and cache.stat().st_mtime >= source.stat().st_mtime:
@@ -250,22 +257,24 @@ class RideStore:
             except Exception:
                 log.exception("ride %s: %s failed", ride_id, step.__name__)
 
-    def upload_status(self, ride_id: str) -> dict:
-        path = self.path(ride_id, ".strava.json")
+    def _side_file(self, ride_id: str, suffix: str) -> dict | None:
+        """A small file kept next to the ride; None when there is none or it is damaged."""
         try:
-            return json.loads(path.read_text())
+            data = json.loads(self.path(ride_id, suffix).read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return {"state": "none"}
+            return None
+        return data if isinstance(data, dict) else None
+
+    def upload_status(self, ride_id: str) -> dict:
+        """How the Strava upload went: {"state": "none", "done", "duplicate" or "error", ...}."""
+        return self._side_file(ride_id, ".strava.json") or {"state": "none"}
 
     def set_upload_status(self, ride_id: str, status: dict) -> None:
         write_atomic(self.path(ride_id, ".strava.json"), json.dumps(status))
 
     def notes(self, ride_id: str) -> dict:
         """How the ride felt (RPE 1–10) and the rider's note."""
-        try:
-            return json.loads(self.path(ride_id, ".notes.json").read_text())
-        except (OSError, ValueError):
-            return {}
+        return self._side_file(ride_id, ".notes.json") or {}
 
     def set_notes(self, ride_id: str, rpe: int | None, note: str) -> dict:
         data = {"rpe": rpe, "note": note.strip()[:NOTE_CHARS]}
