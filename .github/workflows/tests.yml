@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest]  # what the apps are built on
+        os: [macos-latest, windows-latest]  # release.yml runs the same tests on macos-15, where the Mac app is built
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
