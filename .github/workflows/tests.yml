@@ -1,4 +1,6 @@
 # Runs the whole test suite on every push and pull request (simulated sensors, no hardware).
+# Windows only: GitHub is often short of Mac machines and then cancels the job. release.yml runs the same tests
+# on a Mac before it builds the app; to run them on a Mac at any time, start "Release apps" by hand.
 name: Tests
 
 on:
@@ -16,11 +18,7 @@ concurrency:
 
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]  # release.yml runs the same tests on macos-15, where the Mac app is built
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 20
     env:
       WATTDISCO_DATA: ${{ github.workspace }}/ci-data

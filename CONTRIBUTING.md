@@ -77,4 +77,4 @@ transport is a class that fits `SensorSource` in `core/sources.py`.
 2. You have looked at the changed screen with `--sim`, also in a narrow window.
 3. One change per commit, with a message that says what is different for the rider.
 
-GitHub runs the tests on macOS and Windows for every push and pull request.
+GitHub runs the tests on Windows for every push and pull request, and on macOS and Windows before every release.
